@@ -1,100 +1,118 @@
-# Danh sách bước deploy (bạn tự bấm)
+# Danh sách bước deploy (kiến trúc Supabase + Vercel)
 
-Kiến trúc: trình duyệt → **Vercel** (web Next.js, tên miền thật) → rewrite `/api/*` → **Render/Railway** (API NestJS, Docker) → **Neon** (PostgreSQL). Cookie đăng nhập thuộc tên miền web nhờ rewrite.
+Kiến trúc: trình duyệt → **Vercel** (Next.js App Router + Route Handlers phía server cho nhập Excel/CSV DAT và xuất báo cáo Excel) → **Supabase Free, vùng Singapore (`ap-southeast-1`)** (PostgreSQL + RLS 53 bảng + RPC + Auth `@supabase/ssr` + Edge Functions + Realtime + `pg_cron`) + **Resend** (gửi email qua HTTP trong Edge Function) + **PayOS** (webhook gọi thẳng Edge Function).
 
-Không dán khóa vào chat hay Git. Mọi giá trị dưới đây điền trực tiếp trên trang quản trị của từng dịch vụ.
+Không dán khóa vào chat hay Git. Mọi giá trị bí mật điền trực tiếp trên trang quản trị của Supabase và Vercel.
+
+> **Lưu ý gói Free (KE-HOACH-SUPABASE mục 7 & 10):** Gói Supabase Free (Singapore) chỉ dùng cho **mục tiêu demo đồ án** (dự án có thể tự tạm dừng khi lâu không có truy cập và có giới hạn băng thông/thời gian Edge Function). **Không** đưa dữ liệu học viên thật lên gói Free; trước ngày demo cần mở lại dự án kiểm tra trạng thái hoạt động.
 
 ## 0. Trước khi bắt đầu
 
-- [ ] Nhánh cần deploy đã được duyệt và merge vào `main` (`feat/production-deploy` và `feat/admissions` đã vào `main`).
-- [ ] Máy bạn chạy qua: `npm run build`, `npm run lint`, `npm test`, `npm run test:e2e`.
-- [ ] Tạo khóa mới cho production (không dùng lại khóa dev): `openssl rand -base64 48` cho `JWT_SECRET`.
+- [ ] Người dùng đã duyệt tạo/cập nhật dự án Supabase Cloud và merge nhánh phát triển vào `main`.
+- [ ] Máy cục bộ chạy đạt toàn bộ:
+  - `npx supabase test db` (bộ test `pgTAP` 53 bảng & RPC đạt 100%)
+  - `npm run lint`
+  - `npm run build`
+  - `npm run test:e2e`
+- [ ] Sinh bộ khóa mới riêng cho môi trường deploy (không dùng lại khóa dev):
+  - `openssl rand -base64 32` cho `NATIONAL_ID_ENC_KEY` (cất bản sao lưu an toàn tách khỏi DB: mất khóa này là mất toàn bộ CCCD đã mã hóa).
+  - `openssl rand -base64 32` cho `NATIONAL_ID_HMAC_KEY`.
+- [ ] Đảm bảo trong Git không có `.env*` (trừ `.env.example`) và không có dữ liệu học viên thật.
 
-## 1. Neon
+## 1. Supabase Cloud (Gói Free — vùng Singapore `ap-southeast-1`)
 
-- [ ] Tạo branch `production` (hoặc project riêng). Lấy chuỗi kết nối **Direct** (tắt Connection pooling), có `sslmode=require`.
-- [ ] Bật sao lưu: Settings > **History retention** (point-in-time restore), chọn số ngày theo gói (gói Free chỉ 1 ngày).
-- [ ] Trước mỗi lần migrate: tạo branch sao lưu từ `production` (Branches > Create branch, tên `backup-YYYYMMDD`).
-- [ ] Chạy migration từ máy bạn, đặt biến chỉ trong lệnh này, không ghi vào file:
-
-```bash
-DATABASE_URL="<chuỗi Direct của Neon production>" npm run db:migrate
-```
-
-- [ ] Seed danh mục và tạo Admin tạm, chạy trên database production còn trống. Biến `SEED_TEST_PASSWORD` (từ 12 ký tự, đặt mới, không dùng lại mật khẩu dev) chỉ nằm trong lệnh này; nó tạo 5 tài khoản `TEST` và 30 câu `[TEST]`:
-
-```bash
-DATABASE_URL="<chuỗi Direct của Neon production>" SEED_TEST_PASSWORD="<mật khẩu tạm>" npm run db:setup
-```
-
-- [ ] Nạp bộ 600 câu hỏi (chạy ở thư mục gốc). Script tắt luôn các câu `[TEST]` vừa tạo. Ảnh câu hỏi đã nằm trong `apps/web/public/images`, đi theo web:
+- [ ] Tạo dự án trên Supabase Dashboard, chọn Region **Southeast Asia (Singapore)**, lưu `<ref>` (Project Reference ID) và mật khẩu database ở trình quản lý mật khẩu.
+- [ ] Trước mỗi đợt đẩy migration mới lên dự án đã có dữ liệu: chụp bản sao lưu bằng `pg_dump` (vì gói Free không có Point-in-Time Recovery):
 
 ```bash
-npx prisma db execute --file scripts/data/import_600_questions.sql --url "<chuỗi Direct của Neon production>"
+pg_dump "<chuỗi kết nối Direct/Session Pooler>" --format=custom --file="backup-$(date +%Y%m%d).dump"
 ```
 
-- [ ] Chạy seed lần nữa, **không** đặt `SEED_TEST_PASSWORD`, để tạo cấu hình đề và bộ đề (B 20 đề, C1 18 đề). Log không được có dòng "Bỏ qua bộ đề":
+- [ ] Liên kết thư mục dự án và đẩy toàn bộ migration SQL (53 bảng, 28 enum, RLS policies, RPC, view công khai, trigger bất biến):
 
 ```bash
-DATABASE_URL="<chuỗi Direct của Neon production>" npm run db:setup
+npx supabase link --project-ref <ref>
+npx supabase db push
 ```
 
-- [ ] Sau khi web chạy (mục 3): đăng nhập `admin@minhhuy.test`, vào `/admin/users` tạo tài khoản Admin thật. Đăng xuất, đăng nhập bằng Admin thật, khóa cả 5 tài khoản TEST.
-- [ ] Nếu production tách nhánh Neon từ database dev (đã có sẵn dữ liệu) thay vì database trống: bỏ 2 bước seed và nạp câu hỏi ở trên, dùng Admin sẵn có để tạo Admin thật, rồi khóa mọi tài khoản TEST.
+- [ ] Kiểm tra bảo mật schema trên Supabase Dashboard / SQL Editor:
+  - `SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND NOT rowsecurity;` phải trả `0`.
+  - Bật **Custom Access Token Hook**: vào **Authentication > Hooks (Postgres)** → bật hook `Customize Access Token (JWT) Claims` trỏ tới hàm `public.custom_access_token_hook`.
+  - Vào **Authentication > Attack Protection**: bật **Cloudflare Turnstile** và điền khóa bí mật Turnstile.
+  - Vào **Authentication > Sign In / Providers**: chỉ bật Email + Password; tắt tự đăng ký công khai nếu vận hành theo BR01/BR25 (Admin cấp tài khoản và đặt lại mật khẩu; không dùng Google OAuth cho học viên theo BR09).
+- [ ] Nạp dữ liệu danh mục chuẩn (hạng B 16.500.000đ, hạng C1 18.500.000đ, 2 đợt đóng, mốc DAT chuẩn BR08, thiết lập trung tâm, 600 câu hỏi, 20 bộ đề B, 18 bộ đề C1).
+- [ ] Tạo tài khoản `ADMIN` thật qua Dashboard / Edge Function quản trị, đăng nhập kiểm tra rồi **khóa (`ban`) toàn bộ tài khoản `[TEST]`** (`@minhhuy.test`, `test_hocvien@gmail.com`).
 
-`prisma migrate deploy` chỉ áp migration đã commit, không reset, không tạo migration mới. Không dùng `migrate dev` hay `db push` trên production.
+## 2. Supabase Edge Functions, Secrets & Resend
 
-## 2. API trên Render (hoặc Railway)
+- [ ] Khai báo Secrets cho Edge Functions (trên **Edge Functions > Secrets** hoặc dùng `npx supabase secrets set` trên máy, không lưu vào file):
 
-- [ ] New > **Web Service** > kết nối repo GitHub, nhánh `main`.
-- [ ] Runtime: **Docker**. Dockerfile path: `apps/api/Dockerfile`. Docker build context: `.` (thư mục gốc repo).
-- [ ] Health check path: `/` (API trả lời ở gốc).
-- [ ] Environment (Render tự cấp `PORT`):
-
-| Biến | Giá trị |
+| Tên Secret | Mục đích |
 | --- | --- |
-| `DATABASE_URL` | Chuỗi Direct Neon production |
-| `JWT_SECRET` | Khóa mới, từ 32 ký tự |
-| `WEB_URL` | `https://<tên miền web>` không có `/` cuối |
-| `TRUST_PROXY` | `2` (Vercel + proxy Render) |
-| `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` | Khóa kênh thanh toán **thật** trên my.payos.vn |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | Nếu gửi email |
-| `NATIONAL_ID_ENC_KEY`, `NATIONAL_ID_HMAC_KEY`, `ADMIN_NOTIFY_EMAIL`, `TURNSTILE_SECRET_KEY` | Bắt buộc cho form đăng ký khóa học. Khóa CCCD tạo bằng `openssl rand -base64 32`, cất kỹ: mất `NATIONAL_ID_ENC_KEY` là mất CCCD đã lưu |
+| `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` | Khóa kênh thanh toán trên `my.payos.vn` (dùng cho `payos-create-link`, `payos-webhook`, `payos-sync`) |
+| `RESEND_API_KEY` | Khóa gọi HTTP API của **Resend** để gửi email thông báo/biên nhận/nhắc hạn |
+| `RESEND_FROM_EMAIL`, `ADMIN_NOTIFY_EMAIL` | Địa chỉ người gửi đã xác thực domain trên Resend và email nhận thông báo quản trị |
+| `NATIONAL_ID_ENC_KEY`, `NATIONAL_ID_HMAC_KEY` | Khóa AES-256-GCM (32 byte base64) và HMAC-SHA256 cho CCCD (BR24) |
+| `TURNSTILE_SECRET_KEY` | Xác thực Cloudflare Turnstile ở các form công khai (đăng ký khóa học, tư vấn) |
+| `WEB_URL` | `https://<tên-miền-web>` (không có dấu `/` ở cuối) |
 
-- [ ] Không đặt `SEED_TEST_PASSWORD`, `CHECK_DATABASE_URL`. `NODE_ENV=production` đã có trong image.
-- [ ] Deploy, mở `https://<api>.onrender.com/`: phải trả lời, log không có lỗi `JWT_SECRET`.
-- [ ] Gói Free của Render ngủ sau 15 phút không dùng: webhook PayOS có thể chậm lần đầu. Dùng gói trả phí cho production.
+- [ ] Deploy toàn bộ Edge Functions lên dự án `<ref>`:
+  - Đảm bảo `payos-webhook` tắt kiểm JWT (`verify_jwt = false` trong cấu hình hàm hoặc cờ `--no-verify-jwt`) vì PayOS gọi bằng chữ ký HMAC chứ không gửi Supabase JWT:
 
-Railway: New Project > Deploy from GitHub > Settings > Builder **Dockerfile**, đường dẫn `apps/api/Dockerfile`, root `/`; cùng bảng biến trên; Networking > Generate Domain.
+```bash
+npx supabase functions deploy --project-ref <ref>
+npx supabase functions deploy payos-webhook --no-verify-jwt --project-ref <ref>
+```
 
-## 3. Web trên Vercel
+- [ ] Bật Realtime cho bảng `public.payments` và `public.notifications` (**Database > Publications > `supabase_realtime`**) để màn hình học phí và chuông thông báo cập nhật tức thì dưới RLS.
+- [ ] Bật `pg_cron` và `pg_net` (**Database > Extensions**) cho lịch nhắc tự động (BR18: lịch thực hành 24 giờ tới, hạn học phí đợt 2 trước 10 ngày và 3 ngày; bảng `reminder_logs` chặn gửi trùng).
 
-- [ ] Add New > Project > chọn repo. **Root Directory**: `apps/web`. Framework: Next.js (tự nhận). Build/Install command để mặc định.
-- [ ] Settings > General > Node.js Version: **24.x** (repo yêu cầu Node ≥ 24).
-- [ ] Environment Variables (Production): `NEXT_PUBLIC_API_URL` = `https://<api>.onrender.com` (không `/` cuối); `NEXT_PUBLIC_TURNSTILE_SITE_KEY`.
-- [ ] Deploy. Đổi biến `NEXT_PUBLIC_*` thì phải **Redeploy** mới có hiệu lực.
-- [ ] Settings > Domains: thêm tên miền thật, trỏ DNS theo hướng dẫn của Vercel. Đặt một tên chính (ví dụ `www`), tên còn lại chuyển hướng về.
-- [ ] Quay lại Render, sửa `WEB_URL` đúng tên miền chính, deploy lại API.
+## 3. Web trên Vercel (Next.js + Route Handlers tác vụ nặng)
 
-## 4. PayOS
+- [ ] **Add New > Project** trên Vercel → chọn repo GitHub.
+  - **Root Directory**: `apps/web`.
+  - **Framework Preset**: Next.js.
+  - **Settings > General > Node.js Version**: **24.x**.
+- [ ] Khai báo **Environment Variables (Production)** trên Vercel:
 
-- [ ] my.payos.vn > kênh thanh toán > **Webhook URL**: `https://<tên miền web>/api/payments/payos/webhook` (bắt buộc HTTPS). Bấm Lưu: PayOS gửi thử tới URL này. Nếu PayOS báo không xác nhận được, xem log API trên Render (cách API trả lời lệnh gửi thử chưa được kiểm tra).
-- [ ] Tạo 1 giao dịch nhỏ thật, thanh toán, kiểm tra: trạng thái trong `/admin/payments` đổi sang đã thanh toán, trang `/student/payments/result` hiện đúng.
-- [ ] Hủy thử 1 giao dịch: trạng thái không đổi thành đã thanh toán.
+| Biến | Phạm vi | Giá trị |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Trình duyệt & Server | `https://<ref>.supabase.co` (không có `/` cuối) |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Trình duyệt & Server | Khóa `anon` (publishable) của dự án Supabase |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Trình duyệt & Server | Site key công khai của Cloudflare Turnstile |
+| `SUPABASE_SERVICE_ROLE_KEY` | **Chỉ Server** (tuyệt đối không có `NEXT_PUBLIC_`) | Dùng riêng cho 2 Next.js Route Handlers `/api/dat/import` và `/api/reports/export` sau khi đã xác thực phiên SSR |
+| `NATIONAL_ID_ENC_KEY` | **Chỉ Server** (tuyệt đối không có `NEXT_PUBLIC_`) | Cùng khóa AES-256-GCM 32 byte base64 ở mục 2 để `ADMIN` xuất báo cáo có CCCD đầy đủ và bắt buộc ghi `audit_logs` (BR24) |
+
+- [ ] **Không** đặt `NEXT_PUBLIC_DEMO=1` khi mở cho người dùng thật (tránh hiện số liệu/đánh giá mẫu trong `apps/web/src/lib/demo.ts`).
+- [ ] Bấm **Deploy** (mỗi khi sửa biến `NEXT_PUBLIC_*` phải **Redeploy** mới có hiệu lực).
+- [ ] **Settings > Domains**: gắn tên miền chính thức, trỏ DNS theo hướng dẫn Vercel, rồi cập nhật lại secret `WEB_URL` bên Supabase khớp tên miền chính.
+
+## 4. PayOS Webhook
+
+- [ ] Đăng nhập `my.payos.vn` > Kênh thanh toán > **Webhook URL**:
+
+```text
+https://<ref>.supabase.co/functions/v1/payos-webhook
+```
+
+- [ ] Bấm **Lưu / Kiểm tra**: PayOS gửi payload thử (đơn không tồn tại) tới Edge Function; hàm xác thực chữ ký và trả HTTP **200** mà không thay đổi số liệu (không bỏ qua cứng `orderCode = 123`).
+- [ ] Khi được người dùng cho phép kiểm thử giao dịch thật: tạo 1 đơn tối thiểu, thanh toán và xác nhận:
+  - `ghi_nhan_da_tra` chỉ cộng đúng 1 lần dù cả `payos-webhook` và `payos-sync` cùng chạy.
+  - Học viên đóng đủ Đợt 1 mở khóa ngay các trang học tập (BR27, không có độ trễ cache).
+  - Hủy thử 1 giao dịch chờ: trạng thái không chuyển sang `PAID`.
 
 ## 5. Kiểm tra sau deploy
 
-- [ ] Đăng nhập trên tên miền thật. DevTools > Application > Cookies: cookie phiên có **HttpOnly**, **Secure**, **SameSite=Lax**.
-- [ ] Sai mật khẩu 6 lần liên tiếp từ 2 mạng khác nhau: chỉ mạng thử bị chặn (xác nhận `TRUST_PROXY` lấy đúng IP). Nếu mọi người bị chặn chung thì `TRUST_PROXY` sai số proxy.
-- [ ] Mỗi vai trò đăng nhập thử một lần, chỉ thấy đúng menu (xem [USER_GUIDE.md](USER_GUIDE.md)).
-- [ ] Đã có Admin thật, mọi tài khoản TEST (`@minhhuy.test`, `test_hocvien@gmail.com`) đã khóa (mục 1).
+- [ ] Đăng nhập thử đủ 5 vai trò (`ADMIN`, `CONSULTANT`, `ACCOUNTANT`, `TEACHER`, `STUDENT`); chọn sai cổng đăng nhập phải báo lỗi và đăng xuất phiên tạm.
+- [ ] DevTools > Application > Cookies: phiên `@supabase/ssr` hoạt động trên HTTPS, không rò rỉ `service_role` ở bundle hay Network tab.
+- [ ] Kiểm tra 2 Next.js Route Handlers tác vụ nặng:
+  - `POST /api/dat/import`: chỉ `ADMIN` gọi được; nhập file `.xlsx`/`.csv` tạo `dat_import_jobs`, `dat_raw_records` (bất biến), `dat_sessions` và `audit_logs`.
+  - `GET /api/reports/export`: `CONSULTANT`, `ACCOUNTANT`, `TEACHER` xuất file Excel có CCCD bị che dạng `079200******` (`ACCOUNTANT` không có ngày sinh); chỉ `ADMIN` xuất CCCD đầy đủ và có dòng `EXPORT_REPORT_WITH_NATIONAL_ID` trong `audit_logs` (BR24).
+- [ ] Kiểm tra email Resend gửi thành công từ Edge Function và không gửi lặp (`reminder_logs`).
+- [ ] Xác nhận lại toàn bộ tài khoản `[TEST]` đã bị khóa (`ban`).
 
 ## Quay lui
 
-- Web: Vercel > Deployments > bản trước > **Promote to Production**.
-- API: Render > Events > bản trước > **Rollback**.
-- Database: Neon > Branches > khôi phục từ branch `backup-YYYYMMDD` hoặc point-in-time. Migration không tự đảo ngược.
-
-## Dữ liệu mẫu trên web
-
-- Trước khi mở cho khách thật: **không** đặt `NEXT_PUBLIC_DEMO=1` (giáo viên, đánh giá, số liệu trong `apps/web/src/lib/demo.ts` là bịa cho bản demo).
+- **Web & Route Handlers**: Vercel > **Deployments** > chọn bản ổn định trước > **Promote to Production**.
+- **Edge Functions**: checkout commit ổn định trước và chạy lại `npx supabase functions deploy --project-ref <ref>`.
+- **Database**: migration SQL không tự đảo ngược; khôi phục từ file `backup-YYYYMMDD.dump` đã chụp ở mục 1 hoặc viết migration bù trừ mới (không sửa migration đã commit).
