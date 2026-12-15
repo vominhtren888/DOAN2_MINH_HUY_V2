@@ -14,15 +14,12 @@ Cập nhật 09/12/2026, nhánh `main`: đã merge `integration/merge-all` (`fea
 - `supabase/tests/rang_buoc.sql`: bản SQL của `check-constraints.mjs`, thêm kiểm số bảng, enum, RLS, index.
 - `KE-HOACH-SUPABASE.md` mục 10: ghi 5 quyết định đã chốt. `apps/web/.env.example`: thêm biến Supabase.
 
-**Kết quả kiểm** (xem báo cáo đầy đủ trong chat): `npm run build` và `npm run lint` của `apps/web` qua; trang chủ `/` trả HTTP 200; 10 migration + RLS + seed + `rang_buoc.sql` chạy sạch trên PostgreSQL 17 (PGlite).
+**Kết quả kiểm**: Đã cài OrbStack (Docker 29.8.2), chạy thành công `npx supabase start`, `npx supabase db reset` (11 migration + `seed.sql` sạch), sinh kiểu TypeScript `apps/web/src/types/database.ts` (1470 dòng), chạy `supabase/tests/rang_buoc.sql` trên PostgreSQL 17 thật (`OK: các ràng buộc, trigger và RLS hoạt động`; truy vấn chứng minh 53 bảng, 28 enum, 0 bảng `rowsecurity = false`, 0 index `payments_one_paid_cash`). `npm run lint -w web` và `npm run build -w web` (89/89 trang) qua; trang chủ `/` trả HTTP 200.
 
-**Chưa làm được: `supabase start`, `supabase db reset`, `supabase gen types`.** Máy chưa có Docker (hoặc Podman) nên CLI báo `docker: command not found`. Cần người dùng cài Docker Desktop hoặc OrbStack, rồi chạy lại 3 lệnh ở `README.md`. Kiểu TypeScript chưa sinh.
-
-**Cần người dùng xác nhận**
-1. Cài Docker (hoặc cho phép thử stack thử nghiệm không cần Docker mà CLI 3.6.0 gợi ý).
-2. Giữ nguyên tên bảng/cột kiểu Prisma (camelCase có ngoặc kép) hay đổi sang snake_case trước giai đoạn 2.
-3. `users.passwordHash` của 5 tài khoản `[TEST]` là chuỗi không đăng nhập được; Auth làm ở Lệnh 2.
-4. Playwright e2e của web còn gọi `npm run start:dev -w api`, sẽ lỗi cho đến giai đoạn 9.
+**Quyết định đã chốt trước Lệnh 2**
+1. Dùng OrbStack chạy full stack Supabase cục bộ.
+2. Giữ nguyên tên bảng/cột kiểu Prisma (`camelCase` có ngoặc kép) để khớp 100% `DATABASE.md` / `ERD.md` và adapter web.
+3. `users.passwordHash` của 5 tài khoản `[TEST]` chuyển sang Supabase Auth ở Lệnh 2; Playwright e2e cắt đuôi NestJS ở Lệnh 4.
 
 ## Tra cứu câu hỏi và nút Thoát ôn tập (15/12/2026, nhánh `feat/tra-cuu-cau-hoi`, chờ duyệt)
 
