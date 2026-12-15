@@ -16,13 +16,7 @@ const nextConfig: NextConfig = {
   // Giữ trang đã biên dịch trong RAM 15 phút khi chạy dev
   onDemandEntries: { maxInactiveAge: 15 * 60 * 1000, pagesBufferLength: 10 },
   images: { formats: ["image/avif", "image/webp"] },
-  // Trình duyệt gọi API qua cùng địa chỉ với web, nên cookie phiên là cookie của chính trang này
-  rewrites: async () => [
-    {
-      source: "/api/:path*",
-      destination: `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001"}/api/:path*`,
-    },
-  ],
+  // /api/* do Route Handler của Next.js xử lý (app/api/[...path]); không còn chuyển sang NestJS.
   turbopack: {
     rules: {
       "*.css": {

@@ -1,24 +1,20 @@
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { chayRoute, LoiHttp } from "./data/routes";
+import { supabaseServer } from "./supabase";
 import { trangChuCua, type Role, type User } from "./roles";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
-
-// Chạy ở server: chuyển cookie của người xem sang API. Quyền do API quyết định.
+// Chạy ở server: gọi thẳng bảng ánh xạ với JWT của người xem (cookie phiên Supabase). Quyền do RLS quyết định.
 export async function layDuLieuXacThuc<T>(path: string): Promise<T> {
-  const token = (await cookies()).get("mh_token")?.value;
-  if (!token) redirect("/login");
-  const res = await fetch(`${API_URL}/api/${path}`, {
-    headers: { cookie: `mh_token=${token}` },
-    cache: "no-store",
-  });
-  if (res.status === 401) redirect("/login");
-  // Học viên chưa đóng đủ đợt 1: mọi trang học tập đưa về Học phí
-  if (res.status === 403 && (await res.clone().json().catch(() => null))?.code === "ACCOUNT_PENDING_ACTIVATION")
-    redirect("/student/payments");
-  if (!res.ok) throw new Error(`API ${res.status}: ${path}`);
-  return res.json() as Promise<T>;
+  const [p, q = ""] = path.split("?");
+  try {
+    return (await chayRoute(await supabaseServer(), "GET", p, new URLSearchParams(q), undefined)) as T;
+  } catch (e) {
+    if (e instanceof LoiHttp && e.status === 401) redirect("/login");
+    // Học viên chưa đóng đủ đợt 1: mọi trang học tập đưa về Học phí
+    if (e instanceof LoiHttp && e.status === 403 && e.message === "ACCOUNT_PENDING_ACTIVATION") redirect("/student/payments");
+    throw e instanceof LoiHttp ? new Error(`API ${e.status}: ${path} (${e.message})`) : e;
+  }
 }
 
 const getUser = cache(() => layDuLieuXacThuc<User>("auth/me"));
@@ -29,10 +25,8 @@ export async function yeuCauDangNhap(...roles: Role[]) {
   return user;
 }
 
-/** Vai trò của người đang xem, hoặc null nếu là khách (kể cả cookie đã hết hạn). Không chuyển trang. */
+/** Vai trò của người đang xem, hoặc null nếu là khách (kể cả phiên đã hết hạn). Không chuyển trang. */
 export async function vaiTroHienTai(): Promise<Role | null> {
-  const token = (await cookies()).get("mh_token")?.value;
-  if (!token) return null;
-  const res = await fetch(`${API_URL}/api/auth/me`, { headers: { cookie: `mh_token=${token}` }, cache: "no-store" }).catch(() => null);
-  return res?.ok ? ((await res.json()) as User).role : null;
+  const me = await (await supabaseServer()).rpc("auth_me");
+  return (me.data as User | null)?.role ?? null;
 }
