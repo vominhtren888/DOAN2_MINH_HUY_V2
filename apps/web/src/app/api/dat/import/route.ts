@@ -3,8 +3,6 @@ import { NextResponse } from "next/server";
 import { xacThucPhienServer } from "../_auth";
 import { parseCsv, parseXlsx } from "../_spreadsheet";
 
-export const runtime = "nodejs";
-
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const SO_DONG_TOI_DA = 5000;
 

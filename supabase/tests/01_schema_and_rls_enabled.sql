@@ -3,11 +3,11 @@ CREATE EXTENSION IF NOT EXISTS pgtap;
 
 SELECT no_plan();
 
--- 1. Xác nhận đủ 53 bảng ở schema public và tồn tại từng bảng
+-- 1. Xác nhận đủ 54 bảng (53 bảng nghiệp vụ + he_thong_khoa nội bộ) ở schema public và tồn tại từng bảng
 SELECT is(
   (SELECT count(*)::int FROM pg_tables WHERE schemaname = 'public'),
-  53,
-  'Schema public có đúng 53 bảng'
+  54,
+  'Schema public có đúng 54 bảng'
 );
 
 SELECT has_table('public', tbl, format('Có bảng public.%s', tbl))
@@ -16,7 +16,7 @@ FROM unnest(ARRAY[
   'courses', 'dat_adjustment_logs', 'dat_devices', 'dat_import_jobs', 'dat_providers',
   'dat_raw_records', 'dat_requirements', 'dat_sessions', 'enrollments', 'exam_attempt_answers',
   'exam_attempts', 'exam_configs', 'exam_paper_questions', 'exam_papers', 'exam_registrations',
-  'exam_sessions', 'extra_practice_bookings', 'faqs', 'fee_installments', 'incidental_fees',
+  'exam_sessions', 'extra_practice_bookings', 'faqs', 'fee_installments', 'he_thong_khoa', 'incidental_fees',
   'intakes', 'learning_modules', 'learning_resources', 'lessons', 'license_classes',
   'notification_recipients', 'notifications', 'payments', 'posts', 'practice_evaluations',
   'practice_schedules', 'practice_sessions', 'question_license_classes', 'questions', 'registration_logs',
@@ -58,18 +58,20 @@ SELECT is(
   '0 bảng public nào tắt RLS (100% rowsecurity = true)'
 );
 
+-- he_thong_khoa giữ khóa nội bộ: bật RLS và cố ý không có policy để client không đọc được
 SELECT is(
-  (
-    SELECT count(*)::int
+  ARRAY(
+    SELECT t.tablename::text
     FROM pg_tables t
     WHERE t.schemaname = 'public'
       AND NOT EXISTS (
         SELECT 1 FROM pg_policies p
         WHERE p.schemaname = 'public' AND p.tablename = t.tablename
       )
+    ORDER BY 1
   ),
-  0,
-  'Mọi bảng trong 53 bảng public đều có ít nhất 1 RLS policy'
+  ARRAY['he_thong_khoa'],
+  'Mọi bảng public đều có ít nhất 1 RLS policy, trừ he_thong_khoa (khóa nội bộ)'
 );
 
 -- 4. Xác nhận view public.profiles bật security_invoker = true

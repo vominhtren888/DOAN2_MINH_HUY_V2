@@ -447,7 +447,9 @@ export function buildXlsx(sheets: SheetInput[]): Buffer {
 export function buildCsv(rows: CellScalar[][]): string {
   const esc = (v: CellScalar) => {
     if (v === null || v === undefined) return "";
-    const s = String(v);
+    let s = String(v);
+    // Excel coi ô chữ bắt đầu bằng = + - @ là công thức; dữ liệu có thể do khách tự nhập
+    if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return "\uFEFF" + rows.map((r) => r.map(esc).join(",")).join("\r\n");

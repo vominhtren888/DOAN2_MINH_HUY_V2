@@ -3,8 +3,6 @@ import { NextResponse } from "next/server";
 import { type AppRole, xacThucPhienServer } from "../../dat/_auth";
 import { buildCsv, buildXlsx, type SheetInput } from "../../dat/_spreadsheet";
 
-export const runtime = "nodejs";
-
 function giaiMaCccd(stored: string | null | undefined): string | null {
   if (!stored) return null;
   const trimmed = stored.trim();
@@ -55,7 +53,41 @@ function dauThangGioVN(monthsBack: number): string {
   return startUtc.toISOString();
 }
 
+// PostgREST trả tối đa max_rows (1000) dòng mỗi lần và không báo khi cắt: đọc tới khi hết. Truy vấn phải có thứ tự ổn định.
+// shortcut: phân trang theo offset, dòng thêm vào giữa lúc xuất có thể lặp; chuyển sang keyset nếu dữ liệu lớn
+async function docHet<T>(
+  taoTruyVan: () => {
+    range(from: number, to: number): PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
+  },
+): Promise<T[]> {
+  const out: T[] = [];
+  for (;;) {
+    const { data, error } = await taoTruyVan().range(out.length, out.length + 999);
+    if (error) throw new Error(error.message);
+    if (!data?.length) return out;
+    for (const row of data) out.push(row);
+  }
+}
+
+// Danh sách id dài làm URL của .in() quá cỡ: chia lô
+async function docTheoId<T>(ids: number[], doc: (lo: number[]) => Promise<T[]>): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    for (const row of await doc(ids.slice(i, i + 200))) out.push(row);
+  }
+  return out;
+}
+
 export async function GET(req: Request) {
+  try {
+    return await xuatBaoCao(req);
+  } catch (err) {
+    console.error("Xuất báo cáo lỗi:", err instanceof Error ? err.message : err);
+    return NextResponse.json({ message: "Không đọc đủ dữ liệu để xuất báo cáo." }, { status: 500 });
+  }
+}
+
+async function xuatBaoCao(req: Request) {
   const auth = await xacThucPhienServer(req, ["ADMIN", "ACCOUNTANT", "CONSULTANT", "TEACHER"]);
   if (!auth.ok) return auth.response;
   const { actor, adminDb } = auth;
@@ -111,17 +143,23 @@ export async function GET(req: Request) {
     const wantAdmissions =
       actor.role === "CONSULTANT" || !requestedType || requestedType === "all" || requestedType === "admissions";
     if (wantAdmissions) {
-      const [{ data: regs }, { data: consults }] = await Promise.all([
-        adminDb
-          .from("registrations")
-          .select(
-            "id, code, fullName, birthDate, phone, email, nationalId, courseId, status, leadSource, nextCallbackAt, createdAt",
-          )
-          .order("createdAt", { ascending: false }),
-        adminDb
-          .from("consultations")
-          .select("id, fullName, phone, licenseClass, message, handled, createdAt")
-          .order("createdAt", { ascending: false }),
+      const [regs, consults] = await Promise.all([
+        docHet(() =>
+          adminDb
+            .from("registrations")
+            .select(
+              "id, code, fullName, birthDate, phone, email, nationalId, courseId, status, leadSource, nextCallbackAt, createdAt",
+            )
+            .order("createdAt", { ascending: false })
+            .order("id", { ascending: false }),
+        ),
+        docHet(() =>
+          adminDb
+            .from("consultations")
+            .select("id, fullName, phone, licenseClass, message, handled, createdAt")
+            .order("createdAt", { ascending: false })
+            .order("id", { ascending: false }),
+        ),
       ]);
 
       const regRows = (regs ?? []).map((r) => {
@@ -188,15 +226,20 @@ export async function GET(req: Request) {
       actor.role === "ACCOUNTANT" || !requestedType || requestedType === "all" || requestedType === "finance";
     if (wantFinance) {
       // ACCOUNTANT không được xuất ngày sinh (DATABASE.md mục 4) và CCCD bắt buộc che 079200******
-      const [{ data: regs }, { data: payments }] = await Promise.all([
-        adminDb
-          .from("registrations")
-          .select("id, code, fullName, phone, nationalId, courseId, feeSchedule, status, createdAt")
-          .order("createdAt", { ascending: false }),
-        adminDb
-          .from("payments")
-          .select("id, registrationId, orderCode, installment, amount, channel, status, transactionRef, paidAt, createdAt")
-          .order("id", { ascending: false }),
+      const [regs, payments] = await Promise.all([
+        docHet(() =>
+          adminDb
+            .from("registrations")
+            .select("id, code, fullName, phone, nationalId, courseId, feeSchedule, status, createdAt")
+            .order("createdAt", { ascending: false })
+            .order("id", { ascending: false }),
+        ),
+        docHet(() =>
+          adminDb
+            .from("payments")
+            .select("id, registrationId, orderCode, installment, amount, channel, status, transactionRef, paidAt, createdAt")
+            .order("id", { ascending: false }),
+        ),
       ]);
 
       const paidByReg = new Map<number, number>();
@@ -304,30 +347,35 @@ export async function GET(req: Request) {
         if (!tp) {
           allowedEnrollmentIds = [];
         } else {
-          const { data: assigns } = await adminDb
-            .from("teacher_assignments")
-            .select("enrollmentId")
-            .eq("teacherId", tp.id)
-            .is("endedAt", null);
-          allowedEnrollmentIds = (assigns ?? []).map((a) => a.enrollmentId);
+          const assigns = await docHet(() =>
+            adminDb
+              .from("teacher_assignments")
+              .select("enrollmentId")
+              .eq("teacherId", tp.id)
+              .is("endedAt", null)
+              .order("id"),
+          );
+          allowedEnrollmentIds = assigns.map((a) => a.enrollmentId);
         }
       }
 
-      const enrollmentsQuery = adminDb
-        .from("enrollments")
-        .select(
-          "id, status, registrationId, classes(code, name, licenseClassCode), student_profiles!inner(users!inner(name, email))",
-        )
-        .order("id", { ascending: true });
+      const enrollmentsQuery = () =>
+        adminDb
+          .from("enrollments")
+          .select(
+            "id, status, registrationId, classes(code, name, licenseClassCode), student_profiles!inner(users!inner(name, email))",
+          )
+          .order("id", { ascending: true });
 
-      const { data: rawEnrollments } =
-        allowedEnrollmentIds !== null && allowedEnrollmentIds.length === 0
-          ? { data: [] }
-          : allowedEnrollmentIds !== null
-            ? await enrollmentsQuery.in("id", allowedEnrollmentIds)
-            : await enrollmentsQuery;
+      const rawEnrollments =
+        allowedEnrollmentIds === null
+          ? await docHet(enrollmentsQuery)
+          : await docTheoId(
+              [...allowedEnrollmentIds].sort((a, b) => a - b),
+              (lo) => docHet(() => enrollmentsQuery().in("id", lo)),
+            );
 
-      const enrollmentList = (rawEnrollments ?? []) as unknown as {
+      const enrollmentList = rawEnrollments as unknown as {
         id: number;
         status: string;
         registrationId: number;
@@ -336,19 +384,27 @@ export async function GET(req: Request) {
       }[];
 
       const regIds = [...new Set(enrollmentList.map((e) => e.registrationId))];
-      const [{ data: regsData }, { data: paidPayments }] = regIds.length
-        ? await Promise.all([
+      const [regsData, paidPayments] = await Promise.all([
+        docTheoId(regIds, (lo) =>
+          docHet(() =>
             adminDb
               .from("registrations")
               .select("id, code, phone, nationalId, courseId, feeSchedule, status")
-              .in("id", regIds),
+              .in("id", lo)
+              .order("id"),
+          ),
+        ),
+        docTheoId(regIds, (lo) =>
+          docHet(() =>
             adminDb
               .from("payments")
               .select("registrationId, amount")
               .eq("status", "PAID")
-              .in("registrationId", regIds),
-          ])
-        : [{ data: [] }, { data: [] }];
+              .in("registrationId", lo)
+              .order("id"),
+          ),
+        ),
+      ]);
 
       const paidByReg = new Map<number, number>();
       for (const p of paidPayments ?? []) {
@@ -366,29 +422,47 @@ export async function GET(req: Request) {
       });
 
       const enrollIds = visibleEnrollments.map((e) => e.id);
-      const [{ data: progressData }, { data: examData }, { data: schedData }, { data: datData }] =
-        enrollIds.length
-          ? await Promise.all([
-              adminDb
-                .from("student_lesson_progress")
-                .select("enrollmentId, completedAt")
-                .not("completedAt", "is", null)
-                .in("enrollmentId", enrollIds),
-              adminDb
-                .from("exam_attempts")
-                .select("enrollmentId, passed, submittedAt")
-                .not("submittedAt", "is", null)
-                .in("enrollmentId", enrollIds),
-              adminDb
-                .from("practice_schedules")
-                .select("enrollmentId, practice_sessions(attendance)")
-                .in("enrollmentId", enrollIds),
-              adminDb
-                .from("dat_sessions")
-                .select("enrollmentId, source, verification, distanceMeters, durationSeconds, nightSeconds")
-                .in("enrollmentId", enrollIds),
-            ])
-          : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }];
+      const [progressData, examData, schedData, datData] = await Promise.all([
+        docTheoId(enrollIds, (lo) =>
+          docHet(() =>
+            adminDb
+              .from("student_lesson_progress")
+              .select("enrollmentId, completedAt")
+              .not("completedAt", "is", null)
+              .in("enrollmentId", lo)
+              .order("enrollmentId")
+              .order("lessonId"),
+          ),
+        ),
+        docTheoId(enrollIds, (lo) =>
+          docHet(() =>
+            adminDb
+              .from("exam_attempts")
+              .select("enrollmentId, passed, submittedAt")
+              .not("submittedAt", "is", null)
+              .in("enrollmentId", lo)
+              .order("id"),
+          ),
+        ),
+        docTheoId(enrollIds, (lo) =>
+          docHet(() =>
+            adminDb
+              .from("practice_schedules")
+              .select("enrollmentId, practice_sessions(attendance)")
+              .in("enrollmentId", lo)
+              .order("id"),
+          ),
+        ),
+        docTheoId(enrollIds, (lo) =>
+          docHet(() =>
+            adminDb
+              .from("dat_sessions")
+              .select("enrollmentId, source, verification, distanceMeters, durationSeconds, nightSeconds")
+              .in("enrollmentId", lo)
+              .order("id"),
+          ),
+        ),
+      ]);
 
       const lessonsDone = new Map<number, number>();
       for (const p of progressData ?? []) {
@@ -485,18 +559,24 @@ export async function GET(req: Request) {
   }
 
   if (actor.role === "ADMIN" && (!requestedType || requestedType === "all")) {
-    const [{ data: regsM }, { data: payM }, { data: datM }] = await Promise.all([
-      adminDb.from("registrations").select("createdAt").gte("createdAt", fromIso),
-      adminDb
-        .from("payments")
-        .select("paidAt, channel, amount")
-        .eq("status", "PAID")
-        .gte("paidAt", fromIso),
-      adminDb
-        .from("dat_sessions")
-        .select("startedAt, source, verification, distanceMeters")
-        .neq("verification", "REJECTED")
-        .gte("startedAt", fromIso),
+    const [regsM, payM, datM] = await Promise.all([
+      docHet(() => adminDb.from("registrations").select("createdAt").gte("createdAt", fromIso).order("id")),
+      docHet(() =>
+        adminDb
+          .from("payments")
+          .select("paidAt, channel, amount")
+          .eq("status", "PAID")
+          .gte("paidAt", fromIso)
+          .order("id"),
+      ),
+      docHet(() =>
+        adminDb
+          .from("dat_sessions")
+          .select("startedAt, source, verification, distanceMeters")
+          .neq("verification", "REJECTED")
+          .gte("startedAt", fromIso)
+          .order("id"),
+      ),
     ]);
 
     const monthly = new Map<
