@@ -17,11 +17,6 @@ const nextConfig: NextConfig = {
   onDemandEntries: { maxInactiveAge: 15 * 60 * 1000, pagesBufferLength: 10 },
   images: { formats: ["image/avif", "image/webp"] },
   // /api/* do Route Handler của Next.js xử lý (app/api/[...path]); không còn chuyển sang NestJS.
-  // Trang DAT vẫn gửi file tới đường dẫn cũ; Route Handler đọc multipart là /api/dat/import.
-  rewrites: async () => [
-    { source: "/api/admin/dat/imports/preview", destination: "/api/dat/import?step=preview" },
-    { source: "/api/admin/dat/imports/commit", destination: "/api/dat/import?step=commit" },
-  ],
   turbopack: {
     rules: {
       "*.css": {

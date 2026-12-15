@@ -705,3 +705,16 @@ Chưa nối (còn ở Mốc C hoặc việc sau): `admissions/registrations/:id/
 - Form đăng nhập chưa có ô Turnstile: bản production chưa đăng nhập được cho tới khi thêm (đụng giao diện).
 - Chưa gửi email thật qua Resend, chưa gọi PayOS thật, chưa thử cron gọi Edge Function qua pg_net, chưa thử Realtime trên trình duyệt.
 - Chưa chạy Playwright. RPC không ghi IP vào `audit_logs`; chưa ghi LOGIN/LOGOUT vào nhật ký.
+
+## Gộp `feat/supabase-qa-handlers` vào `feat/supabase-core-all` (16/12/2026)
+
+- Gộp không xung đột (`0f3d70f`), chưa push, chưa merge `main`.
+- Sửa: hai route nhập DAT chuyển tiếp trong `app/api/[...path]/route.ts` thay cho rewrite. Với rewrite, `?step=preview` không tới handler nên "Xem trước" nhập thật vào database.
+- Chạy thử trên bản build (đã bỏ 2 dòng ở mục 1 dưới) với Supabase cục bộ: 30/30 phép kiểm đạt (xem trước, nhập CSV và XLSX, nhập lại không trùng, sai vai trò 403, xuất theo từng vai trò, che CCCD, nhật ký).
+- pgTAP: 243/245 đạt. Hai test trượt trong `01_schema_and_rls_enabled.sql` vì viết cho 53 bảng, chưa tính `he_thong_khoa` (Mốc B; bật RLS, cố ý không có policy).
+
+**Còn lại, nằm trong file của Antigravity, chờ bạn quyết**
+1. `npm run build` lỗi: `export const runtime = "nodejs"` ở `api/dat/import/route.ts:6` và `api/reports/export/route.ts:6` không dùng được với `cacheComponents`. Bỏ 2 dòng này thì build đạt.
+2. Xuất báo cáo dừng ở 1000 dòng (`max_rows` của PostgREST), không báo gì: thử 1201 hồ sơ, file chỉ có 1000. Công nợ trong file cũng có thể sai khi quá 1000 giao dịch. Cần phân trang.
+3. CSV không chặn công thức: email `=1+1@x.vn` (khách tự nhập được) ra file nguyên dấu `=`. Cần thêm `'` trước ô bắt đầu bằng `= + - @`.
+4. `01_schema_and_rls_enabled.sql` cần cập nhật cho bảng thứ 54.

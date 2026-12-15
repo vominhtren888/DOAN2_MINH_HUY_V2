@@ -231,7 +231,7 @@ for (const ai of ["teacher/theory-schedules", "student/theory-schedules"]) r("GE
 r("POST", "admin/theory-schedules", ({ sb, body }) => rpc(sb, "lt_luu", { p_id: null, p: body }));
 r("PATCH", "admin/theory-schedules/(\\d+)", ({ sb, p, body }) => rpc(sb, "lt_luu", { p_id: Number(p[0]), p: body }));
 
-// ---- DAT. Nhập file Excel/CSV đi qua rewrite sang /api/dat/import (next.config.ts), không qua bảng này ----
+// ---- DAT. Nhập file Excel/CSV do app/api/[...path]/route.ts chuyển sang /api/dat/import, không qua bảng này ----
 r("GET", "dat/progress", ({ sb }) => rpc(sb, "dat_tien_do"));
 r("GET", "dat/progress/(\\d+)", ({ sb, p }) => rpc(sb, "dat_tien_do", { p_id: Number(p[0]) }));
 r("GET", "admin/dat/providers", ({ sb }) => rpc(sb, "dat_nguon"));

@@ -1,3 +1,4 @@
+import { POST as nhapDat } from "@/app/api/dat/import/route";
 import { chayRoute, LoiHttp } from "@/lib/data/routes";
 import { supabaseServer } from "@/lib/supabase";
 import { NextResponse, type NextRequest } from "next/server";
@@ -5,6 +6,9 @@ import { NextResponse, type NextRequest } from "next/server";
 // Thay cho NestJS: trình duyệt vẫn gọi /api/<đường dẫn cũ> (call/send không đổi); /api/dat và /api/reports là Route Handler riêng.
 async function xuLy(req: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
   const { path } = await params;
+  // Trang DAT gửi file tới đường dẫn cũ. Không dùng rewrite: rewrite không chuyển ?step tới handler, "Xem trước" sẽ thành nhập thật.
+  const buoc = req.method === "POST" && /^admin\/dat\/imports\/(preview|commit)$/.exec(path.join("/"))?.[1];
+  if (buoc) return nhapDat(new Request(new URL(`/api/dat/import?step=${buoc}`, req.url), { method: "POST", headers: req.headers, body: await req.arrayBuffer() }));
   const body = req.method === "GET" || req.method === "DELETE" ? undefined : await req.json().catch(() => ({}));
   try {
     const data = await chayRoute(await supabaseServer(), req.method, path.join("/"), req.nextUrl.searchParams, body);
