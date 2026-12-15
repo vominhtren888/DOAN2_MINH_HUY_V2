@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
 import { chayRoute, LoiHttp } from "./data/routes";
-import { supabaseServer } from "./supabase";
+import { createClient } from "@supabase/supabase-js";
 
 
 export type Transmission = "MANUAL" | "AUTO";
@@ -68,7 +68,10 @@ async function get<T>(path: string): Promise<T> {
   await connection(); // dữ liệu lấy lúc có người xem, build không cần API
   const [p, q = ""] = path.split("?");
   try {
-    return (await chayRoute(await supabaseServer(), "GET", `public/${p}`, new URLSearchParams(q), undefined)) as T;
+    return (await chayRoute(
+      // Dữ liệu công khai: khóa anon, không cần cookie (file này được client component import nên không dùng next/headers)
+      createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false } }),
+      "GET", `public/${p}`, new URLSearchParams(q), undefined)) as T;
   } catch (e) {
     if (e instanceof LoiHttp && e.status === 404) notFound();
     throw e instanceof LoiHttp ? new Error(`API ${e.status}: ${path}`) : e;

@@ -681,3 +681,27 @@ Người dùng quyết: database là PostgreSQL cục bộ. Đã sửa CLAUDE.md
 Kiểm chứng thật: `npm:@payos/node@2` chạy được trong Deno của Edge Runtime 1.81; `scripts/kiem-chung-payos.mjs` (khóa thử, không gọi PayOS thật) đạt toàn bộ; RPC ôn tập trả đủ 600 câu mỗi hạng (jsonb một giá trị nên PostgREST `max_rows` không cắt).
 
 Chưa nối (còn ở Mốc C hoặc việc sau): `admissions/registrations/:id/account|email`, `admissions/classes|intakes|consultations` (CRUD quản trị), `admin/cms/*`, `admin/questions|modules|exam-*`, `admin/extra-bookings|fees`, thực hành/giáo viên/DAT/báo cáo/thông báo. Email xác nhận đăng ký (`emailQueued` luôn false) chờ `send-email-resend`.
+
+## Mốc C (nhánh feat/supabase-core-all, 16/12/2026, chờ duyệt): vận hành, email, pg_cron, nối route
+
+**Đã làm**
+- 5 migration `20261219*`: xe, ghi danh, phân công (BR02, BR11), lịch thực hành (BR16), lịch lý thuyết, DAT + `dat_adjustment_logs`, thông báo + Realtime, kỳ thi (BR17, BR22), tập thêm, phí phát sinh, lớp/đợt/tư vấn, CMS, báo cáo, nhật ký, nhắc nhở (BR18), quản trị câu hỏi/học liệu/đề.
+- **Sửa lỗi bảo mật có từ Mốc A/B** (`20261219000000`): `auth_role()` trả NULL với tài khoản bị khóa, nên `IF auth_role() NOT IN (...)` không chặn; JWT còn hạn của tài khoản bị khóa gọi được RPC quản trị. Đã cho trả `''`, có kiểm trong `scripts/kiem-chung-auth.mjs`.
+- Edge Function `send-email-resend` (chưa có `RESEND_API_KEY` + `EMAIL_FROM` thì chỉ ghi log, không gửi) và `reminders-cron`; pg_cron `reminders-cron` chạy mỗi giờ, tạo thông báo bằng SQL, chống trùng bằng `reminder_logs`.
+- `apps/web/src/lib/data/routes.ts`: nối 188/191 endpoint NestJS cũ. Không nối qua web: `payments/payos/webhook` (Edge Function `payos-webhook` nhận trực tiếp). Hai endpoint nhập DAT rewrite sang `/api/dat/import` (handler ở nhánh `feat/supabase-qa-handlers`).
+- Bỏ `NEXT_PUBLIC_API_URL`/cổng 3001 khỏi `src/lib`; `lib/api.ts` không còn kéo `next/headers` vào client (trước đó `npm run build` lỗi).
+
+**Kết quả kiểm (máy cục bộ)**
+- `supabase db reset`: sạch. `node scripts/kiem-chung-auth.mjs`: tất cả đạt.
+- Chạy thử qua web (Next dev + Supabase cục bộ), 152 phép kiểm, 4 vai trò nhân viên/giáo viên + học viên: 152 đạt, 0 lỗi (gồm trùng lịch 409, giáo viên hết phân công 403, nhắc nhở chạy lần hai gửi 0).
+- `npm run build`: đạt. `npm run lint`: đạt.
+
+**Cần làm khi triển khai**
+- Merge `feat/supabase-qa-handlers` để có `/api/dat/import` và `/api/reports/export`; chưa merge thì nhập file DAT trả 501.
+- Secrets Edge Function: `RESEND_API_KEY`, `EMAIL_FROM`, `WEB_URL`, `CRON_SECRET`. Vault: `reminders_cron_url`, `cron_secret` (chưa có thì cron vẫn tạo thông báo trong web, không gọi gửi email).
+- Chạy cục bộ cần `export SUPABASE_AUTH_CAPTCHA_SECRET=1x0000000000000000000000000000000AA` (khóa thử công khai của Cloudflare) trước `supabase start`/`db reset`.
+
+**Chưa làm / chưa kiểm**
+- Form đăng nhập chưa có ô Turnstile: bản production chưa đăng nhập được cho tới khi thêm (đụng giao diện).
+- Chưa gửi email thật qua Resend, chưa gọi PayOS thật, chưa thử cron gọi Edge Function qua pg_net, chưa thử Realtime trên trình duyệt.
+- Chưa chạy Playwright. RPC không ghi IP vào `audit_logs`; chưa ghi LOGIN/LOGOUT vào nhật ký.

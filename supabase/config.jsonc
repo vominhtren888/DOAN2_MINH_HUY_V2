@@ -449,7 +449,7 @@
 
   // Edge Function không có JWT của người dùng: PayOS gọi webhook (kiểm chữ ký), khách gửi form tuyển sinh (kiểm Turnstile)
   "functions": {
-    "payos-webhook": { "verify_jwt": false },
+    "reminders-cron":{"verify_jwt":false},"send-email-resend":{"verify_jwt":false},"payos-webhook": { "verify_jwt": false },
     "public-admissions": { "verify_jwt": false }
   },
 

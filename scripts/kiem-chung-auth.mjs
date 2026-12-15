@@ -67,7 +67,8 @@ const before = await rpc("auth_role", {}, cu.body.access_token); // phiên đã 
 const dn = await dangNhap("hocvien.moi@gmail.com", "mat-khau-moi-456");
 ok((await rpc("auth_role", {}, dn.body.access_token)).body === "STUDENT", "Trước khi khóa: auth_role() = STUDENT");
 ok((await ham("admin-users", phien.ADMIN.access_token, { action: "khoa", id: moi.id })).status === 204, "ADMIN khóa học viên");
-ok((await rpc("auth_role", {}, dn.body.access_token)).body === null, "Sau khóa: JWT cũ còn hạn nhưng auth_role() = null (mất quyền ngay)");
+ok((await rpc("auth_role", {}, dn.body.access_token)).body === "", "Sau khóa: JWT cũ còn hạn nhưng auth_role() = '' (mất quyền ngay)");
+ok((await rpc("thanh_toan_cong_no", {}, dn.body.access_token)).status === 403, "Sau khóa: JWT cũ còn hạn bị RPC quản trị chặn 403");
 ok((await rpc("kiem_tra_cong_dang_nhap", { cong: "STUDENT" }, dn.body.access_token)).status >= 400, "Sau khóa: kiem_tra_cong_dang_nhap báo lỗi");
 ok((await dangNhap("hocvien.moi@gmail.com", "mat-khau-moi-456")).status >= 400, "Sau khóa: không đăng nhập lại được");
 const rf = await fetch(`${API_URL}/auth/v1/token?grant_type=refresh_token`, { method: "POST", headers: h(ANON_KEY), body: JSON.stringify({ refresh_token: dn.body.refresh_token }) });
