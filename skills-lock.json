@@ -1,0 +1,40 @@
+{
+  "skills": {
+    "frontend-design": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "prisma-client-api": {
+      "commit": "8bc720f16102b3acce16e789c027f19b26492e87",
+      "computedHash": "a4810158b4b436a69e782e6fab95a0ed5e5e0b2786c2ed00322051d29c4c2b64",
+      "skillPath": "prisma-client-api/SKILL.md",
+      "source": "prisma/skills",
+      "sourceType": "github"
+    },
+    "prisma-orm-setup": {
+      "commit": "8bc720f16102b3acce16e789c027f19b26492e87",
+      "computedHash": "16011e6e8047083625107549646be8d16598f5eb34823153ccafc6fcae163afb",
+      "skillPath": "prisma-orm-setup/SKILL.md",
+      "source": "prisma/skills",
+      "sourceType": "github"
+    },
+    "vercel-react-best-practices": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "7991ed4fbecdac23f47c1a40c243e00a212a9e7f3604db93959b3ae11dffe299",
+      "skillPath": "skills/react-best-practices/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "web-design-guidelines": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

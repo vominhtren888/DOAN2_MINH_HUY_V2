@@ -1,0 +1,20 @@
+import Link from "next/link";
+import { NutIn } from "@/components/portal/payment-actions";
+import { XemBienNhan } from "@/components/portal/payments";
+import type { Receipt } from "@/lib/payments";
+import { layDuLieuXacThuc } from "@/lib/session";
+
+export default async function TrangBienNhanHocVien({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  // API chỉ trả biên nhận của chính học viên; của người khác trả 403
+  const receipt = await layDuLieuXacThuc<Receipt>(`payments/receipts/${Number(id) || 0}`);
+  return (
+    <>
+      <div className="flex flex-wrap gap-4 print:hidden">
+        <Link href="/student/payments" className="font-semibold text-sign underline">Quay lại học phí</Link>
+        <NutIn />
+      </div>
+      <XemBienNhan receipt={receipt} />
+    </>
+  );
+}

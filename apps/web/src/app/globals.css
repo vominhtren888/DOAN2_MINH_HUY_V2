@@ -1,0 +1,134 @@
+@import "tailwindcss";
+
+@theme {
+  --color-sign: #0279b8; /* xanh da trời, đủ tương phản với chữ trắng */
+  --color-navy: #0c4a6e;
+  --color-asphalt: #2b3444;
+  --color-marking: #ffc107; /* vàng vạch kẻ đường */
+  --color-mist: #f0f9ff;
+  --color-stop: #b3261e;
+  --color-go: #1b7a3d; /* xanh đèn giao thông: câu đúng, đạt */
+}
+
+@theme inline {
+  --font-sans: var(--font-be-vietnam), system-ui, sans-serif;
+}
+
+/* Để trong layer base thì class Tailwind (text-white...) mới ghi đè được */
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background: #fff;
+    color: var(--color-asphalt);
+  }
+
+  h1,
+  h2,
+  h3 {
+    color: var(--color-navy);
+    text-wrap: balance;
+  }
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-marking);
+  outline-offset: 2px;
+}
+
+/* Chuyển động: chỉ CSS, tắt hẳn khi máy yêu cầu giảm chuyển động */
+@media (prefers-reduced-motion: no-preference) {
+  :where(a[class*="rounded"], button, label[class*="rounded"]) {
+    transition: translate 0.2s ease, scale 0.12s ease, box-shadow 0.2s ease, background-color 0.2s, color 0.2s, border-color 0.2s, filter 0.2s;
+  }
+
+  :where(a[class*="rounded"], button, label[class*="rounded"]):active {
+    scale: 0.96;
+  }
+
+  /* Nút và thẻ nhấc lên khi trỏ chuột */
+  @media (hover: hover) {
+    :where(a[class*="rounded"]:not(.fixed), label[class*="rounded"], main li[class*="rounded-2xl"], main article):hover {
+      translate: 0 -4px;
+      box-shadow: 0 12px 24px -10px rgb(12 74 110 / 0.45);
+    }
+
+    :where(main article, main li a, main .relative) img {
+      transition: scale 0.5s ease;
+    }
+
+    :where(main article, main li a, main li, main .relative):hover > :where(.relative) img,
+    :where(main .relative):hover > img {
+      scale: 1.06;
+    }
+  }
+
+  :where(main article, main li[class*="rounded-2xl"]) {
+    transition: translate 0.25s ease, box-shadow 0.25s ease;
+  }
+
+  /* Gạch chân chạy dưới mục menu */
+  header nav a {
+    /* không viết gộp "background": sẽ xoá màu nền của mục đang chọn */
+    background-image: linear-gradient(var(--color-marking), var(--color-marking));
+    background-position: 50% 100%;
+    background-size: 0 3px;
+    background-repeat: no-repeat;
+    transition: background-size 0.25s ease, color 0.2s;
+  }
+
+  header nav a:hover {
+    background-size: 100% 3px;
+  }
+
+  /* Khối đầu trang trượt vào lần lượt */
+  .vao > * {
+    animation: vao 0.5s ease backwards;
+  }
+
+  .vao > :nth-child(2) { animation-delay: 0.08s; }
+  .vao > :nth-child(3) { animation-delay: 0.16s; }
+  .vao > :nth-child(4) { animation-delay: 0.24s; }
+  .vao > :nth-child(5) { animation-delay: 0.32s; }
+
+  /* Vòng sóng quanh nút Zalo và nút gọi */
+  .song::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border: 3px solid #38bdf8;
+    border-radius: 9999px;
+    animation: song 1.8s ease-out infinite;
+  }
+
+  /* Cuộn tới đâu khối hiện tới đó; trình duyệt chưa hỗ trợ thì hiện sẵn */
+  @supports (animation-timeline: view()) {
+    main section > div > * {
+      animation: vao linear both;
+      animation-timeline: view();
+      animation-range: entry 0px entry 180px;
+    }
+  }
+}
+
+@keyframes vao {
+  from {
+    opacity: 0;
+    translate: 0 28px;
+  }
+}
+
+@keyframes song {
+  to {
+    scale: 1.55;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

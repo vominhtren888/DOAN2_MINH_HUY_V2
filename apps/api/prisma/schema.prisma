@@ -1,0 +1,1218 @@
+// Giải thích: docs/DATABASE.md. Một số index, CHECK, EXCLUDE và trigger chỉ có trong migration SQL.
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["relationJoins"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Transmission {
+  MANUAL
+  AUTO
+}
+
+enum RegistrationStatus {
+  NEW // Mới đăng ký
+  CONSULTED // Đã tư vấn
+  DOCUMENTS_RECEIVED // Đã nhận đủ hồ sơ
+  ASSIGNED // Đã ghi danh, xếp lớp
+  STUDYING // Ngừng dùng, chuyển sang TrainingStatus
+  EXAMINING // Ngừng dùng
+  LICENSED // Ngừng dùng
+  CANCELLED // Hủy
+  DOCUMENTS_PENDING // Chờ bổ sung hồ sơ
+  APPROVED // Đã duyệt
+  REJECTED // Từ chối
+}
+
+enum IntakeStatus {
+  OPEN // Đang nhận đăng ký
+  CLOSED // Ngừng nhận
+  CANCELLED // Hủy đợt
+}
+
+enum PaymentChannel {
+  PAYOS
+  CASH
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  CANCELLED
+  EXPIRED
+}
+
+enum Role {
+  ADMIN
+  CONSULTANT
+  ACCOUNTANT
+  TEACHER
+  STUDENT
+}
+
+model LicenseClass {
+  code                String                 @id // B, C1
+  name                String
+  vehicles            String
+  minAge              Int
+  validityYears       Int
+  trainingHoursManual Int
+  trainingHoursAuto   Int
+  trainingKm          Int
+  courses             Course[]
+  intakes             Intake[]
+  consultations       Consultation[]
+  datRequirements     DatRequirement[]
+  classes             TrainingClass[]
+  modules             LearningModule[]
+  questions           QuestionLicenseClass[]
+  examConfigs         ExamConfig[]
+  vehicleList         Vehicle[]
+  examSessions        ExamSession[]
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @default(now()) @updatedAt
+
+  @@map("license_classes")
+}
+
+// Mốc DAT tối thiểu theo hạng + loại hộp số (BR08)
+model DatRequirement {
+  licenseClassCode String
+  licenseClass     LicenseClass @relation(fields: [licenseClassCode], references: [code])
+  transmission     Transmission
+  minKm            Int
+  minHours         Int // giờ lái đường trường
+  requiresNight    Boolean      @default(true)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @default(now()) @updatedAt
+
+  @@id([licenseClassCode, transmission])
+  @@map("dat_requirements")
+}
+
+// Mỗi gói = một hạng + một loại hộp số
+model Course {
+  id               Int              @id @default(autoincrement())
+  licenseClassCode String
+  licenseClass     LicenseClass     @relation(fields: [licenseClassCode], references: [code])
+  transmission     Transmission
+  tuition          Int // VND
+  description      String
+  installments     FeeInstallment[]
+  registrations    Registration[]
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @default(now()) @updatedAt
+
+  @@unique([licenseClassCode, transmission])
+  @@map("courses")
+}
+
+model FeeInstallment {
+  id        Int      @id @default(autoincrement())
+  courseId  Int
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  order     Int
+  amount    Int // VND
+  dueNote   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@unique([courseId, order])
+  @@map("fee_installments")
+}
+
+// Đợt khai giảng theo hạng. Số chỗ còn được tính từ đăng ký, không lưu riêng.
+model Intake {
+  id               Int             @id @default(autoincrement())
+  licenseClassCode String
+  licenseClass     LicenseClass    @relation(fields: [licenseClassCode], references: [code])
+  startDate        DateTime        @db.Date
+  capacity         Int
+  status           IntakeStatus    @default(OPEN)
+  registrations    Registration[]
+  classes          TrainingClass[]
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @default(now()) @updatedAt
+
+  @@unique([licenseClassCode, startDate])
+  @@index([status, startDate])
+  @@map("intakes")
+}
+
+model Registration {
+  id                  Int                @id @default(autoincrement())
+  code                String             @unique
+  fullName            String
+  birthDate           DateTime           @db.Date
+  phone               String
+  email               String?
+  // CCCD mã hóa AES-256-GCM ở backend; giữ tên cột cũ để migration không xóa cột
+  nationalIdEnc       String             @map("nationalId")
+  nationalIdHash      String // HMAC-SHA256, để tìm và chống trùng mà không giải mã
+  address             String
+  currentLicense      String?
+  consentAt           DateTime
+  // Học phí từng đợt chốt lúc đăng ký (đợt 1, đợt 2); đổi bảng giá không ảnh hưởng hồ sơ cũ
+  feeSchedule         Int[]
+  courseId            Int
+  course              Course             @relation(fields: [courseId], references: [id])
+  intakeId            Int?
+  intake              Intake?            @relation(fields: [intakeId], references: [id])
+  status              RegistrationStatus @default(NEW)
+  note                String?
+  leadSource          LeadSource? // null = hồ sơ cũ chưa ghi nguồn
+  nextCallbackAt      DateTime? // lịch hẹn gọi lại của tư vấn viên
+  // Hạn đóng đợt 2 (50%); cron nhắc trước 10 và 3 ngày. Nguồn chính, kỳ thi chỉ điền khi đang trống
+  installment2DueDate DateTime?          @db.Date
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @default(now()) @updatedAt
+  logs                RegistrationLog[]
+  payments            Payment[]
+  enrollment          Enrollment?
+  documents           StudentDocument[]
+  incidentalFees      IncidentalFee[]
+
+  @@index([phone])
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@index([courseId])
+  @@index([intakeId])
+  @@index([nationalIdHash])
+  @@index([nextCallbackAt])
+  @@index([installment2DueDate])
+  @@map("registrations")
+}
+
+model RegistrationLog {
+  id             Int                @id @default(autoincrement())
+  registrationId Int
+  registration   Registration       @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  oldStatus      RegistrationStatus
+  newStatus      RegistrationStatus
+  changedById    Int?
+  changedBy      User?              @relation(fields: [changedById], references: [id])
+  note           String? // ghi chú cuộc gọi, lý do đổi trạng thái
+  createdAt      DateTime           @default(now())
+
+  @@index([registrationId, createdAt])
+  @@index([changedById])
+  @@map("registration_logs")
+}
+
+// Đăng ký tư vấn nhanh (F03)
+model Consultation {
+  id               Int           @id @default(autoincrement())
+  fullName         String
+  phone            String
+  licenseClassCode String?       @map("licenseClass")
+  licenseClass     LicenseClass? @relation(fields: [licenseClassCode], references: [code])
+  message          String?
+  consentAt        DateTime
+  handled          Boolean       @default(false)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @default(now()) @updatedAt
+
+  @@index([handled, createdAt])
+  @@map("consultations")
+}
+
+model Payment {
+  id             Int            @id @default(autoincrement())
+  registrationId Int
+  registration   Registration   @relation(fields: [registrationId], references: [id])
+  installment    Int? // null = đóng đủ một lần
+  orderCode      Int            @unique @default(autoincrement())
+  amount         Int // VND
+  channel        PaymentChannel
+  status         PaymentStatus  @default(PENDING)
+  transactionRef String?
+  checkoutUrl    String?
+  createdAt      DateTime       @default(now())
+  paidAt         DateTime?
+  updatedAt      DateTime       @default(now()) @updatedAt
+  recordedById   Int? // nhân viên ghi nhận tiền mặt
+  recordedBy     User?          @relation(fields: [recordedById], references: [id])
+  webhookData    Json?
+
+  @@index([registrationId])
+  @@index([status, createdAt])
+  @@index([paidAt])
+  @@index([transactionRef])
+  @@map("payments")
+}
+
+model Category {
+  id        Int      @id @default(autoincrement())
+  slug      String   @unique
+  name      String
+  posts     Post[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@map("categories")
+}
+
+model Post {
+  id          Int       @id @default(autoincrement())
+  slug        String    @unique
+  title       String
+  summary     String
+  content     String
+  imageUrl    String?
+  categoryId  Int
+  category    Category  @relation(fields: [categoryId], references: [id])
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([publishedAt])
+  @@index([categoryId, publishedAt])
+  @@map("posts")
+}
+
+model Faq {
+  id        Int      @id @default(autoincrement())
+  group     String
+  question  String
+  answer    String
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([group, order])
+  @@map("faqs")
+}
+
+model Question {
+  id             Int                    @id @default(autoincrement())
+  content        String
+  imageUrl       String?
+  isCritical     Boolean                @default(false) // câu điểm liệt
+  answers        Answer[]
+  explanation    String?
+  moduleId       Int?
+  module         LearningModule?        @relation(fields: [moduleId], references: [id])
+  isActive       Boolean                @default(true) // ngừng dùng thay vì xóa
+  licenseClasses QuestionLicenseClass[]
+  papers         ExamPaperQuestion[]
+  attemptAnswers ExamAttemptAnswer[]
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @default(now()) @updatedAt
+
+  @@index([moduleId])
+  @@map("questions")
+}
+
+model Answer {
+  id             Int                 @id @default(autoincrement())
+  questionId     Int
+  question       Question            @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  content        String
+  isCorrect      Boolean             @default(false)
+  order          Int                 @default(0)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @default(now()) @updatedAt
+  attemptAnswers ExamAttemptAnswer[]
+
+  @@index([questionId])
+  @@map("answers")
+}
+
+model User {
+  id                      Int                     @id @default(autoincrement())
+  email                   String                  @unique // học viên: bắt buộc là Gmail (kiểm tra ở service)
+  passwordHash            String
+  name                    String
+  role                    Role
+  isActive                Boolean                 @default(true) // khóa tài khoản thay vì xóa
+  logs                    RegistrationLog[]
+  payments                Payment[]
+  studentProfile          StudentProfile?
+  teacherProfile          TeacherProfile?
+  auditLogs               AuditLog[]
+  assignmentsMade         TeacherAssignment[]
+  teacherRequestsMade     TeacherRequest[]        @relation("RequestedBy")
+  teacherRequestsReviewed TeacherRequest[]        @relation("ReviewedBy")
+  schedulesCreated        PracticeSchedule[]
+  sessionsRecorded        PracticeSession[]
+  datImportJobs           DatImportJob[]
+  datSessionsVerified     DatSession[]
+  datAdjustments          DatAdjustmentLog[]
+  notificationsSent       Notification[]
+  notificationsReceived   NotificationRecipient[]
+  documentsVerified       StudentDocument[]
+  bookingsReviewed        ExtraPracticeBooking[]
+  examSessionsCreated     ExamSession[]
+  examReadinessConfirmed  ExamRegistration[]      @relation("ExamReadinessBy")
+  examRegsApproved        ExamRegistration[]      @relation("ExamApprovedBy")
+  examResultsRecorded     ExamRegistration[]      @relation("ExamResultBy")
+  feesCreated             IncidentalFee[]         @relation("FeeCreatedBy")
+  feesRecorded            IncidentalFee[]         @relation("FeeRecordedBy")
+  reminderLogs            ReminderLog[]
+  theorySchedulesCreated  TheorySchedule[]
+  createdAt               DateTime                @default(now())
+  updatedAt               DateTime                @default(now()) @updatedAt
+
+  @@map("users")
+}
+
+model Setting {
+  key       String   @id
+  value     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@map("settings")
+}
+
+// ===== Giai đoạn 2: đào tạo, thực hành, DAT =====
+
+enum TrainingStatus {
+  STUDYING
+  SUSPENDED // bảo lưu
+  COMPLETED // hoàn thành khóa
+  EXAMINING
+  LICENSED
+  DROPPED
+}
+
+enum ResourceType {
+  PDF
+  VIDEO
+  IMAGE
+  LINK
+}
+
+enum ScheduleStatus {
+  SCHEDULED
+  CONFIRMED
+  CANCELLED
+}
+
+enum Attendance {
+  PRESENT
+  ABSENT
+  EXCUSED
+}
+
+enum SkillResult {
+  NEEDS_PRACTICE
+  ACHIEVED
+}
+
+enum DatSource {
+  API
+  FILE
+  MANUAL
+}
+
+enum DatImportStatus {
+  PENDING
+  COMPLETED
+  PARTIAL
+  FAILED
+}
+
+enum DatVerification {
+  UNVERIFIED
+  VERIFIED
+  REJECTED
+}
+
+enum EmailStatus {
+  SKIPPED
+  PENDING
+  SENT
+  FAILED
+}
+
+// Chỉ ghi thêm. Không lưu CCCD, ngày sinh, mật khẩu vào before/after.
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  actorId   Int?
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action    String
+  entity    String
+  entityId  String
+  before    Json?
+  after     Json?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("audit_logs")
+}
+
+// Dữ liệu cá nhân (CCCD, ngày sinh, địa chỉ) vẫn ở registrations, không chép sang đây
+model StudentProfile {
+  id          Int          @id @default(autoincrement())
+  userId      Int          @unique
+  user        User         @relation(fields: [userId], references: [id])
+  note        String?
+  enrollments Enrollment[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @default(now()) @updatedAt
+
+  @@map("student_profiles")
+}
+
+model TeacherProfile {
+  id             Int                    @id @default(autoincrement())
+  userId         Int                    @unique
+  user           User                   @relation(fields: [userId], references: [id])
+  note           String?
+  assignments    TeacherAssignment[]
+  schedules      PracticeSchedule[]
+  datSessions    DatSession[]
+  availabilities TeacherAvailability[]
+  bookings       ExtraPracticeBooking[]
+  theorySchedules TheorySchedule[]
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @default(now()) @updatedAt
+
+  @@map("teacher_profiles")
+}
+
+model TrainingClass {
+  id               Int          @id @default(autoincrement())
+  code             String       @unique
+  name             String
+  licenseClassCode String
+  licenseClass     LicenseClass @relation(fields: [licenseClassCode], references: [code])
+  intakeId         Int?
+  intake           Intake?      @relation(fields: [intakeId], references: [id])
+  startDate        DateTime     @db.Date
+  endDate          DateTime?    @db.Date
+  enrollments      Enrollment[]
+  theorySchedules  TheorySchedule[]
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @default(now()) @updatedAt
+
+  @@index([intakeId])
+  @@map("classes")
+}
+
+// Một hồ sơ đăng ký sinh tối đa một ghi danh; gói học đọc qua hồ sơ
+model Enrollment {
+  id                Int                     @id @default(autoincrement())
+  studentId         Int
+  student           StudentProfile          @relation(fields: [studentId], references: [id])
+  registrationId    Int                     @unique
+  registration      Registration            @relation(fields: [registrationId], references: [id])
+  classId           Int?
+  class             TrainingClass?          @relation(fields: [classId], references: [id])
+  status            TrainingStatus          @default(STUDYING)
+  enrolledAt        DateTime                @default(now())
+  endedAt           DateTime?
+  assignments       TeacherAssignment[]
+  progress          StudentLessonProgress[]
+  teacherRequests   TeacherRequest[]
+  examAttempts      ExamAttempt[]
+  schedules         PracticeSchedule[]
+  datSessions       DatSession[]
+  extraBookings     ExtraPracticeBooking[]
+  examRegistrations ExamRegistration[]
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @default(now()) @updatedAt
+
+  @@index([studentId])
+  @@index([classId])
+  @@map("enrollments")
+}
+
+// Đổi giáo viên = đóng dòng cũ (endedAt) và thêm dòng mới
+model TeacherAssignment {
+  id           Int            @id @default(autoincrement())
+  enrollmentId Int
+  enrollment   Enrollment     @relation(fields: [enrollmentId], references: [id])
+  teacherId    Int
+  teacher      TeacherProfile @relation(fields: [teacherId], references: [id])
+  assignedById Int
+  assignedBy   User           @relation(fields: [assignedById], references: [id])
+  startedAt    DateTime       @default(now())
+  endedAt      DateTime?
+  reason       String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @default(now()) @updatedAt
+
+  @@index([enrollmentId, startedAt])
+  @@index([teacherId, endedAt])
+  @@map("teacher_assignments")
+}
+
+model LearningModule {
+  id               Int           @id @default(autoincrement())
+  licenseClassCode String? // null = dùng chung B và C1
+  licenseClass     LicenseClass? @relation(fields: [licenseClassCode], references: [code])
+  title            String
+  order            Int           @default(0)
+  isPublished      Boolean       @default(false)
+  lessons          Lesson[]
+  questions        Question[]
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @default(now()) @updatedAt
+
+  @@map("learning_modules")
+}
+
+model Lesson {
+  id          Int                     @id @default(autoincrement())
+  moduleId    Int
+  module      LearningModule          @relation(fields: [moduleId], references: [id])
+  title       String
+  content     String?
+  order       Int                     @default(0)
+  isPublished Boolean                 @default(false)
+  resources   LearningResource[]
+  progress    StudentLessonProgress[]
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @default(now()) @updatedAt
+
+  @@index([moduleId, order])
+  @@map("lessons")
+}
+
+model LearningResource {
+  id        Int          @id @default(autoincrement())
+  lessonId  Int
+  lesson    Lesson       @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  title     String
+  type      ResourceType
+  url       String
+  order     Int          @default(0)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @default(now()) @updatedAt
+
+  @@index([lessonId])
+  @@map("learning_resources")
+}
+
+// BR04: chỉ completedAt mới tính hoàn thành; openedAt không tính
+model StudentLessonProgress {
+  enrollmentId Int
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id])
+  lessonId     Int
+  lesson       Lesson     @relation(fields: [lessonId], references: [id])
+  openedAt     DateTime   @default(now())
+  completedAt  DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @default(now()) @updatedAt
+
+  @@id([enrollmentId, lessonId])
+  @@index([lessonId])
+  @@map("student_lesson_progress")
+}
+
+model QuestionLicenseClass {
+  questionId       Int
+  question         Question     @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  licenseClassCode String
+  licenseClass     LicenseClass @relation(fields: [licenseClassCode], references: [code])
+
+  @@id([questionId, licenseClassCode])
+  @@index([licenseClassCode])
+  @@map("question_license_classes")
+}
+
+// Cấu hình áp dụng = dòng có effectiveFrom lớn nhất không sau ngày thi. Đã dùng thì không sửa.
+model ExamConfig {
+  id               Int           @id @default(autoincrement())
+  licenseClassCode String
+  licenseClass     LicenseClass  @relation(fields: [licenseClassCode], references: [code])
+  effectiveFrom    DateTime      @db.Date
+  questionCount    Int
+  criticalCount    Int // số câu điểm liệt trong một đề
+  durationMinutes  Int
+  passScore        Int // số câu đúng tối thiểu
+  papers           ExamPaper[]
+  attempts         ExamAttempt[]
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @default(now()) @updatedAt
+
+  @@unique([licenseClassCode, effectiveFrom])
+  @@map("exam_configs")
+}
+
+// Bộ đề cố định. Đề ngẫu nhiên không có dòng ở đây.
+model ExamPaper {
+  id           Int                 @id @default(autoincrement())
+  examConfigId Int
+  examConfig   ExamConfig          @relation(fields: [examConfigId], references: [id])
+  number       Int
+  isActive     Boolean             @default(true)
+  questions    ExamPaperQuestion[]
+  attempts     ExamAttempt[]
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @default(now()) @updatedAt
+
+  @@unique([examConfigId, number])
+  @@map("exam_papers")
+}
+
+model ExamPaperQuestion {
+  paperId    Int
+  paper      ExamPaper @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  questionId Int
+  question   Question  @relation(fields: [questionId], references: [id])
+  order      Int
+
+  @@id([paperId, questionId])
+  @@unique([paperId, order])
+  @@index([questionId])
+  @@map("exam_paper_questions")
+}
+
+model ExamAttempt {
+  id             Int                 @id @default(autoincrement())
+  enrollmentId   Int
+  enrollment     Enrollment          @relation(fields: [enrollmentId], references: [id])
+  examConfigId   Int
+  examConfig     ExamConfig          @relation(fields: [examConfigId], references: [id])
+  paperId        Int? // null = đề ngẫu nhiên
+  paper          ExamPaper?          @relation(fields: [paperId], references: [id])
+  startedAt      DateTime            @default(now())
+  submittedAt    DateTime?
+  correctCount   Int?
+  failedCritical Boolean?
+  passed         Boolean?
+  answers        ExamAttemptAnswer[]
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @default(now()) @updatedAt
+
+  @@index([enrollmentId, startedAt])
+  @@map("exam_attempts")
+}
+
+model ExamAttemptAnswer {
+  attemptId        Int
+  attempt          ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  questionId       Int
+  question         Question    @relation(fields: [questionId], references: [id])
+  order            Int
+  selectedAnswerId Int? // null = bỏ trống; service kiểm tra đáp án thuộc đúng câu
+  selectedAnswer   Answer?     @relation(fields: [selectedAnswerId], references: [id], onDelete: Restrict)
+  isCritical       Boolean // chụp lại lúc phát đề
+  isCorrect        Boolean?
+
+  @@id([attemptId, questionId])
+  @@index([questionId])
+  @@map("exam_attempt_answers")
+}
+
+model Vehicle {
+  id               Int                    @id @default(autoincrement())
+  plate            String                 @unique
+  licenseClassCode String
+  licenseClass     LicenseClass           @relation(fields: [licenseClassCode], references: [code])
+  transmission     Transmission
+  isActive         Boolean                @default(true)
+  note             String?
+  schedules        PracticeSchedule[]
+  sessions         PracticeSession[]
+  datDevices       DatDevice[]
+  datSessions      DatSession[]
+  extraBookings    ExtraPracticeBooking[]
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @default(now()) @updatedAt
+
+  @@map("vehicles")
+}
+
+// BR03: Admin tạo, giáo viên xác nhận
+model PracticeSchedule {
+  id           Int                   @id @default(autoincrement())
+  enrollmentId Int
+  enrollment   Enrollment            @relation(fields: [enrollmentId], references: [id])
+  teacherId    Int
+  teacher      TeacherProfile        @relation(fields: [teacherId], references: [id])
+  vehicleId    Int?
+  vehicle      Vehicle?              @relation(fields: [vehicleId], references: [id])
+  startsAt     DateTime
+  endsAt       DateTime
+  content      String?
+  status       ScheduleStatus        @default(SCHEDULED)
+  confirmedAt  DateTime?
+  createdById  Int
+  createdBy    User                  @relation(fields: [createdById], references: [id])
+  session      PracticeSession?
+  extraBooking ExtraPracticeBooking?
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @default(now()) @updatedAt
+
+  @@index([enrollmentId, startsAt])
+  @@index([teacherId, startsAt])
+  @@index([vehicleId, startsAt])
+  @@map("practice_schedules")
+}
+
+// Lịch lý thuyết theo lớp (V2 ST09)
+model TheorySchedule {
+  id          Int            @id @default(autoincrement())
+  classId     Int
+  class       TrainingClass  @relation(fields: [classId], references: [id])
+  teacherId   Int
+  teacher     TeacherProfile @relation(fields: [teacherId], references: [id])
+  startsAt    DateTime
+  endsAt      DateTime
+  room        String? // phòng học; mỗi buổi phải có phòng hoặc link
+  meetingUrl  String? // chỉ https
+  content     String?
+  status      ScheduleStatus @default(SCHEDULED)
+  createdById Int
+  createdBy   User           @relation(fields: [createdById], references: [id])
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @default(now()) @updatedAt
+
+  @@index([classId, startsAt])
+  @@index([teacherId, startsAt])
+  @@map("theory_schedules")
+}
+
+// Buổi học thực tế kèm điểm danh (mỗi lịch một học viên)
+model PracticeSession {
+  id               Int                  @id @default(autoincrement())
+  scheduleId       Int                  @unique
+  schedule         PracticeSchedule     @relation(fields: [scheduleId], references: [id])
+  vehicleId        Int? // xe thực dùng
+  vehicle          Vehicle?             @relation(fields: [vehicleId], references: [id])
+  attendance       Attendance
+  startedAt        DateTime?
+  endedAt          DateTime?
+  content          String?
+  comment          String?
+  visibleToStudent Boolean              @default(true)
+  recordedById     Int
+  recordedBy       User                 @relation(fields: [recordedById], references: [id])
+  evaluations      PracticeEvaluation[]
+  datSessions      DatSession[]
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @default(now()) @updatedAt
+
+  @@map("practice_sessions")
+}
+
+model PracticeEvaluation {
+  id        Int             @id @default(autoincrement())
+  sessionId Int
+  session   PracticeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  skill     String // danh mục kỹ năng chưa được trung tâm cung cấp
+  result    SkillResult
+  comment   String?
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @default(now()) @updatedAt
+
+  @@unique([sessionId, skill])
+  @@map("practice_evaluations")
+}
+
+// Không lưu khóa API ở database
+model DatProvider {
+  id         Int            @id @default(autoincrement())
+  name       String         @unique
+  isActive   Boolean        @default(true)
+  note       String?
+  devices    DatDevice[]
+  importJobs DatImportJob[]
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @default(now()) @updatedAt
+
+  @@map("dat_providers")
+}
+
+model DatDevice {
+  id         Int          @id @default(autoincrement())
+  providerId Int
+  provider   DatProvider  @relation(fields: [providerId], references: [id])
+  code       String
+  vehicleId  Int? // xe đang gắn; lịch sử nằm ở dat_sessions.vehicleId
+  vehicle    Vehicle?     @relation(fields: [vehicleId], references: [id])
+  isActive   Boolean      @default(true)
+  sessions   DatSession[]
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @default(now()) @updatedAt
+
+  @@unique([providerId, code])
+  @@map("dat_devices")
+}
+
+model DatImportJob {
+  id            Int             @id @default(autoincrement())
+  source        DatSource
+  providerId    Int?
+  provider      DatProvider?    @relation(fields: [providerId], references: [id])
+  fileName      String?
+  status        DatImportStatus @default(PENDING)
+  totalRows     Int             @default(0)
+  importedRows  Int             @default(0)
+  duplicateRows Int             @default(0)
+  errorRows     Int             @default(0)
+  errors        Json?
+  createdById   Int?
+  createdBy     User?           @relation(fields: [createdById], references: [id])
+  finishedAt    DateTime?
+  records       DatRawRecord[]
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @default(now()) @updatedAt
+
+  @@index([createdAt])
+  @@map("dat_import_jobs")
+}
+
+// Bất biến: trigger chặn UPDATE, DELETE
+model DatRawRecord {
+  id          Int          @id @default(autoincrement())
+  importJobId Int
+  importJob   DatImportJob @relation(fields: [importJobId], references: [id])
+  externalRef String?
+  dedupKey    String       @unique // providerId + externalRef, không có thì hash nội dung dòng
+  payload     Json
+  session     DatSession?
+  createdAt   DateTime     @default(now()) // thời điểm nhận
+
+  @@index([importJobId])
+  @@map("dat_raw_records")
+}
+
+// Giá trị đã xử lý; mọi lần sửa phải kèm dat_adjustment_logs
+model DatSession {
+  id                Int                @id @default(autoincrement())
+  rawRecordId       Int                @unique
+  rawRecord         DatRawRecord       @relation(fields: [rawRecordId], references: [id])
+  source            DatSource
+  enrollmentId      Int
+  enrollment        Enrollment         @relation(fields: [enrollmentId], references: [id])
+  teacherId         Int?
+  teacher           TeacherProfile?    @relation(fields: [teacherId], references: [id])
+  vehicleId         Int?
+  vehicle           Vehicle?           @relation(fields: [vehicleId], references: [id])
+  deviceId          Int?
+  device            DatDevice?         @relation(fields: [deviceId], references: [id])
+  practiceSessionId Int?
+  practiceSession   PracticeSession?   @relation(fields: [practiceSessionId], references: [id])
+  startedAt         DateTime
+  endedAt           DateTime
+  distanceMeters    Int
+  durationSeconds   Int
+  nightSeconds      Int? // null = nguồn không cung cấp, không tự suy ra
+  verification      DatVerification    @default(UNVERIFIED)
+  verifiedById      Int?
+  verifiedBy        User?              @relation(fields: [verifiedById], references: [id])
+  verifiedAt        DateTime?
+  adjustments       DatAdjustmentLog[]
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @default(now()) @updatedAt
+
+  @@index([enrollmentId, startedAt])
+  @@index([verification, createdAt])
+  @@index([vehicleId, startedAt])
+  @@map("dat_sessions")
+}
+
+// Chỉ ghi thêm
+model DatAdjustmentLog {
+  id          Int        @id @default(autoincrement())
+  sessionId   Int
+  session     DatSession @relation(fields: [sessionId], references: [id])
+  createdById Int
+  createdBy   User       @relation(fields: [createdById], references: [id])
+  reason      String
+  before      Json
+  after       Json
+  createdAt   DateTime   @default(now())
+
+  @@index([sessionId, createdAt])
+  @@map("dat_adjustment_logs")
+}
+
+enum TeacherRequestType {
+  CHANGE_ASSIGNMENT // đề nghị đổi hoặc thôi phụ trách học viên
+  DATA_CORRECTION // đề nghị hiệu chỉnh dữ liệu; Admin xử lý theo quy trình, không ghi đè dữ liệu gốc
+}
+
+enum TeacherRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// TE10: giáo viên chỉ gửi yêu cầu; duyệt không tự đổi dữ liệu, Admin làm tiếp ở màn tương ứng
+model TeacherRequest {
+  id            Int                  @id @default(autoincrement())
+  type          TeacherRequestType
+  status        TeacherRequestStatus @default(PENDING)
+  enrollmentId  Int
+  enrollment    Enrollment           @relation(fields: [enrollmentId], references: [id])
+  requestedById Int
+  requestedBy   User                 @relation("RequestedBy", fields: [requestedById], references: [id])
+  content       String
+  reviewedById  Int?
+  reviewedBy    User?                @relation("ReviewedBy", fields: [reviewedById], references: [id])
+  reviewedAt    DateTime?
+  reviewNote    String?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @default(now()) @updatedAt
+
+  @@index([status, createdAt])
+  @@index([requestedById, createdAt])
+  @@index([enrollmentId])
+  @@map("teacher_requests")
+}
+
+model Notification {
+  id           Int                     @id @default(autoincrement())
+  title        String
+  body         String
+  createdById  Int? // null = hệ thống
+  createdBy    User?                   @relation(fields: [createdById], references: [id])
+  recipients   NotificationRecipient[]
+  reminderLogs ReminderLog[]
+  createdAt    DateTime                @default(now())
+
+  @@map("notifications")
+}
+
+model NotificationRecipient {
+  notificationId Int
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  userId         Int
+  user           User         @relation(fields: [userId], references: [id])
+  readAt         DateTime?
+  emailStatus    EmailStatus  @default(SKIPPED)
+  emailSentAt    DateTime?
+  emailError     String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @default(now()) @updatedAt
+
+  @@id([notificationId, userId])
+  @@index([userId, readAt])
+  @@index([emailStatus])
+  @@map("notification_recipients")
+}
+
+// ===== Nhóm A và nhắc nhở (duyệt 09/12/2026) =====
+
+enum LeadSource {
+  WEB
+  ZALO
+  FACEBOOK
+  REFERRAL // người quen giới thiệu
+  OTHER
+}
+
+enum DocumentType {
+  HEALTH_CERT // giấy khám sức khỏe
+  PHOTO_3X4 // ảnh 3x4 nền trắng
+  NATIONAL_ID_COPY // bản photo CCCD
+}
+
+enum DocumentStatus {
+  MISSING
+  SUBMITTED
+  VERIFIED
+}
+
+enum BookingStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum AvailabilityType {
+  AVAILABLE
+  BUSY
+  LEAVE
+}
+
+enum ExamKind {
+  GRADUATION // tốt nghiệp
+  LICENSING // sát hạch
+}
+
+enum ExamRegStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ExamResult {
+  PASSED
+  RETAKE // "Thi lại"/"Chưa đạt" (BR22); không có "Rớt"
+}
+
+enum FeeType {
+  EXTRA_PRACTICE
+  EXAM_RETAKE
+  HEALTH_CHECK
+  OTHER
+}
+
+enum FeeStatus {
+  UNPAID
+  PAID
+  CANCELLED
+}
+
+enum ReminderType {
+  SCHEDULE_UPCOMING
+  TUITION_50_DUE_10D
+  TUITION_50_DUE_3D
+}
+
+// Chỉ lưu trạng thái giấy tờ, không lưu file hay ảnh CCCD
+model StudentDocument {
+  id             Int            @id @default(autoincrement())
+  registrationId Int
+  registration   Registration   @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  type           DocumentType
+  status         DocumentStatus @default(MISSING)
+  note           String?
+  verifiedById   Int?
+  verifiedBy     User?          @relation(fields: [verifiedById], references: [id])
+  verifiedAt     DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @default(now()) @updatedAt
+
+  @@unique([registrationId, type])
+  @@map("student_documents")
+}
+
+// Duyệt xong mới tạo practice_schedules và incidental_fees; giá chốt lúc đặt
+model ExtraPracticeBooking {
+  id           Int               @id @default(autoincrement())
+  enrollmentId Int
+  enrollment   Enrollment        @relation(fields: [enrollmentId], references: [id])
+  startsAt     DateTime
+  endsAt       DateTime
+  hours        Int
+  hourlyRate   Int // VND
+  amount       Int // VND
+  teacherId    Int? // giáo viên đang phụ trách lúc duyệt (BR11)
+  teacher      TeacherProfile?   @relation(fields: [teacherId], references: [id])
+  vehicleId    Int?
+  vehicle      Vehicle?          @relation(fields: [vehicleId], references: [id])
+  studentNote  String?
+  status       BookingStatus     @default(PENDING)
+  reviewedById Int?
+  reviewedBy   User?             @relation(fields: [reviewedById], references: [id])
+  reviewedAt   DateTime?
+  reviewNote   String?
+  scheduleId   Int?              @unique
+  schedule     PracticeSchedule? @relation(fields: [scheduleId], references: [id])
+  feeId        Int?              @unique
+  fee          IncidentalFee?    @relation(fields: [feeId], references: [id])
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @default(now()) @updatedAt
+
+  @@index([enrollmentId, startsAt])
+  @@index([status, createdAt])
+  @@map("extra_practice_bookings")
+}
+
+model TeacherAvailability {
+  id        Int              @id @default(autoincrement())
+  teacherId Int
+  teacher   TeacherProfile   @relation(fields: [teacherId], references: [id])
+  type      AvailabilityType
+  startsAt  DateTime
+  endsAt    DateTime
+  note      String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @default(now()) @updatedAt
+
+  @@index([teacherId, startsAt])
+  @@map("teacher_availabilities")
+}
+
+model ExamSession {
+  id               Int                @id @default(autoincrement())
+  kind             ExamKind
+  licenseClassCode String
+  licenseClass     LicenseClass       @relation(fields: [licenseClassCode], references: [code])
+  examDate         DateTime           @db.Date
+  tuitionDueDate   DateTime           @db.Date
+  location         String?
+  note             String?
+  createdById      Int
+  createdBy        User               @relation(fields: [createdById], references: [id])
+  registrations    ExamRegistration[]
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @default(now()) @updatedAt
+
+  @@index([kind, examDate])
+  @@map("exam_sessions")
+}
+
+// 4 điều kiện dự thi tính lại mỗi lần xem; lúc duyệt chụp vào eligibilitySnapshot. Thi lại = dòng mới ở kỳ sau.
+model ExamRegistration {
+  id                        Int           @id @default(autoincrement())
+  sessionId                 Int
+  session                   ExamSession   @relation(fields: [sessionId], references: [id])
+  enrollmentId              Int
+  enrollment                Enrollment    @relation(fields: [enrollmentId], references: [id])
+  teacherReadinessConfirmed Boolean       @default(false)
+  teacherComment            String? // kỹ năng cần bổ túc
+  teacherConfirmedById      Int?
+  teacherConfirmedBy        User?         @relation("ExamReadinessBy", fields: [teacherConfirmedById], references: [id])
+  teacherConfirmedAt        DateTime?
+  simulationScore           Decimal?      @db.Decimal(4, 2) // kiểm tra mô phỏng tại trung tâm, đạt >= 5.0
+  status                    ExamRegStatus @default(PENDING)
+  eligibilitySnapshot       Json?
+  approvedById              Int?
+  approvedBy                User?         @relation("ExamApprovedBy", fields: [approvedById], references: [id])
+  approvedAt                DateTime?
+  result                    ExamResult?
+  resultNote                String?
+  resultRecordedById        Int?
+  resultRecordedBy          User?         @relation("ExamResultBy", fields: [resultRecordedById], references: [id])
+  createdAt                 DateTime      @default(now())
+  updatedAt                 DateTime      @default(now()) @updatedAt
+
+  @@unique([sessionId, enrollmentId])
+  @@index([enrollmentId])
+  @@map("exam_registrations")
+}
+
+// Tách khỏi payments để không lẫn vào số dư học phí. Kế toán ghi nhận tiền mặt (chưa qua PayOS).
+model IncidentalFee {
+  id             Int                   @id @default(autoincrement())
+  registrationId Int
+  registration   Registration          @relation(fields: [registrationId], references: [id])
+  type           FeeType
+  amount         Int // VND
+  description    String?
+  status         FeeStatus             @default(UNPAID)
+  paidAt         DateTime?
+  recordedById   Int?
+  recordedBy     User?                 @relation("FeeRecordedBy", fields: [recordedById], references: [id])
+  createdById    Int
+  createdBy      User                  @relation("FeeCreatedBy", fields: [createdById], references: [id])
+  booking        ExtraPracticeBooking?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @default(now()) @updatedAt
+
+  @@index([registrationId, status])
+  @@map("incidental_fees")
+}
+
+// Ghi trước khi gửi; unique chặn cron chạy lại gửi trùng
+model ReminderLog {
+  id             Int           @id @default(autoincrement())
+  type           ReminderType
+  targetId       Int // schedule id hoặc registration id
+  userId         Int
+  user           User          @relation(fields: [userId], references: [id])
+  notificationId Int?
+  notification   Notification? @relation(fields: [notificationId], references: [id])
+  sentAt         DateTime      @default(now())
+
+  @@unique([type, targetId, userId])
+  @@index([userId])
+  @@map("reminder_logs")
+}

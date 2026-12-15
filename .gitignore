@@ -1,0 +1,33 @@
+node_modules/
+dist/
+.next/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.DS_Store
+# Skill bên thứ ba cài lại bằng skills-lock.json; chỉ commit skill riêng của dự án
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/minh-huy-domain/
+!.claude/skills/payos-integration/
+test-results/
+playwright-report/
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
+__pycache__/
+graphify-out/
+
+# Dữ liệu học viên thật: không bao giờ vào Git (CLAUDE.md, mục Bảo mật)
+docs/DANH_SACH_TAI_KHOAN_HOC_VIEN.md
+scripts/data/
+scripts/import-hoc-vien-khoa-231-232-234.mjs
+
+# Supabase CLI: thư mục tạm và biến môi trường cục bộ
+supabase/.temp/
+supabase/.branches/
+supabase/.env
+supabase/.env.*
+!supabase/.env.example

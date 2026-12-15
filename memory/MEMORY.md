@@ -1,0 +1,6 @@
+- [Nguồn dữ liệu: file chốt](nguon-du-lieu-file-chot.md) — V2 + BUSINESS_RULES; C1 = 18,5 triệu
+- [Đồng bộ tài liệu mỗi lệnh](dong-bo-tai-lieu-moi-lenh.md) — sửa mọi tài liệu liên quan trong cùng lượt
+- [Quyết định nghiệp vụ 09/12](quyet-dinh-nghiep-vu-09-12.md) — đề B/C1, Đậu/Thi lại, bỏ C1 tự động, CCCD chỉ Admin
+- [Ảnh minh họa đồ án](anh-minh-hoa-do-an.md) — demo Đồ án 2, dùng ảnh miễn phí, không ghi chữ "Ảnh minh họa"
+- [CHỜ XÁC MINH đã xác nhận](cho-xac-minh-da-xac-nhan.md) — 15/12/2026 đã gỡ nhãn trên web
+- [Không dùng Neon](khong-dung-neon.md) — từ 16/12/2026 DB là PostgreSQL cục bộ
