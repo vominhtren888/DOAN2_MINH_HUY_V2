@@ -4,7 +4,7 @@ Mục tiêu: giữ nguyên **toàn bộ giao diện** (`apps/web`, 85 trang, 5 v
 
 Nguồn nghiệp vụ không đổi: [docs/Minh_Huy_File_Chot_Trien_Khai_v2.md](docs/Minh_Huy_File_Chot_Trien_Khai_v2.md) (V2), [docs/BUSINESS_RULES.md](docs/BUSINESS_RULES.md) (BR01 đến BR28), [docs/KE-HOACH.md](docs/KE-HOACH.md). Thư mục này là bản sao để mang sang dự án mới; code nguồn nằm ở repo gốc (xem mục 9).
 
-Trạng thái: **bản kế hoạch, chưa có dòng code Supabase nào được viết hay thử.** Mọi chỗ ghi "cần thử" là chưa kiểm chứng.
+Trạng thái: giai đoạn 0 và 1 đã làm ở nhánh `feat/supabase-nen-mong` (xem [docs/PROGRESS.md](docs/PROGRESS.md)); các giai đoạn sau là kế hoạch. Mọi chỗ ghi "cần thử" là chưa kiểm chứng.
 
 ## 1. Quyết định kiến trúc
 
@@ -119,10 +119,14 @@ Xem [BAT-DAU-TAI-DAY.md](BAT-DAU-TAI-DAY.md): tóm tắt thông tin quan trọng
 
 Mang sang repo mới: copy `apps/web` (giữ nguyên) và `packages/shared`; giữ `apps/api` chỉ để tham khảo, **không** đưa vào dự án mới. Viết `CLAUDE.md` mới theo mục 1 và 8.
 
-## 10. Câu hỏi cần chốt trước khi bắt đầu
+## 10. Quyết định đã chốt (Lệnh 1, 16/12/2026)
 
-1. Chạy giao diện và logic bằng Supabase hoàn toàn, hay vẫn cho phép một Next.js server (Route Handler) làm việc nặng như nhập Excel DAT và xuất báo cáo?
-2. Dùng gói Supabase nào, vùng nào (đề xuất Singapore)? Dự án demo và dự án thật có tách riêng không?
-3. Gửi email bằng dịch vụ nào (Resend, SMTP của trung tâm)? Hiện `mail.ts` dùng nodemailer.
-4. Có cần upload file (giấy tờ học viên, ảnh bài viết) hay tiếp tục chỉ lưu URL?
-5. Có giữ `apps/api` hiện tại chạy song song trong giai đoạn chuyển để so sánh kết quả không?
+Năm câu hỏi trước giai đoạn 0 đã được chốt như sau. Muốn đổi thì hỏi người dùng.
+
+| # | Câu hỏi | Quyết định |
+| --- | --- | --- |
+| 1 | Chạy hoàn toàn bằng Supabase hay cho phép một Next.js server? | **Cho phép dùng Next.js Route Handler** cho tác vụ nặng: nhập Excel DAT và xuất báo cáo. Phần còn lại vẫn qua Supabase (RPC, RLS, Edge Function). Route Handler chỉ chạy phía server, dùng khóa trong biến môi trường server, không bao giờ đưa khóa `service_role` ra trình duyệt. |
+| 2 | Gói và vùng Supabase? | **Gói Free, vùng Singapore**, cho mục tiêu **demo đồ án**. Không dùng gói Free cho dữ liệu học viên thật (xem mục 7, rủi ro 2). Chưa tách dự án demo và dự án thật. Tạo dự án cloud vẫn cần người dùng duyệt (CLAUDE.md, mục "Phải hỏi"). |
+| 3 | Gửi email bằng dịch vụ nào? | **Resend**, gọi qua HTTP trong Edge Function (không dùng nodemailer/SMTP). Khóa Resend chỉ nằm trong Supabase secrets. |
+| 4 | Có cần upload file không? | **Tiếp tục chỉ lưu URL** (`imageUrl`, `url`). **Chưa dựng Supabase Storage.** Nếu sau này cần giấy tờ học viên thì bucket phải riêng tư và hỏi lại. |
+| 5 | Có chạy song song `apps/api` không? | **Không chạy song song.** `apps/api` đã chuyển vào `reference/apps-api-nestjs/` chỉ để tham khảo; không nằm trong npm workspaces, không build, không chạy, không import. |

@@ -2,6 +2,28 @@
 
 Cập nhật 09/12/2026, nhánh `main`: đã merge `integration/merge-all` (`feat/cms-reports` 6–10B, `feat/idor-tests` 11A, `feat/production-deploy` 12, `feat/admissions` 4) và 3 nhánh giao diện còn thiếu (`feat/missing-student-ui`, `-teacher-ui`, `-admin-ui`). Đã push lên `origin/main`. Kế hoạch 12 tuần: [KE-HOACH.md](KE-HOACH.md). Quyết định: [BUSINESS_RULES.md](BUSINESS_RULES.md).
 
+## Lệnh 1: nền Supabase, làm sạch dữ liệu, schema và seed (16/12/2026, nhánh `feat/supabase-nen-mong`, chờ duyệt)
+
+**Đã làm**
+- `git init`, nhánh nền `main` (bản sao đã làm sạch), làm việc ở `feat/supabase-nen-mong`. Không push, không merge.
+- Dữ liệu học viên thật: `docs/DANH_SACH_TAI_KHOAN_HOC_VIEN.md` và `scripts/import-hoc-vien-khoa-231-232-234.mjs` đã chuyển ra ngoài repo (`../du-lieu-that-ngoai-git/`, không đọc nội dung), thay bằng bản `[TEST]`; cả hai và `scripts/data/` nằm trong `.gitignore`. Một email học viên thật trong mục này của PROGRESS.md đã ẩn.
+- `apps/api` chuyển sang `reference/apps-api-nestjs/` (git mv), gỡ khỏi npm workspaces và khỏi script gốc (`dev:api`, `db:*`). `apps/web` và `packages/shared` giữ nguyên.
+- `supabase/` khởi tạo bằng `supabase init` (CLI 3.6.0, `config.jsonc`, `project_id = minh-huy`).
+- `supabase/migrations/`: 10 migration Prisma chép nguyên theo thứ tự (đổi 2 chỗ: `btree_gist` vào schema `extensions`, `forbid_change()` có `search_path` cố định) + `20261216120000_bat_rls_moi_bang.sql` bật RLS cho 53 bảng, chưa có policy. Có đủ 53 bảng, 28 enum, 95 khóa ngoại, 6 EXCLUDE, partial unique, 3 trigger bất biến; `payments_one_paid_cash` không tạo lại (BR28).
+- `supabase/seed.sql` (sinh bằng `scripts/sinh-seed-supabase.mjs`): hạng B và C1, 3 gói, 6 đợt, mốc DAT (BR08), settings, 600 câu, cấu hình đề BR20, 20 đề B và 18 đề C1 (BR21), 5 tài khoản `[TEST]`.
+- `supabase/tests/rang_buoc.sql`: bản SQL của `check-constraints.mjs`, thêm kiểm số bảng, enum, RLS, index.
+- `KE-HOACH-SUPABASE.md` mục 10: ghi 5 quyết định đã chốt. `apps/web/.env.example`: thêm biến Supabase.
+
+**Kết quả kiểm** (xem báo cáo đầy đủ trong chat): `npm run build` và `npm run lint` của `apps/web` qua; trang chủ `/` trả HTTP 200; 10 migration + RLS + seed + `rang_buoc.sql` chạy sạch trên PostgreSQL 17 (PGlite).
+
+**Chưa làm được: `supabase start`, `supabase db reset`, `supabase gen types`.** Máy chưa có Docker (hoặc Podman) nên CLI báo `docker: command not found`. Cần người dùng cài Docker Desktop hoặc OrbStack, rồi chạy lại 3 lệnh ở `README.md`. Kiểu TypeScript chưa sinh.
+
+**Cần người dùng xác nhận**
+1. Cài Docker (hoặc cho phép thử stack thử nghiệm không cần Docker mà CLI 3.6.0 gợi ý).
+2. Giữ nguyên tên bảng/cột kiểu Prisma (camelCase có ngoặc kép) hay đổi sang snake_case trước giai đoạn 2.
+3. `users.passwordHash` của 5 tài khoản `[TEST]` là chuỗi không đăng nhập được; Auth làm ở Lệnh 2.
+4. Playwright e2e của web còn gọi `npm run start:dev -w api`, sẽ lỗi cho đến giai đoạn 9.
+
 ## Tra cứu câu hỏi và nút Thoát ôn tập (15/12/2026, nhánh `feat/tra-cuu-cau-hoi`, chờ duyệt)
 
 - `/student/theory`: menu và tiêu đề đổi thành "Tra cứu câu hỏi". Ô tìm từ khóa trong câu hỏi và đáp án của kho 600 câu, lọc Ô tô hạng B / Xe tải C1, tab "Top 50 câu hay sai" (tính từ mọi bài thi thử đã nộp trong database). Hiện câu hỏi, đáp án đúng, giải thích, tối đa 50 câu.

@@ -2,6 +2,8 @@
 
 PostgreSQL cục bộ (từ 16/12/2026 không dùng Neon nữa; các ghi chú "áp lên Neon" bên dưới là lịch sử), Prisma 6. Schema: [schema.prisma](../apps/api/prisma/schema.prisma). Sơ đồ: [ERD.md](ERD.md). Kiến trúc: [ARCHITECTURE.md](ARCHITECTURE.md).
 
+> **Từ 16/12/2026 (Lệnh 1):** schema nằm ở `supabase/migrations/` (SQL, RLS đã bật cho 53 bảng, chưa có policy). `apps/api/prisma` đã chuyển thành `reference/apps-api-nestjs/prisma` chỉ để tham khảo. Các đường dẫn `apps/api/...` bên dưới là lịch sử.
+
 **Trạng thái:** 44 bảng đã áp lên Neon ngày 09/12/2026, kèm bảng thứ 45 `teacher_requests` (migration `20261209200000_teacher_requests`, đã được duyệt, đã áp lên Neon; lưu yêu cầu TE10: loại, học viên, nội dung, trạng thái chờ/duyệt/từ chối, người duyệt). Mục 1 đến 8 và 10 mô tả 16 bảng tuyển sinh, học phí, nội dung; 28 bảng đào tạo, thực hành, DAT, thông báo ở mục 11. Phần V2 còn thiếu: mục 9.
 
 ## 1. Bảng

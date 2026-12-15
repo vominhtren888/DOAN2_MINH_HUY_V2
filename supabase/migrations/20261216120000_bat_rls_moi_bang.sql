@@ -1,0 +1,57 @@
+-- Giai đoạn 1: bật RLS cho 100% bảng schema public. CHƯA có policy nên anon và authenticated bị chặn hết
+-- (service_role và chủ bảng vẫn bỏ qua RLS). Policy chi tiết viết ở giai đoạn 3.
+-- Bảng mới thêm sau này phải tự bật RLS trong chính migration tạo ra nó.
+
+ALTER TABLE public."answers" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."audit_logs" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."categories" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."classes" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."consultations" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."courses" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."dat_adjustment_logs" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."dat_devices" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."dat_import_jobs" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."dat_providers" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."dat_raw_records" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."dat_requirements" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."dat_sessions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."enrollments" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."exam_attempt_answers" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."exam_attempts" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."exam_configs" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."exam_paper_questions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."exam_papers" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."exam_registrations" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."exam_sessions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."extra_practice_bookings" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."faqs" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."fee_installments" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."incidental_fees" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."intakes" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."learning_modules" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."learning_resources" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."lessons" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."license_classes" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."notification_recipients" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."notifications" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."payments" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."posts" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."practice_evaluations" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."practice_schedules" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."practice_sessions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."question_license_classes" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."questions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."registration_logs" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."registrations" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."reminder_logs" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."settings" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."student_documents" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."student_lesson_progress" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."student_profiles" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."teacher_assignments" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."teacher_availabilities" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."teacher_profiles" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."teacher_requests" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."theory_schedules" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."users" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."vehicles" ENABLE ROW LEVEL SECURITY;
