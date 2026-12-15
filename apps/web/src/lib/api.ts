@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
+import { chayRoute, LoiHttp } from "./data/routes";
+import { supabaseServer } from "./supabase";
 
-// Chỉ chạy ở server, trình duyệt không gọi thẳng API
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
 export type Transmission = "MANUAL" | "AUTO";
 
@@ -62,13 +62,17 @@ export type Post = PostSummary & { content: string };
 
 export type Faq = { id: number; group: string; question: string; answer: string };
 
-// shortcut: nhớ 60 giây nên quản trị sửa nội dung thì khách thấy chậm tối đa 60 giây; cần thấy ngay thì gắn tag rồi revalidateTag khi lưu.
+// Dữ liệu công khai đọc qua bảng ánh xạ bằng RPC/view cong_khai_* (khách anon, không cần đăng nhập).
+// Không còn nhớ 60 giây của fetch cũ: nếu trang chậm thì thêm unstable_cache theo tag (cần revalidateTag khi Admin lưu).
 async function get<T>(path: string): Promise<T> {
   await connection(); // dữ liệu lấy lúc có người xem, build không cần API
-  const res = await fetch(`${API_URL}/api/public/${path}`, { next: { revalidate: 60 } });
-  if (res.status === 404) notFound();
-  if (!res.ok) throw new Error(`API ${res.status}: ${path}`);
-  return res.json() as Promise<T>;
+  const [p, q = ""] = path.split("?");
+  try {
+    return (await chayRoute(await supabaseServer(), "GET", `public/${p}`, new URLSearchParams(q), undefined)) as T;
+  } catch (e) {
+    if (e instanceof LoiHttp && e.status === 404) notFound();
+    throw e instanceof LoiHttp ? new Error(`API ${e.status}: ${path}`) : e;
+  }
 }
 
 // Header, footer dùng thông tin này: API lỗi thì ẩn, không làm sập cả trang

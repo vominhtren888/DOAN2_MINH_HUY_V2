@@ -668,3 +668,16 @@ Người dùng quyết: database là PostgreSQL cục bộ. Đã sửa CLAUDE.md
 - Nhánh `feat/don-dep-va-sua-loi-ton-dong` đã là tổ tiên của `main` (không còn gì để merge).
 - `chup-anh-bao-cao-con-lai.spec.ts` (chưa commit, của người dùng) đã thêm bước chọn radio "Quản trị"; chạy riêng trên DB local 2/2 đạt. Ảnh `docs/screenshots/` do lần chạy sinh lại đã hoàn tác, không đưa vào Git. Việc "cần Antigravity sửa" ở mục trên đã xong (`test-hoc-vien-giao-vien.spec.ts` sửa từ trước).
 - Báo cáo Đồ án 2: còn `[ĐIỀN TÊN GVHD]` chờ người dùng điền.
+
+## Mốc B (nhánh feat/supabase-core-all): tuyển sinh, học tập/thi thử, thanh toán PayOS
+
+Đã làm (16/12/2026), kiểm trên Supabase cục bộ:
+- Công khai (anon): `cong_khai_*` (site-info, khóa học, khai giảng, bài viết có tìm không dấu, FAQ), tra cứu hồ sơ bằng mã + SĐT. Edge Function `public-admissions` (Turnstile, consent, CCCD AES-256-GCM + hash HMAC, chốt `feeSchedule`); `xem-cccd` (ADMIN thấy đủ + ghi `audit_logs`; tư vấn thấy `079200******`).
+- Hồ sơ: RPC `ho_so_*` (ma trận 8 trạng thái DATABASE.md 11.2, `registration_logs`, xếp lớp tạo `enrollments` cùng giao dịch, giấy tờ, nguồn khách).
+- Học tập/thi: RPC `thi_*`, `bat_dau_thi_thu`, `nop_thi_thu` (token ký HMAC, khách không lưu), `bat_dau_thi`, `nop_bai` (chấm ở server, không trả `isCorrect`/`explanation`/`isCritical` trước khi nộp, quá hạn +2 phút bỏ đáp án), ôn tập, `hv_*` (tổng quan, lý thuyết, bài học, BR14). Chưa đủ Đợt 1: 403 `ACCOUNT_PENDING_ACTIVATION` (BR27, không cache).
+- PayOS: `ghi_nhan_da_tra` (một hàm, idempotent, từ chối thiếu tiền, link CANCELLED/EXPIRED trả muộn -> lưu dữ liệu + báo kế toán, KHÔNG tự cộng), Edge Function `payos-create-link`, `payos-webhook` (`verify_jwt=false`), `payos-sync`. Thu quầy lẻ `thu_quay` (khóa dòng hồ sơ, không vượt công nợ), `huy_phieu_thu`, `sua_hoc_phi`. Realtime bật cho `payments`.
+- Web: `lib/data/routes.ts` nối mọi route công khai, tuyển sinh, thi thử/ôn tập, học viên, thanh toán; `lib/api.ts` đọc công khai qua bảng ánh xạ.
+
+Kiểm chứng thật: `npm:@payos/node@2` chạy được trong Deno của Edge Runtime 1.81; `scripts/kiem-chung-payos.mjs` (khóa thử, không gọi PayOS thật) đạt toàn bộ; RPC ôn tập trả đủ 600 câu mỗi hạng (jsonb một giá trị nên PostgREST `max_rows` không cắt).
+
+Chưa nối (còn ở Mốc C hoặc việc sau): `admissions/registrations/:id/account|email`, `admissions/classes|intakes|consultations` (CRUD quản trị), `admin/cms/*`, `admin/questions|modules|exam-*`, `admin/extra-bookings|fees`, thực hành/giáo viên/DAT/báo cáo/thông báo. Email xác nhận đăng ký (`emailQueued` luôn false) chờ `send-email-resend`.
