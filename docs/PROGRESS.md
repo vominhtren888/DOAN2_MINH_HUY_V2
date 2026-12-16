@@ -773,5 +773,5 @@ Chạy lại trên nhánh này: build, lint đạt; nhập/xuất qua web 35/35 
 **Kết quả (cục bộ):** `supabase test db` 249/249; build, lint đạt; Playwright 38/38.
 
 **Lỗi còn lại, cần xác nhận**
-- Bộ lọc "đến hạn gọi lại" ở `/admin/registrations` không lọc: trang gửi `denHanGoiLai`, API đọc `callbackDue`. Lỗi có sẵn từ bản cũ, cả hai bản như nhau, chưa sửa vì lệnh này yêu cầu giống bản cũ.
+- Đã sửa (16/12/2026, người dùng duyệt sau báo cáo): bộ lọc "Chỉ khách cần gọi hôm nay" ở `/admin/registrations` trước không lọc (trang gửi `denHanGoiLai`, API đọc `callbackDue`; lỗi có từ bản cũ). Thêm 1 test Playwright, tổng 39/39.
 - Các mục còn lại của Lệnh 4B (Turnstile ở `/account/password`, log `Date.now()`) giữ nguyên.

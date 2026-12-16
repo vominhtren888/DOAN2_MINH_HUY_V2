@@ -28,7 +28,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   // Giá trị lạ trên URL thì coi như không lọc
   const filter = status && status in tenTrangThai ? (status as Status) : undefined;
   const [{ items, counts }, consultations] = await Promise.all([
-    layDuLieuXacThuc<List>(`admissions/registrations?${new URLSearchParams({ ...(filter ? { status: filter } : {}), ...(src ? { leadSource: src } : {}), ...(today ? { denHanGoiLai: "true" } : {}) })}`),
+    layDuLieuXacThuc<List>(`admissions/registrations?${new URLSearchParams({ ...(filter ? { status: filter } : {}), ...(src ? { leadSource: src } : {}), ...(today ? { callbackDue: "true" } : {}) })}`),
     layDuLieuXacThuc<Consultation[]>("admissions/consultations"),
   ]);
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0);

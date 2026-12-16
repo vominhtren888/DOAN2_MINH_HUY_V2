@@ -52,3 +52,27 @@ test('tư vấn viên mở được danh sách hồ sơ và lọc theo trạng t
   await expect(page).toHaveURL('/admin/registrations?status=APPROVED');
   await expect(page.getByRole('heading', { name: 'Yêu cầu tư vấn' })).toBeVisible();
 });
+
+test('lọc "Chỉ khách cần gọi hôm nay" chỉ hiện hồ sơ đến hạn gọi lại', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Quản trị').check();
+  await page.getByLabel('Email').fill('tuvan@minhhuy.test');
+  await page.getByLabel('Mật khẩu').fill(password);
+  await page.getByRole('button', { name: 'Đăng nhập' }).click();
+  await page.getByRole('link', { name: 'Hồ sơ đăng ký' }).click();
+  // Hai hồ sơ [TEST] do scripts/chuan-bi-e2e.mjs dựng
+  const hen = (id: number, nextCallbackAt: string | null) =>
+    page.request.patch(`/api/admissions/registrations/${id}/lead`, { data: { nextCallbackAt } });
+  expect((await hen(980001, new Date().toISOString())).ok()).toBe(true);
+  expect((await hen(980002, null)).ok()).toBe(true);
+  try {
+    await page.goto('/admin/registrations');
+    await expect(page.getByRole('link', { name: 'MHE2E00002' })).toBeVisible();
+    await page.getByLabel('Chỉ khách cần gọi hôm nay').check();
+    await page.getByRole('button', { name: 'Lọc' }).click();
+    await expect(page.getByRole('link', { name: 'MHE2E00001' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'MHE2E00002' })).toBeHidden();
+  } finally {
+    await hen(980001, null);
+  }
+});
