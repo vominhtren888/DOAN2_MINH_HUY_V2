@@ -1,6 +1,6 @@
 # Danh sách bước deploy (kiến trúc Supabase + Vercel)
 
-Kiến trúc: trình duyệt → **Vercel** (Next.js App Router + Route Handlers phía server cho nhập Excel/CSV DAT và xuất báo cáo Excel) → **Supabase Free, vùng Singapore (`ap-southeast-1`)** (PostgreSQL + RLS 53 bảng + RPC + Auth `@supabase/ssr` + Edge Functions + Realtime + `pg_cron`) + **Resend** (gửi email qua HTTP trong Edge Function) + **PayOS** (webhook gọi thẳng Edge Function).
+Kiến trúc: trình duyệt → **Vercel** (Next.js App Router + Route Handlers phía server cho nhập Excel/CSV DAT và xuất báo cáo Excel) → **Supabase Free, vùng Singapore (`ap-southeast-1`)** (PostgreSQL + RLS 54 bảng + RPC + Auth `@supabase/ssr` + Edge Functions + Realtime + `pg_cron`) + **Resend** (gửi email qua HTTP trong Edge Function) + **PayOS** (webhook gọi thẳng Edge Function).
 
 Không dán khóa vào chat hay Git. Mọi giá trị bí mật điền trực tiếp trên trang quản trị của Supabase và Vercel.
 
@@ -9,8 +9,9 @@ Không dán khóa vào chat hay Git. Mọi giá trị bí mật điền trực t
 ## 0. Trước khi bắt đầu
 
 - [ ] Người dùng đã duyệt tạo/cập nhật dự án Supabase Cloud và merge nhánh phát triển vào `main`.
+- [ ] Repo Git của `export-supabase/` đã có remote GitHub (Vercel deploy từ repo này; push chính repo này, không push repo bọc ngoài).
 - [ ] Máy cục bộ chạy đạt toàn bộ:
-  - `npx supabase test db` (bộ test `pgTAP` 53 bảng & RPC đạt 100%)
+  - `npx supabase test db` (bộ test `pgTAP` 54 bảng & RPC đạt 100%)
   - `npm run lint`
   - `npm run build`
   - `npm run test:e2e`
@@ -28,7 +29,7 @@ Không dán khóa vào chat hay Git. Mọi giá trị bí mật điền trực t
 pg_dump "<chuỗi kết nối Direct/Session Pooler>" --format=custom --file="backup-$(date +%Y%m%d).dump"
 ```
 
-- [ ] Liên kết thư mục dự án và đẩy toàn bộ migration SQL (53 bảng, 28 enum, RLS policies, RPC, view công khai, trigger bất biến):
+- [ ] Liên kết thư mục dự án và đẩy toàn bộ migration SQL (54 bảng, 28 enum, RLS policies, RPC, view công khai, trigger bất biến):
 
 ```bash
 npx supabase link --project-ref <ref>
@@ -40,7 +41,7 @@ npx supabase db push
   - Bật **Custom Access Token Hook**: vào **Authentication > Hooks (Postgres)** → bật hook `Customize Access Token (JWT) Claims` trỏ tới hàm `public.custom_access_token_hook`.
   - Vào **Authentication > Attack Protection**: bật **Cloudflare Turnstile** và điền khóa bí mật Turnstile.
   - Vào **Authentication > Sign In / Providers**: chỉ bật Email + Password; tắt tự đăng ký công khai nếu vận hành theo BR01/BR25 (Admin cấp tài khoản và đặt lại mật khẩu; không dùng Google OAuth cho học viên theo BR09).
-- [ ] Nạp dữ liệu danh mục chuẩn (hạng B 16.500.000đ, hạng C1 18.500.000đ, 2 đợt đóng, mốc DAT chuẩn BR08, thiết lập trung tâm, 600 câu hỏi, 20 bộ đề B, 18 bộ đề C1).
+- [ ] Nạp dữ liệu danh mục chuẩn bằng `npx supabase db push --include-seed` (`db push` không kèm cờ này sẽ **không** chạy `seed.sql`; tài khoản `[TEST]` trong seed chưa có tài khoản Auth nên chưa đăng nhập được) (hạng B 16.500.000đ, hạng C1 18.500.000đ, 2 đợt đóng, mốc DAT chuẩn BR08, thiết lập trung tâm, 600 câu hỏi, 20 bộ đề B, 18 bộ đề C1).
 - [ ] Tạo tài khoản `ADMIN` thật qua Dashboard / Edge Function quản trị, đăng nhập kiểm tra rồi **khóa (`ban`) toàn bộ tài khoản `[TEST]`** (`@minhhuy.test`, `test_hocvien@gmail.com`).
 
 ## 2. Supabase Edge Functions, Secrets & Resend
@@ -51,12 +52,34 @@ npx supabase db push
 | --- | --- |
 | `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` | Khóa kênh thanh toán trên `my.payos.vn` (dùng cho `payos-create-link`, `payos-webhook`, `payos-sync`) |
 | `RESEND_API_KEY` | Khóa gọi HTTP API của **Resend** để gửi email thông báo/biên nhận/nhắc hạn |
-| `RESEND_FROM_EMAIL`, `ADMIN_NOTIFY_EMAIL` | Địa chỉ người gửi đã xác thực domain trên Resend và email nhận thông báo quản trị |
+| `EMAIL_FROM` | Địa chỉ người gửi đã xác thực domain trên Resend. Thiếu `RESEND_API_KEY` hoặc `EMAIL_FROM` thì không gửi thư, hàng chờ bị đánh dấu `SKIPPED` |
+| `CRON_SECRET` | Chuỗi ngẫu nhiên (`openssl rand -hex 32`) để `pg_cron` gọi `reminders-cron` và `send-email-resend`; **trùng** với `cron_secret` trong Vault |
+| `ENVIRONMENT` | Đặt đúng chữ `production`. Nếu thiếu, và thiếu cả `TURNSTILE_SECRET_KEY`, form công khai sẽ **bỏ qua Turnstile** |
 | `NATIONAL_ID_ENC_KEY`, `NATIONAL_ID_HMAC_KEY` | Khóa AES-256-GCM (32 byte base64) và HMAC-SHA256 cho CCCD (BR24) |
 | `TURNSTILE_SECRET_KEY` | Xác thực Cloudflare Turnstile ở các form công khai (đăng ký khóa học, tư vấn) |
 | `WEB_URL` | `https://<tên-miền-web>` (không có dấu `/` ở cuối) |
 
-- [ ] Deploy toàn bộ Edge Functions lên dự án `<ref>`:
+- [ ] Câu lệnh mẫu (người dùng tự điền giá trị, chạy ở Terminal riêng; dấu cách đầu dòng để zsh có `HIST_IGNORE_SPACE` không lưu lịch sử). `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` Supabase tự cấp cho Edge Function, không cần đặt:
+
+```bash
+ npx supabase secrets set --project-ref <ref> \
+  ENVIRONMENT=production \
+  WEB_URL= \
+  RESEND_API_KEY= EMAIL_FROM= \
+  CRON_SECRET= \
+  PAYOS_CLIENT_ID= PAYOS_API_KEY= PAYOS_CHECKSUM_KEY= \
+  NATIONAL_ID_ENC_KEY= NATIONAL_ID_HMAC_KEY= \
+  TURNSTILE_SECRET_KEY=
+```
+
+- [ ] Nạp Vault trong **SQL Editor** (tự thay hai chỗ `<...>`, không lưu vào file). Thiếu hai dòng này thì `pg_cron` vẫn tạo thông báo trong web nhưng không gọi gửi email:
+
+```sql
+select vault.create_secret('https://<ref>.supabase.co/functions/v1/reminders-cron', 'reminders_cron_url');
+select vault.create_secret('<giá trị CRON_SECRET ở trên>', 'cron_secret');
+```
+
+- [ ] Deploy toàn bộ Edge Functions lên dự án `<ref>` (`config.jsonc` đặt `verify_jwt = false` cho `payos-webhook`, `public-admissions`, `reminders-cron`, `send-email-resend`; kiểm lại trên Dashboard sau khi deploy):
   - Đảm bảo `payos-webhook` tắt kiểm JWT (`verify_jwt = false` trong cấu hình hàm hoặc cờ `--no-verify-jwt`) vì PayOS gọi bằng chữ ký HMAC chứ không gửi Supabase JWT:
 
 ```bash
