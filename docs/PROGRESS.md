@@ -803,3 +803,4 @@ Chạy lại trên nhánh này: build, lint đạt; nhập/xuất qua web 35/35 
 - `GET /api/admissions/registrations` nhận cả `denHanGoiLai` và `callbackDue`; test lọc trong `admissions.spec.ts` kiểm cả hai.
 - Kết quả (cục bộ): `supabase test db` 249/249; lint, build đạt; `E2E_PORT=3100 ./scripts/chay-e2e.sh` 44/44. Thử thêm trên bản build với site key thử của Cloudflare: chưa có token thì bị chặn, sai mật khẩu báo đúng, đổi thành công hai lần liên tiếp.
 - Chưa thử với khóa và tên miền thật (làm khi deploy).
+- Lệnh 4E trùng nội dung 4D, không sửa code. Chạy lại trên `05c9c8b`: pgTAP 249/249, lint, build, Playwright 44/44 đạt. Thử thêm trên bản build không có site key: không hiện widget, đổi mật khẩu thành công.
