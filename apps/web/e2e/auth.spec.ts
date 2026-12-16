@@ -1,11 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
 
-// Dùng 5 tài khoản TEST do seed tạo; mật khẩu nằm trong apps/api/.env
-const password =
-  process.env.SEED_TEST_PASSWORD ??
-  /^SEED_TEST_PASSWORD=(.+)$/m.exec(readFileSync('../api/.env', 'utf8'))?.[1] ??
-  '';
+// Dùng 5 tài khoản TEST do seed tạo; truyền mật khẩu qua SEED_TEST_PASSWORD
+const password = process.env.SEED_TEST_PASSWORD?.trim() ?? '';
 
 // Học viên đã đóng đủ Đợt 1 (BR27); test_hocvien@gmail.com không có hồ sơ nên luôn chờ kích hoạt
 const studentEmail = process.env.TEST_STUDENT_EMAIL?.trim() ?? '';

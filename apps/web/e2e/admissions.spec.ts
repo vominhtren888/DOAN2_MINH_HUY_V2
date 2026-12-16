@@ -1,10 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
 
-const password =
-  process.env.SEED_TEST_PASSWORD ??
-  /^SEED_TEST_PASSWORD=(.+)$/m.exec(readFileSync('../api/.env', 'utf8'))?.[1] ??
-  '';
+const password = process.env.SEED_TEST_PASSWORD?.trim() ?? '';
 
 // Chặn lời gọi ghi: e2e chạy trên database thật, không tạo hồ sơ giả trong đó
 test('đăng ký khóa học: phải đồng ý mới gửi, nhận mã đăng ký', async ({ page }) => {
