@@ -720,3 +720,21 @@ Chưa nối (còn ở Mốc C hoặc việc sau): `admissions/registrations/:id/
 4. `01_schema_and_rls_enabled.sql` tính bảng thứ 54 `he_thong_khoa`. pgTAP 246/246 đạt.
 
 Chạy lại trên nhánh này: build, lint đạt; nhập/xuất qua web 35/35 đạt (nhập file 1500 dòng cũng đủ). Chưa bấm trên giao diện, chưa chạy Playwright.
+
+## Lệnh 4B (16/12/2026, nhánh `feat/supabase-core-all`, chờ duyệt): Turnstile đăng nhập, Playwright trên Supabase cục bộ
+
+**Đã làm**
+- `/login` hiện Turnstile khi có `NEXT_PUBLIC_TURNSTILE_SITE_KEY` và gửi `captchaToken` qua adapter. Không có site key: chạy cục bộ dùng token thử.
+- Sửa adapter: `GET /api/users` trả 403 cho vai trò khác ADMIN (trước trả 200 với dòng RLS cho phép; Playwright bắt được).
+- `rang_buoc.sql`: 54 bảng, xuất TAP (trước đó `supabase test db` FAIL ở file này).
+- Playwright chạy bằng `scripts/chay-e2e.sh` (bản build, dữ liệu `[TEST]` từ `scripts/chuan-bi-e2e.mjs`). Sửa hạ tầng test: config bỏ NestJS, 2 spec đổi URL API sang cổng 3000; không sửa assert nào.
+
+**Kết quả (cục bộ):** `supabase test db` 247/247; build, lint đạt; Playwright 38/38 (37 ở lượt chính, `lo-trinh-bo-de` chạy lượt riêng vì cần `test_hocvien` đã kích hoạt). Để chạy e2e phải nâng tạm `auth.rate_limit.sign_in_sign_ups` (mặc định 10 lần/5 phút) trong `config.jsonc`.
+
+**Endpoint NestJS cũ không nằm trong bảng `routes.ts`:** `GET /api` (hello của khung NestJS, bỏ), `POST /api/payments/payos/webhook` (Edge Function `payos-webhook`), `POST /api/admin/dat/imports/preview|commit` (Route Handler `/api/dat/import`).
+
+**Lỗi còn lại, cần xử lý trước hoặc trong deploy**
+- Đổi mật khẩu (`auth/change-password`) kiểm mật khẩu cũ bằng `signInWithPassword` nhưng form `/account/password` chưa có Turnstile: production bật captcha thì đổi mật khẩu sẽ lỗi.
+- Bản build ghi lỗi `Date.now() while prerendering` (từ supabase-js, `cacheComponents`) vào log server ở nhiều trang cần đăng nhập; test vẫn đạt, chưa sửa.
+- Playwright hiện có chưa bấm nhập file DAT hay xuất báo cáo trên giao diện.
+- `e2e/test-hoc-vien-giao-vien.spec.ts` có họ tên 4 học viên và tên giáo viên trông như người thật: xác nhận trước khi push.

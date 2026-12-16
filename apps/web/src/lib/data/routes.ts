@@ -37,8 +37,9 @@ export const lay = async <T>(q: PromiseLike<{ data: T; error: any }>): Promise<T
 // ---- Auth (Mốc A) ----
 const URL_SB = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-// Chưa có ô Turnstile trên form đăng nhập: dev cục bộ dùng token thử của Cloudflare (luôn qua); production phải gửi captchaToken thật.
-const captcha = (b: Ctx["body"]) => (b.captchaToken as string | undefined) ?? (process.env.NODE_ENV === "production" ? undefined : "XXXX.DUMMY.TOKEN.XXXX");
+// Không có site key và đang chạy cục bộ (dev hoặc Supabase localhost): gửi token thử của Cloudflare. Ngoài ra chỉ nhận token thật từ form.
+const tokenThu = !process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && (process.env.NODE_ENV !== "production" || /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(URL_SB ?? ""));
+const captcha = (b: Ctx["body"]) => (b.captchaToken as string | undefined) || (tokenThu ? "XXXX.DUMMY.TOKEN.XXXX" : undefined);
 
 r("POST", "auth/login", async ({ sb, body }) => {
   const { error } = await sb.auth.signInWithPassword({ email: String(body.email ?? ""), password: String(body.password ?? ""), options: { captchaToken: captcha(body) } });
@@ -87,7 +88,11 @@ async function adminUsers(sb: SupabaseClient, payload: object) {
   if (!res.ok) throw new LoiHttp(res.status, j.message ?? "Không thực hiện được.");
   return j;
 }
-r("GET", "users", ({ sb }) => lay(sb.from("users").select("id,email,name,role,isActive,createdAt").order("id")));
+r("GET", "users", async ({ sb }) => {
+  // RLS chỉ lọc dòng (trả 200 với dòng của chính mình); danh sách tài khoản là của ADMIN như API cũ
+  if ((await lay(sb.rpc("auth_role"))) !== "ADMIN") throw new LoiHttp(403, "Không có quyền");
+  return lay(sb.from("users").select("id,email,name,role,isActive,createdAt").order("id"));
+});
 r("POST", "users", ({ sb, body }) => adminUsers(sb, { action: "tao", ...body }));
 r("PATCH", "users/(\\d+)/status", ({ sb, body, p }) => adminUsers(sb, { action: body.isActive ? "mo_khoa" : "khoa", id: Number(p[0]) }));
 r("POST", "users/(\\d+)/reset-password", ({ sb, body, p }) => adminUsers(sb, { action: "dat_lai_mat_khau", id: Number(p[0]), password: body.password }));

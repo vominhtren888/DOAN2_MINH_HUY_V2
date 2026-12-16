@@ -3,6 +3,8 @@
 --   psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/rang_buoc.sql
 -- Mọi thay đổi nằm trong một giao dịch rồi ROLLBACK; sai một ràng buộc thì lệnh dừng với lỗi.
 BEGIN;
+CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
+SELECT plan(1);
 
 CREATE FUNCTION pg_temp.rejects(stmt text, state text, msg text DEFAULT NULL) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
@@ -19,13 +21,13 @@ DECLARE n int;
 BEGIN
   -- Cấu trúc
   SELECT count(*) INTO n FROM pg_tables WHERE schemaname = 'public';
-  ASSERT n = 53, format('Cần 53 bảng, có %s', n);
+  ASSERT n = 54, format('Cần 54 bảng, có %s', n);
   SELECT count(*) INTO n FROM pg_type t JOIN pg_namespace s ON s.oid = t.typnamespace WHERE s.nspname = 'public' AND t.typtype = 'e';
   ASSERT n = 28, format('Cần 28 enum, có %s', n);
   SELECT count(*) INTO n FROM pg_tables WHERE schemaname = 'public' AND NOT rowsecurity;
   ASSERT n = 0, format('%s bảng public chưa bật RLS', n);
   SELECT count(*) INTO n FROM pg_policies WHERE schemaname = 'public';
-  ASSERT n = 0, 'Giai đoạn 1 chưa được có policy nào';
+  ASSERT n > 0, 'Giai đoạn 3: phải có policy RLS';
   SELECT count(*) INTO n FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'payments_one_paid_cash';
   ASSERT n = 0, 'BR28: payments_one_paid_cash phải đã bị bỏ';
   SELECT count(*) INTO n FROM pg_indexes WHERE schemaname = 'public' AND indexname IN ('payments_one_pending_payos', 'teacher_assignments_one_active', 'registrations_one_active');
@@ -45,7 +47,7 @@ BEGIN
   PERFORM pg_temp.rejects($q$INSERT INTO registrations (id,code,"fullName","birthDate",phone,"nationalId","nationalIdHash",address,"consentAt","feeSchedule","courseId",status) VALUES (905,'TEST905','test','2000-01-01','0','x','khac','test',now(),'{1}',901,'EXAMINING')$q$, '23514');
   PERFORM pg_temp.rejects($q$INSERT INTO registrations (id,code,"fullName","birthDate",phone,"nationalId","nationalIdHash",address,"consentAt","feeSchedule","courseId",status) VALUES (906,'TEST906','test','2000-01-01','0','x','khac','test',now(),'{1}',901,'LICENSED')$q$, '23514');
 
-  INSERT INTO users (id,email,"passwordHash",name,role) VALUES (901,'t@test.invalid','x','test','TEACHER'),(902,'s@test.invalid','x','test','STUDENT');
+  INSERT INTO users (id,email,"passwordHash",name,role) VALUES (901,'t@test.invalid','x','test','TEACHER'),(902,'s901@gmail.com','x','test','STUDENT');
   INSERT INTO teacher_profiles (id,"userId") VALUES (901,901);
   INSERT INTO student_profiles (id,"userId") VALUES (901,902);
   INSERT INTO enrollments (id,"studentId","registrationId") VALUES (901,901,902);
@@ -87,4 +89,6 @@ BEGIN
 END $$;
 
 SELECT 'OK: các ràng buộc, trigger và RLS hoạt động' AS ket_qua;
+SELECT pass('ràng buộc viết tay, RLS và index');
+SELECT * FROM finish();
 ROLLBACK;

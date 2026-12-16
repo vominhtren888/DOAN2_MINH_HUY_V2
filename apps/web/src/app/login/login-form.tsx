@@ -1,6 +1,7 @@
 "use client";
 
 import { Field, Form } from "@/components/portal/form";
+import { Turnstile } from "@/components/turnstile";
 import { trangChuCua, type User } from "@/lib/roles";
 import { send } from "@/lib/send";
 
@@ -14,9 +15,13 @@ export function FormDangNhap() {
   return (
     <Form
       submit="Đăng nhập"
-      onSubmit={async (data) => {
-        const error = await send("auth/login", data);
-        if (error) return error;
+      onSubmit={async ({ "cf-turnstile-response": captchaToken, ...data }) => {
+        if (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && !captchaToken) return "Hãy hoàn tất ô xác minh rồi thử lại.";
+        const error = await send("auth/login", { ...data, captchaToken });
+        if (error) {
+          window.turnstile?.reset(); // mỗi token chỉ dùng được một lần
+          return error;
+        }
         const me = (await (await fetch("/api/auth/me")).json()) as User;
         window.location.assign(trangChuCua(me.role));
         return null;
@@ -35,6 +40,7 @@ export function FormDangNhap() {
       </fieldset>
       <Field label="Tên đăng nhập / Email" name="email" type="email" autoComplete="username" />
       <Field label="Mật khẩu" name="password" type="password" autoComplete="current-password" />
+      <Turnstile />
     </Form>
   );
 }

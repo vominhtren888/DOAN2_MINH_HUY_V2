@@ -1,21 +1,14 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Cần API và apps/api/.env: e2e đọc dữ liệu thật trong database (chỉ đọc)
+// Chạy bằng scripts/chay-e2e.sh: bản build nối Supabase cục bộ, dữ liệu [TEST]. Một worker vì các test dùng chung database.
 export default defineConfig({
   testDir: './e2e',
+  workers: 1,
   use: { baseURL: 'http://localhost:3000' },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-  webServer: [
-    {
-      command: 'npm run start:dev -w api',
-      cwd: '../..',
-      url: 'http://localhost:3001',
-      reuseExistingServer: !process.env.CI,
-    },
-    {
-      command: 'npm run dev',
-      url: 'http://localhost:3000',
-      reuseExistingServer: !process.env.CI,
-    },
-  ],
+  webServer: {
+    command: 'npm start',
+    url: 'http://localhost:3000',
+    reuseExistingServer: false,
+  },
 });
