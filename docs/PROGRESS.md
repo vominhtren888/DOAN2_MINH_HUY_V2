@@ -738,3 +738,40 @@ Chạy lại trên nhánh này: build, lint đạt; nhập/xuất qua web 35/35 
 - Bản build ghi lỗi `Date.now() while prerendering` (từ supabase-js, `cacheComponents`) vào log server ở nhiều trang cần đăng nhập; test vẫn đạt, chưa sửa.
 - Playwright hiện có chưa bấm nhập file DAT hay xuất báo cáo trên giao diện.
 - `e2e/test-hoc-vien-giao-vien.spec.ts` có họ tên 4 học viên và tên giáo viên là tên giả (người dùng xác nhận 16/12/2026), không chặn push.
+
+## Lệnh 4C (16/12/2026, nhánh `feat/supabase-core-all`, chờ duyệt): đối chiếu 1-1 với bản demo NestJS
+
+**Cách đối chiếu:** diff toàn bộ `apps/web/src`, `apps/web/public`; chạy NestJS cũ (bản sao ngoài repo) trên bản chụp của chính database Supabase cục bộ rồi so JSON với bản mới: 135 lời gọi GET (khách + 5 vai trò) và 42 bước ghi.
+
+| Nhóm | Kết quả |
+| --- | --- |
+| 85 trang, component, menu 5 vai trò, nhãn, `lib/demo.ts`, `NEXT_PUBLIC_DEMO` | Giống 100% (cùng từng byte), trừ `/login` có Turnstile |
+| `public/` (ảnh, logo, 564 file) | Giống 100% |
+| Trang chủ, khóa học, học phí, khai giảng, tin tức, hỏi đáp | Giống 100% (JSON) |
+| Đăng ký, tra cứu hồ sơ, yêu cầu tư vấn | Giống 100% |
+| Đăng nhập, `auth/me` 5 vai trò | Giống; phiên chuyển từ JWT `mh_token` sang cookie Supabase Auth (khác do kiến trúc) |
+| Chờ kích hoạt BR27 (403 `ACCOUNT_PENDING_ACTIVATION`) | **Đã vá**: trước trả mã thô, nay trả `code` + câu tiếng Việt như cũ |
+| Thi thử B 30 câu / C1 35 câu, học viên thi và nộp, kết quả | Giống 100% |
+| Câu hay sai, tìm theo câu sai nhiều | Giống số lần sai; thứ tự giữa các câu bằng điểm không cố định ở cả hai bản |
+| Thu quầy lẻ, hủy phiếu BR28, khóa lại, mở lại | Giống 100% |
+| PayOS: học viên demo Đợt 1 = 2.000đ | **Đã vá** script demo. Tạo link và đối soát thật chưa gọi (phần ghi nhận đã có pgTAP) |
+| Lịch thực hành, lịch lý thuyết, lịch rảnh giáo viên, kỳ thi, phí, thông báo | Giống 100% |
+| Tập thêm, yêu cầu của giáo viên | Giống, bản mới trả thừa vài trường giao diện không dùng |
+| Nhập DAT CSV: xem trước, ghi | **Đã vá**: thiếu `SUPABASE_SERVICE_ROLE_KEY` trong `.env.example` và script chạy nên trả 500; `createdAt/updatedAt/finishedAt` thiếu `Z` |
+| Tiến độ DAT | **Đã vá**: bỏ trường `class` thừa |
+| Danh sách tài khoản | **Đã vá**: `createdAt` thiếu `Z` (trình duyệt hiện lệch 7 giờ) |
+| Nhật ký hệ thống | **Đã vá**: thao tác CMS ghi lại nội dung `after` (migration `20261220000000`). Cột IP trống với thao tác qua RPC (khác do kiến trúc) |
+| Dashboard, báo cáo quản trị | Giống số liệu; thứ tự nhóm không cố định ở cả hai bản |
+| Câu báo lỗi 403 và lỗi kiểm dữ liệu | Cùng mã HTTP, khác câu chữ (bản mới: `Không có quyền`...) |
+| Xem CCCD | Không so được: hai bản dùng khóa mã hóa khác nhau |
+| 3 endpoint không qua `routes.ts` | Webhook ở Edge Function, 2 endpoint nhập DAT ở Route Handler (đã so ở trên). Không thiếu cho demo |
+
+**Script demo:** `SEED_TEST_PASSWORD='...' node scripts/tao-hoc-vien-demo-payos.mjs` tạo 5 tài khoản `[TEST]` theo vai trò và `demo_payos@gmail.com` (Đợt 1 = 2.000đ) trên Supabase cục bộ; chạy lại được. Các script Prisma cũ khác trong `scripts/` chưa chuyển (không cần cho demo).
+
+**Hạ tầng test:** Playwright nhận `E2E_PORT` (khi cổng 3000 bận); sửa `trap` trong `chay-e2e.sh`.
+
+**Kết quả (cục bộ):** `supabase test db` 249/249; build, lint đạt; Playwright 38/38.
+
+**Lỗi còn lại, cần xác nhận**
+- Bộ lọc "đến hạn gọi lại" ở `/admin/registrations` không lọc: trang gửi `denHanGoiLai`, API đọc `callbackDue`. Lỗi có sẵn từ bản cũ, cả hai bản như nhau, chưa sửa vì lệnh này yêu cầu giống bản cũ.
+- Các mục còn lại của Lệnh 4B (Turnstile ở `/account/password`, log `Date.now()`) giữ nguyên.

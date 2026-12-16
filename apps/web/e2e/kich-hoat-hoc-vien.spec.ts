@@ -10,7 +10,7 @@ import path from 'node:path';
  *   TEST_STUDENT_EMAIL=... npm run test:e2e -w web -- kich-hoat-hoc-vien.spec.ts
  */
 
-const API = 'http://localhost:3000/api';
+const API = `http://localhost:${process.env.E2E_PORT || 3000}/api`;
 const STUDENT_EMAIL = process.env.TEST_STUDENT_EMAIL?.trim() ?? '';
 const ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL?.trim() || 'admin@minhhuy.test';
 

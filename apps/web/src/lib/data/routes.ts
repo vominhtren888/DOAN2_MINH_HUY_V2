@@ -91,7 +91,9 @@ async function adminUsers(sb: SupabaseClient, payload: object) {
 r("GET", "users", async ({ sb }) => {
   // RLS chỉ lọc dòng (trả 200 với dòng của chính mình); danh sách tài khoản là của ADMIN như API cũ
   if ((await lay(sb.rpc("auth_role"))) !== "ADMIN") throw new LoiHttp(403, "Không có quyền");
-  return lay(sb.from("users").select("id,email,name,role,isActive,createdAt").order("id"));
+  const ds = await lay(sb.from("users").select("id,email,name,role,isActive,createdAt").order("id"));
+  // Cột là timestamp không múi giờ (UTC): thêm Z như API cũ, nếu không trình duyệt hiển thị lệch 7 giờ
+  return ds!.map((u) => ({ ...u, createdAt: new Date(`${u.createdAt}Z`).toISOString() }));
 });
 r("POST", "users", ({ sb, body }) => adminUsers(sb, { action: "tao", ...body }));
 r("PATCH", "users/(\\d+)/status", ({ sb, body, p }) => adminUsers(sb, { action: body.isActive ? "mo_khoa" : "khoa", id: Number(p[0]) }));
@@ -237,8 +239,9 @@ r("POST", "admin/theory-schedules", ({ sb, body }) => rpc(sb, "lt_luu", { p_id: 
 r("PATCH", "admin/theory-schedules/(\\d+)", ({ sb, p, body }) => rpc(sb, "lt_luu", { p_id: Number(p[0]), p: body }));
 
 // ---- DAT. Nhập file Excel/CSV do app/api/[...path]/route.ts chuyển sang /api/dat/import, không qua bảng này ----
-r("GET", "dat/progress", ({ sb }) => rpc(sb, "dat_tien_do"));
-r("GET", "dat/progress/(\\d+)", ({ sb, p }) => rpc(sb, "dat_tien_do", { p_id: Number(p[0]) }));
+const boLop = (e: any) => ({ ...e, class: undefined }); // API cũ không trả lớp ở đây
+r("GET", "dat/progress", async ({ sb }) => (await rpc<any[]>(sb, "dat_tien_do")).map(boLop));
+r("GET", "dat/progress/(\\d+)", async ({ sb, p }) => boLop(await rpc(sb, "dat_tien_do", { p_id: Number(p[0]) })));
 r("GET", "admin/dat/providers", ({ sb }) => rpc(sb, "dat_nguon"));
 r("POST", "admin/dat/providers", ({ sb, body }) => rpc(sb, "dat_nguon_luu", { p_id: null, p: body }));
 r("PATCH", "admin/dat/providers/(\\d+)", ({ sb, p, body }) => rpc(sb, "dat_nguon_luu", { p_id: Number(p[0]), p: body }));
@@ -246,7 +249,8 @@ r("GET", "admin/dat/devices", ({ sb }) => rpc(sb, "dat_thiet_bi"));
 r("POST", "admin/dat/devices", ({ sb, body }) => rpc(sb, "dat_thiet_bi_luu", { p_id: null, p: body }));
 r("PATCH", "admin/dat/devices/(\\d+)", ({ sb, p, body }) => rpc(sb, "dat_thiet_bi_luu", { p_id: Number(p[0]), p: body }));
 r("DELETE", "admin/dat/(providers|devices)/(\\d+)", async ({ sb, p }) => { await rpc(sb, "dat_xoa", { p_loai: p[0], p_id: Number(p[1]) }); });
-r("GET", "admin/dat/imports", ({ sb }) => rpc(sb, "dat_lich_su_nhap"));
+r("GET", "admin/dat/imports", async ({ sb }) =>
+  (await rpc<any[]>(sb, "dat_lich_su_nhap")).map((j) => ({ ...j, updatedAt: j.updatedAt && new Date(j.updatedAt.replace(/Z?$/, "Z")).toISOString() })));
 r("GET", "admin/dat/sessions", ({ sb, query }) => rpc(sb, "dat_phien", { p_source: gio(query.get("source")), p_verification: gio(query.get("verification")), p_enrollment: so(query.get("enrollmentId")) }));
 r("POST", "admin/dat/sessions/manual", ({ sb, body }) => rpc(sb, "dat_nhap_tay", { p: body }));
 r("PATCH", "admin/dat/sessions/(\\d+)", ({ sb, p, body }) => rpc(sb, "dat_hieu_chinh", { p_id: Number(p[0]), p: body }));

@@ -261,5 +261,16 @@ SELECT throws_ok(
   'Trigger bất biến chặn DELETE trên audit_logs'
 );
 
+-- Nhật ký CMS ghi nội dung thay đổi như API cũ (migration 20261220000000)
+RESET ROLE;
+INSERT INTO auth.users (id, email) VALUES ('94000000-0000-0000-0000-000000000009', 'pgtap.admin94@minhhuy.test');
+INSERT INTO public.users (id, email, name, role, "isActive", "authId") VALUES (940009, 'pgtap.admin94@minhhuy.test', 'Admin 94 [TEST]', 'ADMIN', true, '94000000-0000-0000-0000-000000000009');
+SELECT pg_temp.switch_actor('authenticated', '94000000-0000-0000-0000-000000000009');
+SELECT public.cms_luu('faqs', NULL, '{"group":"pgTAP","question":"Câu hỏi thử?","answer":"Trả lời thử","order":1}');
+SELECT public.cms_luu_cai_dat('{"hotline":"0900000000"}');
+RESET ROLE;
+SELECT is((SELECT after FROM public.audit_logs WHERE "actorId" = 940009 AND action = 'CREATE_FAQ'), '{"group":"pgTAP","question":"Câu hỏi thử?"}'::jsonb, 'Nhật ký CREATE_FAQ có group và question');
+SELECT is((SELECT after->'after' FROM public.audit_logs WHERE "actorId" = 940009 AND action = 'UPDATE_SETTINGS'), '{"hotline":"0900000000"}'::jsonb, 'Nhật ký UPDATE_SETTINGS có before/after');
+
 SELECT * FROM finish();
 ROLLBACK;

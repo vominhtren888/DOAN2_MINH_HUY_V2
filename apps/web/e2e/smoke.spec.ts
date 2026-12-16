@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-const API = 'http://localhost:3000/api/public';
+const API = `http://localhost:${process.env.E2E_PORT || 3000}/api/public`;
 const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`;
 
 const PAGES = [

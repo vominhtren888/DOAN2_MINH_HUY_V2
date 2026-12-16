@@ -613,5 +613,10 @@ export async function POST(req: Request) {
     },
   });
 
-  return NextResponse.json(savedJob, { status: 201 });
+  // Cột timestamp không múi giờ (UTC): trả ISO có Z như API cũ
+  const iso = (v: string | null) => (v ? new Date(`${v}Z`).toISOString() : v);
+  return NextResponse.json(
+    { ...savedJob, createdAt: iso(savedJob.createdAt), updatedAt: iso(savedJob.updatedAt), finishedAt: iso(savedJob.finishedAt) },
+    { status: 201 },
+  );
 }
