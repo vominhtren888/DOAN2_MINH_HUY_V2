@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 
 /**
@@ -13,18 +13,8 @@ import path from 'node:path';
 
 const SCREENSHOT_DIR = path.resolve(__dirname, '../../../docs/screenshots');
 
-function readSeedPasswordFallback(): string {
-  const envPath = path.resolve(__dirname, '../../api/.env');
-  if (!existsSync(envPath)) return '';
-  try {
-    return /^SEED_TEST_PASSWORD=(.+)$/m.exec(readFileSync(envPath, 'utf8'))?.[1]?.trim() ?? '';
-  } catch {
-    return '';
-  }
-}
-
 const ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL?.trim() || 'admin@minhhuy.test';
-const PASSWORD = process.env.SEED_TEST_PASSWORD?.trim() || readSeedPasswordFallback();
+const PASSWORD = process.env.SEED_TEST_PASSWORD?.trim() ?? '';
 
 async function capture(page: Page, fileName: string) {
   mkdirSync(SCREENSHOT_DIR, { recursive: true });

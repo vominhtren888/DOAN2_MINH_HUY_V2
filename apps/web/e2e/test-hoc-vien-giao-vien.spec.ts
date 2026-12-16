@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 
 /**
@@ -14,19 +14,9 @@ import path from 'node:path';
 
 const SCREENSHOT_DIR = path.resolve(__dirname, '../../../docs/screenshots');
 
-function readSeedPasswordFallback(): string {
-  const envPath = path.resolve(__dirname, '../../api/.env');
-  if (!existsSync(envPath)) return '';
-  try {
-    return /^SEED_TEST_PASSWORD=(.+)$/m.exec(readFileSync(envPath, 'utf8'))?.[1]?.trim() ?? '';
-  } catch {
-    return '';
-  }
-}
-
 const STUDENT_EMAIL = process.env.TEST_STUDENT_EMAIL?.trim() ?? '';
 const TEACHER_EMAIL = process.env.TEST_TEACHER_EMAIL?.trim() ?? '';
-const PASSWORD = process.env.SEED_TEST_PASSWORD?.trim() || readSeedPasswordFallback();
+const PASSWORD = process.env.SEED_TEST_PASSWORD?.trim() ?? '';
 
 const EXPECTED_TEACHER_STUDENTS = [
   'Nguyễn Quốc Luân',

@@ -1,6 +1,4 @@
 import { expect, type APIRequestContext, type Page, request, test } from '@playwright/test';
-import { existsSync, readFileSync } from 'node:fs';
-import path from 'node:path';
 
 /**
  * Luồng "chờ kích hoạt" (Cách A) + Kế toán/Admin ghi nhận tiền mặt, chạy trên database local.
@@ -10,16 +8,10 @@ import path from 'node:path';
  *   TEST_STUDENT_EMAIL=... npm run test:e2e -w web -- kich-hoat-hoc-vien.spec.ts
  */
 
-const API = 'http://localhost:3001/api';
+const API = 'http://localhost:3000/api';
 const STUDENT_EMAIL = process.env.TEST_STUDENT_EMAIL?.trim() ?? '';
 const ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL?.trim() || 'admin@minhhuy.test';
-
-function readSeedPasswordFallback(): string {
-  const envPath = path.resolve(__dirname, '../../api/.env');
-  if (!existsSync(envPath)) return '';
-  return /^SEED_TEST_PASSWORD=(.+)$/m.exec(readFileSync(envPath, 'utf8'))?.[1]?.trim() ?? '';
-}
-const PASSWORD = process.env.SEED_TEST_PASSWORD?.trim() || readSeedPasswordFallback();
+const PASSWORD = process.env.SEED_TEST_PASSWORD?.trim() ?? '';
 
 type Fee = {
   id: number;

@@ -1,15 +1,11 @@
 import { expect, type Page, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
 
 // Kịch bản lộ trình bộ đề của học viên (BR21). MẶC ĐỊNH BỊ BỎ QUA vì ghi dữ liệu lên database:
 // cần xếp tài khoản học viên TEST vào lớp và tạo lượt thi. Chỉ chạy khi người dùng duyệt, bằng:
 //   E2E_LO_TRINH=1 npm run test:e2e -w web -- lo-trinh-bo-de
 test.skip(process.env.E2E_LO_TRINH !== '1', 'Cần người dùng duyệt: kịch bản này ghi dữ liệu thi thử lên database');
 
-const password =
-  process.env.SEED_TEST_PASSWORD ??
-  /^SEED_TEST_PASSWORD=(.+)$/m.exec(readFileSync('../api/.env', 'utf8'))?.[1] ??
-  '';
+const password = process.env.SEED_TEST_PASSWORD?.trim() ?? '';
 
 async function login(page: Page, email: string) {
   await page.goto('/login');
