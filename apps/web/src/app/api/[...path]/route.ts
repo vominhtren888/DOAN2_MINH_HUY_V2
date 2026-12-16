@@ -9,6 +9,13 @@ async function xuLy(req: NextRequest, { params }: { params: Promise<{ path: stri
   // Trang DAT gửi file tới đường dẫn cũ. Không dùng rewrite: rewrite không chuyển ?step tới handler, "Xem trước" sẽ thành nhập thật.
   const buoc = req.method === "POST" && /^admin\/dat\/imports\/(preview|commit)$/.exec(path.join("/"))?.[1];
   if (buoc) return nhapDat(new Request(new URL(`/api/dat/import?step=${buoc}`, req.url), { method: "POST", headers: req.headers, body: await req.arrayBuffer() }));
+  if (req.method === "POST" && path.join("/") === "auth/logout") {
+    // GoTrue lỗi hay phiên đã hỏng cũng phải xóa cookie phiên, nếu không người dùng kẹt ở trạng thái đăng nhập
+    await chayRoute(await supabaseServer(), "POST", "auth/logout", req.nextUrl.searchParams, {}).catch(() => undefined);
+    const res = new NextResponse(null, { status: 204 });
+    for (const { name } of req.cookies.getAll()) if (/^sb-.+-auth-token/.test(name)) res.cookies.delete(name);
+    return res;
+  }
   const body = req.method === "GET" || req.method === "DELETE" ? undefined : await req.json().catch(() => ({}));
   try {
     const data = await chayRoute(await supabaseServer(), req.method, path.join("/"), req.nextUrl.searchParams, body);

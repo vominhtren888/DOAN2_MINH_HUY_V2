@@ -1,4 +1,5 @@
 import { createDecipheriv } from "node:crypto";
+import { unstable_rethrow } from "next/navigation";
 import { NextResponse } from "next/server";
 import { type AppRole, xacThucPhienServer } from "../../dat/_auth";
 import { buildCsv, buildXlsx, type SheetInput } from "../../dat/_spreadsheet";
@@ -82,6 +83,7 @@ export async function GET(req: Request) {
   try {
     return await xuatBaoCao(req);
   } catch (err) {
+    unstable_rethrow(err); // tín hiệu prerender của Next không phải lỗi xuất
     console.error("Xuất báo cáo lỗi:", err instanceof Error ? err.message : err);
     return NextResponse.json({ message: "Không đọc đủ dữ liệu để xuất báo cáo." }, { status: 500 });
   }

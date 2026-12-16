@@ -88,9 +88,12 @@ async function adminUsers(sb: SupabaseClient, payload: object) {
   if (!res.ok) throw new LoiHttp(res.status, j.message ?? "Không thực hiện được.");
   return j;
 }
-r("GET", "users", async ({ sb }) => {
-  // RLS chỉ lọc dòng (trả 200 với dòng của chính mình); danh sách tài khoản là của ADMIN như API cũ
+// RLS chỉ lọc dòng (200 với dòng của chính mình): GET của ADMIN mà bảng hoặc RPC dùng chung với vai trò khác phải kiểm ở đây
+const chiAdmin = async (sb: SupabaseClient) => {
   if ((await lay(sb.rpc("auth_role"))) !== "ADMIN") throw new LoiHttp(403, "Không có quyền");
+};
+r("GET", "users", async ({ sb }) => {
+  await chiAdmin(sb);
   const ds = await lay(sb.from("users").select("id,email,name,role,isActive,createdAt").order("id"));
   // Cột là timestamp không múi giờ (UTC): thêm Z như API cũ, nếu không trình duyệt hiển thị lệch 7 giờ
   return ds!.map((u) => ({ ...u, createdAt: new Date(`${u.createdAt}Z`).toISOString() }));
@@ -228,12 +231,16 @@ r("GET", "admin/teacher-requests", ({ sb }) => rpc(sb, "yeu_cau_gv_danh_sach", {
 r("POST", "admin/teacher-requests/(\\d+)/review", async ({ sb, p, body }) => { await rpc(sb, "yeu_cau_gv_duyet", { p_id: Number(p[0]), p_approve: body.approve, p_note: body.note ?? null }); });
 
 // ---- Lịch thực hành (BR16), lịch lý thuyết ----
-for (const ai of ["admin/practice/schedules", "teacher/practice/schedules", "student/practice"]) r("GET", ai, ({ sb }) => rpc(sb, "th_danh_sach"));
+r("GET", "admin/practice/schedules", async ({ sb }) => { await chiAdmin(sb); return rpc(sb, "th_danh_sach"); });
+for (const ai of ["teacher/practice/schedules", "student/practice"]) r("GET", ai, ({ sb }) => rpc(sb, "th_danh_sach"));
 r("POST", "admin/practice/schedules", ({ sb, body }) => rpc(sb, "th_luu", { p_id: null, p: body }));
 r("PATCH", "admin/practice/schedules/(\\d+)", ({ sb, p, body }) => rpc(sb, "th_luu", { p_id: Number(p[0]), p: body }));
 r("POST", "teacher/practice/schedules/(\\d+)/confirm", ({ sb, p }) => rpc(sb, "th_xac_nhan", { p_id: Number(p[0]) }));
 r("POST", "teacher/practice/schedules/(\\d+)/session", ({ sb, p, body }) => rpc(sb, "th_ghi_nhan", { p_id: Number(p[0]), p: body }));
-r("GET", "admin/theory-schedules", ({ sb, query }) => rpc(sb, "lt_danh_sach", { p_class: so(query.get("classId")), p_teacher: so(query.get("teacherId")), p_from: gio(query.get("from")), p_to: gio(query.get("to")) }));
+r("GET", "admin/theory-schedules", async ({ sb, query }) => {
+  await chiAdmin(sb);
+  return rpc(sb, "lt_danh_sach", { p_class: so(query.get("classId")), p_teacher: so(query.get("teacherId")), p_from: gio(query.get("from")), p_to: gio(query.get("to")) });
+});
 for (const ai of ["teacher/theory-schedules", "student/theory-schedules"]) r("GET", ai, ({ sb }) => rpc(sb, "lt_danh_sach"));
 r("POST", "admin/theory-schedules", ({ sb, body }) => rpc(sb, "lt_luu", { p_id: null, p: body }));
 r("PATCH", "admin/theory-schedules/(\\d+)", ({ sb, p, body }) => rpc(sb, "lt_luu", { p_id: Number(p[0]), p: body }));

@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 
 // Kịch bản lộ trình bộ đề của học viên (BR21). MẶC ĐỊNH BỊ BỎ QUA vì ghi dữ liệu lên database:
 // cần xếp tài khoản học viên TEST vào lớp và tạo lượt thi. Chỉ chạy khi người dùng duyệt, bằng:
@@ -6,6 +7,11 @@ import { expect, type Page, test } from '@playwright/test';
 test.skip(process.env.E2E_LO_TRINH !== '1', 'Cần người dùng duyệt: kịch bản này ghi dữ liệu thi thử lên database');
 
 const password = process.env.SEED_TEST_PASSWORD?.trim() ?? '';
+
+// auth.spec cần test_hocvien chờ kích hoạt, kịch bản này cần đã kích hoạt: kích hoạt ngay trước khi chạy
+test.beforeAll(() => {
+  execFileSync('node', ['../../scripts/chuan-bi-e2e.mjs', 'lo-trinh'], { stdio: 'inherit' });
+});
 
 async function login(page: Page, email: string) {
   await page.goto('/login');

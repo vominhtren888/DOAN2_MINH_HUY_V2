@@ -775,3 +775,24 @@ Chạy lại trên nhánh này: build, lint đạt; nhập/xuất qua web 35/35 
 **Lỗi còn lại, cần xác nhận**
 - Đã sửa (16/12/2026, người dùng duyệt sau báo cáo): bộ lọc "Chỉ khách cần gọi hôm nay" ở `/admin/registrations` trước không lọc (trang gửi `denHanGoiLai`, API đọc `callbackDue`; lỗi có từ bản cũ). Thêm 1 test Playwright, tổng 39/39.
 - Các mục còn lại của Lệnh 4B (Turnstile ở `/account/password`, log `Date.now()`) giữ nguyên.
+
+## Chốt lỗi QA trước Lệnh 5 (16/12/2026, nhánh `feat/supabase-core-all`, chờ duyệt)
+
+**Đã làm**
+- Gộp `feat/supabase-qa-handlers` `6ab2477` (`bdfb99b`); 3 file xung đột giữ bản của nhánh này (đã có `E2E_PORT`).
+- Phân quyền GET: `/api/users` đã vá từ 4B; rà tiếp thấy `admin/practice/schedules` và `admin/theory-schedules` trả 200 cho TEACHER, STUDENT (RPC dùng chung), nay 403. Test mới `e2e/phan-quyen-get.spec.ts` kiểm các GET quản trị theo ma trận `@VaiTro` của API cũ, 4 vai trò ngoài ADMIN.
+- Lỗi prerender `Date.now()`: `await connection()` trong `supabaseServer()` và `api/dat/_auth.ts`; route xuất báo cáo `unstable_rethrow`. Log server của lượt e2e: từ 473 dòng xuống 0.
+- Đăng xuất: route luôn xóa cookie `sb-*-auth-token` kể cả khi GoTrue lỗi, nút luôn chuyển về `/login`. Có test.
+- `.env.example` và Turnstile `/login`: đã xong từ 4B.
+- `scripts/chay-e2e.sh`: chạy cả `lo-trinh-bo-de` trong cùng một lượt (spec tự kích hoạt tài khoản trước khi chạy), tự nâng rate-limit đăng nhập rồi trả lại, khóa không cho hai lượt chồng nhau (mỗi lượt đặt lại mật khẩu tài khoản `[TEST]`, chồng nhau thì 401). Không sửa assert giao diện nào.
+
+**Kết quả (cục bộ):** `supabase test db` 249/249; build, lint đạt; Playwright 44/44 trong một lượt, `--workers=1`, `E2E_LO_TRINH=1`.
+
+**3/191 endpoint NestJS cũ không nối trong `routes.ts`**
+1. `POST /api/payments/payos/webhook`: PayOS gọi thẳng Edge Function `payos-webhook`.
+2. `POST /api/admin/dat/imports/preview`: multipart, `app/api/[...path]/route.ts` chuyển sang Route Handler `/api/dat/import?step=preview`.
+3. `POST /api/admin/dat/imports/commit`: như trên, `?step=commit`.
+
+(`GET /api` là "hello" mặc định của khung NestJS, không tính.)
+
+**Còn lại trước deploy:** `/account/password` chưa có Turnstile, bật captcha trên cloud thì đổi mật khẩu sẽ lỗi (sửa trang này cần người dùng cho phép).

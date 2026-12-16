@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { NextResponse } from "next/server";
 import type { Database, Enums } from "@/types/database";
 
@@ -50,6 +51,7 @@ export async function xacThucPhienServer(
     };
   }
 
+  await connection();
   const cookieStore = await cookies();
   const ssr = createServerClient<Database>(supabaseUrl, anonKey, {
     cookies: {
