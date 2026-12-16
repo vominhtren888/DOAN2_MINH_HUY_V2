@@ -67,7 +67,7 @@ r("POST", "auth/change-password", async ({ sb, body }) => {
   // Kiểm mật khẩu hiện tại bằng client riêng (không đụng phiên đang dùng)
   const kiem = createClient(URL_SB, ANON, { auth: { persistSession: false, autoRefreshToken: false } });
   const { error: sai } = await kiem.auth.signInWithPassword({ email: u.user.email, password: String(body.currentPassword ?? ""), options: { captchaToken: captcha(body) } });
-  if (sai) throw new LoiHttp(400, "Mật khẩu hiện tại không đúng");
+  if (sai) throw new LoiHttp(400, sai.code === "captcha_failed" ? "Xác minh không thành công. Hãy thử lại." : "Mật khẩu hiện tại không đúng");
   const moi = String(body.newPassword ?? "");
   if (moi.length < 8 || new TextEncoder().encode(moi).length > 72) throw new LoiHttp(400, "Mật khẩu phải dài từ 8 đến 72 ký tự");
   const { error } = await sb.auth.updateUser({ password: moi });
@@ -165,7 +165,7 @@ r("GET", "practice/search", ({ sb, query }) => rpc(sb, "on_tap_tim", { p_q: quer
 r("POST", "practice/check", ({ sb, body }) => rpc(sb, "on_tap_kiem_tra", { p_question: Number(body.questionId), p_answer: Number(body.answerId) }));
 
 // ---- Tuyển sinh (ADMIN, CONSULTANT) ----
-r("GET", "admissions/registrations", ({ sb, query }) => rpc(sb, "ho_so_danh_sach", { p_status: query.get("status"), p_lead: query.get("leadSource"), p_callback_due: query.get("callbackDue") === "true" }));
+r("GET", "admissions/registrations", ({ sb, query }) => rpc(sb, "ho_so_danh_sach", { p_status: query.get("status"), p_lead: query.get("leadSource"), p_callback_due: (query.get("callbackDue") ?? query.get("denHanGoiLai")) === "true" }));
 r("GET", "admissions/registrations/(\\d+)", async ({ sb, p }) => {
   const ho_so = await rpc(sb, "ho_so_chi_tiet", { p_id: Number(p[0]) });
   // CCCD: ADMIN thấy đủ (ghi audit_logs), tư vấn viên chỉ thấy 6 số đầu. Lỗi/thiếu khóa thì vẫn mở được hồ sơ, chỉ không hiện CCCD.

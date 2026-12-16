@@ -68,6 +68,12 @@ test('lọc "Chỉ khách cần gọi hôm nay" chỉ hiện hồ sơ đến h�
     await page.getByRole('button', { name: 'Lọc' }).click();
     await expect(page.getByRole('link', { name: 'MHE2E00001' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'MHE2E00002' })).toBeHidden();
+    // API nhận cả hai tên tham số
+    for (const q of ['denHanGoiLai=true', 'callbackDue=true']) {
+      const ma = JSON.stringify(await (await page.request.get(`/api/admissions/registrations?${q}`)).json());
+      expect(ma, q).toContain('MHE2E00001');
+      expect(ma, q).not.toContain('MHE2E00002');
+    }
   } finally {
     await hen(980001, null);
   }

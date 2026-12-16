@@ -795,4 +795,11 @@ Chạy lại trên nhánh này: build, lint đạt; nhập/xuất qua web 35/35 
 
 (`GET /api` là "hello" mặc định của khung NestJS, không tính.)
 
-**Còn lại trước deploy:** `/account/password` chưa có Turnstile, bật captcha trên cloud thì đổi mật khẩu sẽ lỗi (sửa trang này cần người dùng cho phép).
+**Còn lại trước deploy:** `/account/password` chưa có Turnstile (đã xử lý ở Lệnh 4D bên dưới).
+
+## Lệnh 4D (16/12/2026, nhánh `feat/supabase-core-all`, chờ duyệt): Turnstile đổi mật khẩu, bộ lọc đến hạn gọi lại
+
+- `/account/password` dùng cùng component Turnstile với `/login`, gửi `captchaToken` cho bước kiểm mật khẩu cũ. Không có site key thì không hiện, không chặn. Captcha trượt báo "Xác minh không thành công" thay vì "Mật khẩu hiện tại không đúng".
+- `GET /api/admissions/registrations` nhận cả `denHanGoiLai` và `callbackDue`; test lọc trong `admissions.spec.ts` kiểm cả hai.
+- Kết quả (cục bộ): `supabase test db` 249/249; lint, build đạt; `E2E_PORT=3100 ./scripts/chay-e2e.sh` 44/44. Thử thêm trên bản build với site key thử của Cloudflare: chưa có token thì bị chặn, sai mật khẩu báo đúng, đổi thành công hai lần liên tiếp.
+- Chưa thử với khóa và tên miền thật (làm khi deploy).
