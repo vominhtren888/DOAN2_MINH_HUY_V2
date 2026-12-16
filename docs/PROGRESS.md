@@ -737,4 +737,4 @@ Chạy lại trên nhánh này: build, lint đạt; nhập/xuất qua web 35/35 
 - Đổi mật khẩu (`auth/change-password`) kiểm mật khẩu cũ bằng `signInWithPassword` nhưng form `/account/password` chưa có Turnstile: production bật captcha thì đổi mật khẩu sẽ lỗi.
 - Bản build ghi lỗi `Date.now() while prerendering` (từ supabase-js, `cacheComponents`) vào log server ở nhiều trang cần đăng nhập; test vẫn đạt, chưa sửa.
 - Playwright hiện có chưa bấm nhập file DAT hay xuất báo cáo trên giao diện.
-- `e2e/test-hoc-vien-giao-vien.spec.ts` có họ tên 4 học viên và tên giáo viên trông như người thật: xác nhận trước khi push.
+- `e2e/test-hoc-vien-giao-vien.spec.ts` có họ tên 4 học viên và tên giáo viên là tên giả (người dùng xác nhận 16/12/2026), không chặn push.
