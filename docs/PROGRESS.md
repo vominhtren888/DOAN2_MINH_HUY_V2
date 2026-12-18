@@ -2,6 +2,19 @@
 
 Cập nhật 09/12/2026, nhánh `main`: đã merge `integration/merge-all` (`feat/cms-reports` 6–10B, `feat/idor-tests` 11A, `feat/production-deploy` 12, `feat/admissions` 4) và 3 nhánh giao diện còn thiếu (`feat/missing-student-ui`, `-teacher-ui`, `-admin-ui`). Đã push lên `origin/main`. Kế hoạch 12 tuần: [KE-HOACH.md](KE-HOACH.md). Quyết định: [BUSINESS_RULES.md](BUSINESS_RULES.md).
 
+## Tài liệu đồ án theo kiến trúc Supabase (18/12/2026, chưa commit)
+
+- Viết lại `ARCHITECTURE.md`; cập nhật `BAO_CAO_DO_AN_2.md`, `SLIDE_BAO_VE_DO_AN_2.md` (8 sơ đồ Mermaid kết xuất được). Không sửa code, không chạy lại test. Bản `.docx` chưa xuất lại.
+- Phát hiện khi đối chiếu code: web chưa đăng ký kênh Realtime nào (chuông thông báo cần tải lại trang); cookie phiên `@supabase/ssr` không phải HttpOnly.
+
+## Security Advisor P2 và dữ liệu mẫu (18/12/2026, chưa commit; migration đã áp lên cloud)
+
+- `20261221000000_view_cong_khai_invoker.sql`: 9 view `cong_khai_*` chuyển `security_invoker = true`, thu quyền của `anon`/`authenticated` (web chỉ đọc qua RPC).
+- 10 hàm `security definer` mà `anon` gọi được đều phục vụ khách hoặc đăng nhập, không thu quyền; Advisor sẽ vẫn cảnh báo.
+- `scripts/seed-du-lieu-demo-cloud.mjs`: 3 đợt, 3 lớp, 3 xe mẫu; chạy lại không trùng.
+- Cloud: đã áp migration, Advisor hết lỗi `security_definer_view`; script seed chưa chạy trên cloud.
+- Kiểm cục bộ: pgTAP 250/250 qua; script chạy 2 lần không trùng.
+
 ## Lệnh 1: nền Supabase, làm sạch dữ liệu, schema và seed (16/12/2026, nhánh `feat/supabase-nen-mong`, chờ duyệt)
 
 **Đã làm**
