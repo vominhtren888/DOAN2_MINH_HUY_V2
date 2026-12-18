@@ -9,6 +9,7 @@ export default async function TrangLuotThi({ params }: { params: Promise<{ attem
   const { attemptId } = await params;
   if (!/^\d+$/.test(attemptId)) notFound();
   const a = await layDuLieuXacThuc<AttemptView>(`student/exams/${attemptId}`);
+  const user = a.submittedAt ? null : await layDuLieuXacThuc<{ name: string }>("auth/me");
   return a.submittedAt ? (
     <>
       <p><Link href="/student/exams" className="text-sign underline">Về trang thi thử</Link></p>
@@ -19,6 +20,6 @@ export default async function TrangLuotThi({ params }: { params: Promise<{ attem
       <Review attempt={a} questions={a.questions as ReviewQuestion[]} />
     </>
   ) : (
-    <PhongThiHocVien attemptId={a.id} deadline={a.deadline} config={a.examConfig} questions={a.questions as TakingQuestion[]} />
+    <PhongThiHocVien name={user!.name} attemptId={a.id} deadline={a.deadline} config={a.examConfig} questions={a.questions as TakingQuestion[]} />
   );
 }

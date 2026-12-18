@@ -66,6 +66,10 @@ export function ThiKhach({ o, chonBo, dau, thongSo, sau }: {
           storageKey={`trial-${de.token.slice(-16)}`}
           deadline={de.deadline}
           config={de.config}
+          name="Khách thi thử"
+          onExit={() => {
+            if (window.confirm("Thoát bây giờ là mất bài đang làm. Bạn chắc chắn?")) setDe(null);
+          }}
           questions={de.questions}
           onSubmit={async (answers) => {
             const res = await call<KetQuaThi>("exams/trial/submit", { token: de.token, answers });
