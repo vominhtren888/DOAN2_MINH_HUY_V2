@@ -213,10 +213,16 @@ FROM pg_tables
 WHERE schemaname = 'public'
 ORDER BY tablename;
 
--- View công khai vẫn hoạt động cho khách mà không lộ bảng nội bộ
-SELECT lives_ok(
+-- Khách chỉ đọc dữ liệu công khai qua RPC, không đọc thẳng view
+SELECT throws_ok(
   $$SELECT count(*) FROM public.cong_khai_courses$$,
-  'ANON vẫn đọc được view công khai cong_khai_courses'
+  '42501',
+  NULL,
+  'ANON bị chặn đọc trực tiếp view cong_khai_courses'
+);
+SELECT ok(
+  jsonb_array_length(public.cong_khai_khoa_hoc()) > 0,
+  'ANON vẫn đọc được khóa học qua RPC cong_khai_khoa_hoc()'
 );
 
 SELECT throws_ok(
