@@ -12,7 +12,7 @@ Cập nhật 09/12/2026, nhánh `main`: đã merge `integration/merge-all` (`fea
 - `20261221000000_view_cong_khai_invoker.sql`: 9 view `cong_khai_*` chuyển `security_invoker = true`, thu quyền của `anon`/`authenticated` (web chỉ đọc qua RPC).
 - 10 hàm `security definer` mà `anon` gọi được đều phục vụ khách hoặc đăng nhập, không thu quyền; Advisor sẽ vẫn cảnh báo.
 - `scripts/seed-du-lieu-demo-cloud.mjs`: 3 đợt, 3 lớp, 3 xe mẫu; chạy lại không trùng.
-- Cloud: đã áp migration, Advisor hết lỗi `security_definer_view`; script seed chưa chạy trên cloud.
+- Cloud: đã áp migration, Advisor hết lỗi `security_definer_view`; script seed đã chạy trên cloud (3 đợt, 3 lớp, 3 xe).
 - Kiểm cục bộ: pgTAP 250/250 qua; script chạy 2 lần không trùng.
 
 ## Lệnh 1: nền Supabase, làm sạch dữ liệu, schema và seed (16/12/2026, nhánh `feat/supabase-nen-mong`, chờ duyệt)
