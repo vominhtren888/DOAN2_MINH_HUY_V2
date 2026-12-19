@@ -39,11 +39,13 @@ export function FormDangNhap() {
     >
       <fieldset className="rounded-xl border border-sign/30 bg-mist p-3 font-semibold">
         <legend className="px-1 text-sm text-navy">Bạn đăng nhập với vai trò</legend>
-        <div className="mt-2 flex flex-wrap justify-center gap-2 text-[13px] font-normal">
-          {VAI_TRO.map(([value, label]) => (
+        <div className="mt-2 grid grid-cols-4 gap-2 text-[13px] font-normal sm:grid-cols-6">
+          {VAI_TRO.map(([value, label], i) => (
             <label
               key={value}
-              className="flex h-11 w-[calc((100%-0.5rem)/2)] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-asphalt/30 bg-white px-2 text-center transition-colors hover:border-sign/60 has-[:checked]:border-sign has-[:checked]:bg-sign/10 has-[:checked]:font-semibold has-[:checked]:text-navy sm:w-[calc((100%-1rem)/3)]"
+              className={`col-span-2 flex h-11 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-asphalt/30 bg-white px-2 text-center transition-colors hover:border-sign/60 has-[:checked]:border-sign has-[:checked]:bg-sign/10 has-[:checked]:font-semibold has-[:checked]:text-navy ${
+                i === 3 ? "sm:col-start-2" : i === 4 ? "col-start-2 sm:col-start-4" : ""
+              }`}
             >
               <input type="radio" name="portal" value={value} required className="shrink-0" />
               <span>{label}</span>
