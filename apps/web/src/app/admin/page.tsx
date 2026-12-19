@@ -3,7 +3,7 @@ import { ThongBaoKeToan } from "@/components/portal/accountant-notices";
 import { vnd } from "@/lib/payments";
 import { type Dashboard, tenTrangThaiDangKy } from "@/lib/reports";
 import { tenVaiTro } from "@/lib/roles";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 
 type Card = { label: string; value: string | number; href?: string; alert?: boolean };
 
@@ -36,6 +36,7 @@ function Cards({ title, cards }: { title: string; cards: Card[] }) {
 
 // API trả đúng phần theo vai trò: tư vấn = tuyển sinh, kế toán = thu chi, Admin = tất cả
 export default async function TrangChuQuanTri() {
+  taiTruoc("reports/dashboard");
   const user = await yeuCauDangNhap("ADMIN", "CONSULTANT", "ACCOUNTANT");
   const d = await layDuLieuXacThuc<Dashboard>("reports/dashboard");
   const a = d.admissions;

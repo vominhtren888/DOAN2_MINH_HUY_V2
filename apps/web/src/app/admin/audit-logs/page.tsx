@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { dateTime } from "@/lib/payments";
 import { type Role, tenVaiTro } from "@/lib/roles";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 
 type Log = {
   id: number;
@@ -21,6 +21,7 @@ const field = "mt-1 w-full rounded-md border border-asphalt/30 bg-white px-3 py-
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export default async function TrangNhatKy({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  taiTruoc("admin/audit-logs/filters");
   await yeuCauDangNhap("ADMIN");
   const p = await searchParams;
   const filters = await layDuLieuXacThuc<Filters>("admin/audit-logs/filters");

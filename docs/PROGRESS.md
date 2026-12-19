@@ -2,6 +2,14 @@
 
 Cập nhật 09/12/2026, nhánh `main`: đã merge `integration/merge-all` (`feat/cms-reports` 6–10B, `feat/idor-tests` 11A, `feat/production-deploy` 12, `feat/admissions` 4) và 3 nhánh giao diện còn thiếu (`feat/missing-student-ui`, `-teacher-ui`, `-admin-ui`). Đã push lên `origin/main`. Kế hoạch 12 tuần: [KE-HOACH.md](KE-HOACH.md). Quyết định: [BUSINESS_RULES.md](BUSINESS_RULES.md).
 
+## Tối ưu tốc độ tải trang và API (18/12/2026, nhánh `perf/toi-uu-toc-do`, chưa commit)
+
+- Bundle: tách `lib/format.ts` để client không kéo theo `supabase-js` và bảng route; `recharts` nạp bằng `next/dynamic`.
+- Vòng gọi Supabase: `React.cache` cho client và dữ liệu trong một lượt render; `taiTruoc` tải dữ liệu song song với kiểm vai trò; khách không cookie không gọi `auth_me`.
+- Cache 60 giây chỉ cho dữ liệu công khai (site-info, khóa học, khai giảng, bài viết, FAQ, danh sách bộ đề); xóa cache khi nhân viên lưu qua web. Câu hỏi và đáp án **không** cache vì chỉ học viên đã đóng Đợt 1 được đọc.
+- Migration `20261222000000` thêm 18 index, mới áp ở local. **Cần người dùng cho phép mới đẩy lên Cloud.**
+- Còn lại: `apps/web/.env.local` làm mọi lời gọi Supabase lỗi `Cannot convert argument to a ByteString` (khóa anon có ký tự tiếng Việt), cần điền khóa thật.
+
 ## Tài liệu đồ án theo kiến trúc Supabase (18/12/2026, chưa commit)
 
 - Viết lại `ARCHITECTURE.md`; cập nhật `BAO_CAO_DO_AN_2.md`, `SLIDE_BAO_VE_DO_AN_2.md` (8 sơ đồ Mermaid kết xuất được). Không sửa code, không chạy lại test. Bản `.docx` chưa xuất lại.
@@ -817,3 +825,27 @@ Chạy lại trên nhánh này: build, lint đạt; nhập/xuất qua web 35/35 
 - Kết quả (cục bộ): `supabase test db` 249/249; lint, build đạt; `E2E_PORT=3100 ./scripts/chay-e2e.sh` 44/44. Thử thêm trên bản build với site key thử của Cloudflare: chưa có token thì bị chặn, sai mật khẩu báo đúng, đổi thành công hai lần liên tiếp.
 - Chưa thử với khóa và tên miền thật (làm khi deploy).
 - Lệnh 4E trùng nội dung 4D, không sửa code. Chạy lại trên `05c9c8b`: pgTAP 249/249, lint, build, Playwright 44/44 đạt. Thử thêm trên bản build không có site key: không hiện widget, đổi mật khẩu thành công.
+
+## Sửa nghiệp vụ DAT: Giáo viên nhập DAT lưu thẳng `VERIFIED` (18/12/2026, nhánh `feat/teacher-nhap-dat`, chờ duyệt)
+
+**Đã làm**
+- Migration mới `supabase/migrations/20261223000000_teacher_nhap_dat.sql` (không sửa migration cũ):
+  - Thêm RPC `public.teacher_nhap_dat(p jsonb)` (`SECURITY DEFINER`, `SET search_path = ''`, lấy `me`/`tid` từ `auth_user_id()`/`auth_teacher_id()`, bỏ qua `teacherId`/`userId` từ client). Kiểm `TEACHER`, phân công đang hiệu lực (`endedAt IS NULL`), đã kích hoạt Đợt 1 (BR27), đầu vào qua `dat_kiem_gia_tri`, xe đang hoạt động (nếu chọn). Ghi trong 1 transaction: `dat_import_jobs` (`MANUAL`, `COMPLETED`), `dat_raw_records` (chống bấm đúp `23505`), `dat_sessions` (`source = 'MANUAL'`, `verification = 'VERIFIED'`, `teacherId = tid`, `verifiedById = me`, `verifiedAt = now()`; `EXCLUDE` chặn trùng giờ `23P01`), `audit_logs` (`TEACHER_CREATE_DAT_MANUAL`). `REVOKE` từ `PUBLIC, anon`, `GRANT` cho `authenticated`.
+  - Cập nhật `public.dat_tien_do_cua` cộng mọi phiên `VERIFIED` (`syncedVerified` + `manualVerified`) vào `counted` (km, giờ, ban đêm, `done`). `dieu_kien_du_thi` (BR17) gọi trực tiếp hàm này nên tự động cộng theo.
+  - Cập nhật `public.dat_tien_do` trả thêm `teacherId` trong `datSessions` để UI phân biệt `"Giáo viên nhập tay"` và `"Nhập tay"`.
+  - RLS giữ nguyên: `TEACHER` không có quyền `UPDATE`/`DELETE` trên `dat_raw_records`, `dat_sessions`, `dat_adjustment_logs`; chỉ `SELECT` `dat_sessions` của học viên đang phụ trách đã kích hoạt.
+- Sinh lại `apps/web/src/types/database.ts` từ Supabase cục bộ.
+- Adapter `apps/web/src/lib/data/routes.ts`: thêm `POST teacher/dat/sessions` -> `teacher_nhap_dat` (`loiTuDb` ánh xạ `23P01`/`23505` -> 409, `42501` -> 403, `P0002` -> 404).
+- Giao diện:
+  - Tạo `apps/web/src/app/teacher/dat/form-nhap-dat.tsx` và cập nhật `apps/web/src/app/teacher/dat/page.tsx`: nút/form "Nhập phiên DAT" màu `#0279b8`, cỡ lớn thân thiện điện thoại; dropdown chỉ học viên đang phụ trách đã kích hoạt và xe đang hoạt động; lưu xong gọi `router.refresh()` cập nhật bảng tiến độ, thanh tiến độ và danh sách phiên từng học viên; không có nút sửa/xóa, có link gửi `/teacher/requests` cho Admin xử lý nếu nhập nhầm.
+  - Cập nhật `apps/web/src/lib/dat.ts`, `apps/web/src/components/portal/dat.tsx`, `apps/web/src/app/student/dat/page.tsx`, `apps/web/src/app/admin/dat/reports/page.tsx`, `apps/web/src/app/admin/dat/dat-forms.tsx` để hiển thị nhãn `"Giáo viên nhập tay"` và phản ánh đúng quy tắc cộng `manualVerified`.
+- Đồng bộ tài liệu: `docs/BUSINESS_RULES.md`, `docs/BANG_CHOT_NGHIEP_VU.md`, `docs/DATABASE.md`, `docs/Minh_Huy_File_Chot_Trien_Khai_v2.md`.
+- Kiểm thử: thêm `supabase/tests/05_teacher_nhap_dat.sql` (đủ 7 kịch bản a–g + kiểm đầu vào) và `apps/web/e2e/teacher-nhap-dat.spec.ts`.
+
+**Kết quả (cục bộ):** `supabase migration up --local` sạch; `supabase test db` **280/280 PASS** (6 file); `npm run lint -w web` sạch; `npm run build -w web` đạt (91/91 trang); Playwright **45/45 PASS** (44 test cũ + 1 test mới `teacher-nhap-dat.spec.ts`). Chưa đẩy lên Cloud, chưa commit/push/merge `main`.
+
+## Kiểm tay vai trò học viên (18/12/2026)
+
+Thêm `scripts/tao-10-hoc-vien-kiem-tay.mjs` (10 tài khoản `[TEST]`) và `docs/KIEM_TAY_HOC_VIEN.md`. Mới kiểm cú pháp; chưa chạy trên Cloud (người dùng tự chạy, tự đặt mật khẩu).
+
+Thêm `scripts/tao-30-nhan-su-kiem-tay.mjs` (10 giáo viên, 10 tư vấn viên, 10 kế toán, 10 hồ sơ NEW `[TEST]`); danh sách 40 tài khoản ở `docs/TAI_KHOAN_KIEM_THU.md` (không vào Git). 10 học viên đã tạo trên Cloud; 30 nhân sự đã tạo trên Cloud, đã đối chiếu (18/12/2026).

@@ -105,6 +105,7 @@ export function HanhDongThuTien({ fee }: { fee: FeeSummary }) {
             if (!window.confirm(`Ghi nhận ${fee.fullName} đã đóng ${vnd(amount)}?`)) return null;
             const error = await send("admin/payments/cash", {
               registrationId: fee.id,
+              option: d.option ?? "INSTALLMENT",
               amount,
               method: d.method,
               ...(d.receiptCode ? { receiptCode: d.receiptCode } : {}),
@@ -120,6 +121,13 @@ export function HanhDongThuTien({ fee }: { fee: FeeSummary }) {
           }}
         >
           <p className="text-sm">Còn nợ {vnd(fee.debt)}. Nhập đúng số tiền thực nhận, đóng thiếu vẫn lưu và giữ công nợ.</p>
+          <label className="block font-semibold">
+            Đợt thanh toán
+            <select name="option" className={`${input} font-normal`} defaultValue="INSTALLMENT">
+              <option value="INSTALLMENT">Đợt {next.installment} ({vnd(next.amount - next.paidAmount)})</option>
+              {fee.canPayFull ? <option value="FULL">Đóng đủ 1 lần ({vnd(fee.debt)})</option> : null}
+            </select>
+          </label>
           <Field label="Số tiền (đ)" name="amount" type="number" min={1000} max={fee.debt} step={1000} defaultValue={next.amount - next.paidAmount} />
           <label className="block font-semibold">
             Phương thức

@@ -41,16 +41,25 @@ const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 const tokenThu = !process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && (process.env.NODE_ENV !== "production" || /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(URL_SB ?? ""));
 const captcha = (b: Ctx["body"]) => (b.captchaToken as string | undefined) || (tokenThu ? "XXXX.DUMMY.TOKEN.XXXX" : undefined);
 
+const FIVE_ROLES = new Set(["STUDENT", "TEACHER", "CONSULTANT", "ACCOUNTANT", "ADMIN"]);
+
 r("POST", "auth/login", async ({ sb, body }) => {
   const { error } = await sb.auth.signInWithPassword({ email: String(body.email ?? ""), password: String(body.password ?? ""), options: { captchaToken: captcha(body) } });
-  if (error) throw new LoiHttp(error.status === 429 ? 429 : 401, error.status === 429 ? "Thử quá nhiều lần." : "Email hoặc mật khẩu không đúng");
-  // Sai vai trò: báo lỗi và hủy phiên vừa tạo
-  const { data, error: loiCong } = await sb.rpc("kiem_tra_cong_dang_nhap", { cong: body.portal ?? null });
+  if (error) throw new LoiHttp(error.status === 429 ? 429 : 401, error.status === 429 ? "Thử quá nhiều lần." : error.code === "captcha_failed" ? "Xác minh không thành công. Hãy thử lại." : "Email hoặc mật khẩu không đúng");
+  const requestedPortal = body.portal ? String(body.portal).trim().toUpperCase() : null;
+  // Kiểm tra trạng thái hoạt động & lấy vai trò thực từ DB (giữ tương thích cổng STAFF cũ cho script/test API)
+  const rpcPortal = requestedPortal === "STAFF" ? "STAFF" : null;
+  const { data: actualRole, error: loiCong } = await sb.rpc("kiem_tra_cong_dang_nhap", { cong: rpcPortal });
   if (loiCong) {
     await sb.auth.signOut();
     throw new LoiHttp(loiCong.code === "42501" ? 403 : 401, loiCong.code === "42501" ? loiCong.message : "Email hoặc mật khẩu không đúng");
   }
-  void data;
+  if (requestedPortal && requestedPortal !== "STAFF") {
+    if (!FIVE_ROLES.has(requestedPortal) || String(actualRole) !== requestedPortal) {
+      await sb.auth.signOut();
+      throw new LoiHttp(403, "Tài khoản này không thuộc vai trò đã chọn. Hãy chọn lại đúng vai trò.");
+    }
+  }
   return lay(sb.rpc("auth_me"));
 });
 r("GET", "auth/me", async ({ sb }) => {
@@ -91,6 +100,12 @@ async function adminUsers(sb: SupabaseClient, payload: object) {
 // RLS chỉ lọc dòng (200 với dòng của chính mình): GET của ADMIN mà bảng hoặc RPC dùng chung với vai trò khác phải kiểm ở đây
 const chiAdmin = async (sb: SupabaseClient) => {
   if ((await lay(sb.rpc("auth_role"))) !== "ADMIN") throw new LoiHttp(403, "Không có quyền");
+};
+// Đọc song song với kiểm vai trò (đỡ một lượt khứ hồi); lỗi quyền luôn được báo trước, dữ liệu chỉ trả khi qua cổng
+const docChiAdmin = async <T>(sb: SupabaseClient, q: Promise<T>) => {
+  q.catch(() => {});
+  await chiAdmin(sb);
+  return q;
 };
 r("GET", "users", async ({ sb }) => {
   await chiAdmin(sb);
@@ -231,16 +246,14 @@ r("GET", "admin/teacher-requests", ({ sb }) => rpc(sb, "yeu_cau_gv_danh_sach", {
 r("POST", "admin/teacher-requests/(\\d+)/review", async ({ sb, p, body }) => { await rpc(sb, "yeu_cau_gv_duyet", { p_id: Number(p[0]), p_approve: body.approve, p_note: body.note ?? null }); });
 
 // ---- Lịch thực hành (BR16), lịch lý thuyết ----
-r("GET", "admin/practice/schedules", async ({ sb }) => { await chiAdmin(sb); return rpc(sb, "th_danh_sach"); });
+r("GET", "admin/practice/schedules", ({ sb }) => docChiAdmin(sb, rpc(sb, "th_danh_sach")));
 for (const ai of ["teacher/practice/schedules", "student/practice"]) r("GET", ai, ({ sb }) => rpc(sb, "th_danh_sach"));
 r("POST", "admin/practice/schedules", ({ sb, body }) => rpc(sb, "th_luu", { p_id: null, p: body }));
 r("PATCH", "admin/practice/schedules/(\\d+)", ({ sb, p, body }) => rpc(sb, "th_luu", { p_id: Number(p[0]), p: body }));
 r("POST", "teacher/practice/schedules/(\\d+)/confirm", ({ sb, p }) => rpc(sb, "th_xac_nhan", { p_id: Number(p[0]) }));
 r("POST", "teacher/practice/schedules/(\\d+)/session", ({ sb, p, body }) => rpc(sb, "th_ghi_nhan", { p_id: Number(p[0]), p: body }));
-r("GET", "admin/theory-schedules", async ({ sb, query }) => {
-  await chiAdmin(sb);
-  return rpc(sb, "lt_danh_sach", { p_class: so(query.get("classId")), p_teacher: so(query.get("teacherId")), p_from: gio(query.get("from")), p_to: gio(query.get("to")) });
-});
+r("GET", "admin/theory-schedules", ({ sb, query }) =>
+  docChiAdmin(sb, rpc(sb, "lt_danh_sach", { p_class: so(query.get("classId")), p_teacher: so(query.get("teacherId")), p_from: gio(query.get("from")), p_to: gio(query.get("to")) })));
 for (const ai of ["teacher/theory-schedules", "student/theory-schedules"]) r("GET", ai, ({ sb }) => rpc(sb, "lt_danh_sach"));
 r("POST", "admin/theory-schedules", ({ sb, body }) => rpc(sb, "lt_luu", { p_id: null, p: body }));
 r("PATCH", "admin/theory-schedules/(\\d+)", ({ sb, p, body }) => rpc(sb, "lt_luu", { p_id: Number(p[0]), p: body }));
@@ -260,6 +273,7 @@ r("GET", "admin/dat/imports", async ({ sb }) =>
   (await rpc<any[]>(sb, "dat_lich_su_nhap")).map((j) => ({ ...j, updatedAt: j.updatedAt && new Date(j.updatedAt.replace(/Z?$/, "Z")).toISOString() })));
 r("GET", "admin/dat/sessions", ({ sb, query }) => rpc(sb, "dat_phien", { p_source: gio(query.get("source")), p_verification: gio(query.get("verification")), p_enrollment: so(query.get("enrollmentId")) }));
 r("POST", "admin/dat/sessions/manual", ({ sb, body }) => rpc(sb, "dat_nhap_tay", { p: body }));
+r("POST", "teacher/dat/sessions", ({ sb, body }) => rpc(sb, "teacher_nhap_dat", { p: body }));
 r("PATCH", "admin/dat/sessions/(\\d+)", ({ sb, p, body }) => rpc(sb, "dat_hieu_chinh", { p_id: Number(p[0]), p: body }));
 
 // ---- Thông báo, nhắc nhở ----

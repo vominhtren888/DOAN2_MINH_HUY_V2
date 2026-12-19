@@ -8,7 +8,9 @@ import { send } from "@/lib/send";
 const VAI_TRO = [
   ["STUDENT", "Học viên"],
   ["TEACHER", "Giáo viên"],
-  ["STAFF", "Quản trị"],
+  ["CONSULTANT", "Tư vấn viên"],
+  ["ACCOUNTANT", "Kế toán"],
+  ["ADMIN", "Quản trị"],
 ] as const;
 
 export function FormDangNhap() {
@@ -23,17 +25,28 @@ export function FormDangNhap() {
           return error;
         }
         const me = (await (await fetch("/api/auth/me")).json()) as User;
-        window.location.assign(trangChuCua(me.role));
+        const nextUrl =
+          me.role === "STUDENT"
+            ? me.daKichHoat === false
+              ? "/student/payments"
+              : "/student/dashboard"
+            : me.role === "TEACHER"
+              ? "/teacher/dashboard"
+              : trangChuCua(me.role);
+        window.location.assign(nextUrl);
         return null;
       }}
     >
       <fieldset className="rounded-xl border border-sign/30 bg-mist p-3 font-semibold">
-        <legend>Bạn đăng nhập với vai trò</legend>
-        <div className="mt-1 grid grid-cols-3 gap-2 text-sm font-normal">
+        <legend className="px-1 text-sm text-navy">Bạn đăng nhập với vai trò</legend>
+        <div className="mt-2 flex flex-wrap justify-center gap-2 text-[13px] font-normal">
           {VAI_TRO.map(([value, label]) => (
-            <label key={value} className="flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-asphalt/30 bg-white px-1 py-2 has-[:checked]:border-sign has-[:checked]:bg-sign/10 has-[:checked]:font-semibold">
-              <input type="radio" name="portal" value={value} required />
-              {label}
+            <label
+              key={value}
+              className="flex h-11 w-[calc((100%-0.5rem)/2)] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-asphalt/30 bg-white px-2 text-center transition-colors hover:border-sign/60 has-[:checked]:border-sign has-[:checked]:bg-sign/10 has-[:checked]:font-semibold has-[:checked]:text-navy sm:w-[calc((100%-1rem)/3)]"
+            >
+              <input type="radio" name="portal" value={value} required className="shrink-0" />
+              <span>{label}</span>
             </label>
           ))}
         </div>

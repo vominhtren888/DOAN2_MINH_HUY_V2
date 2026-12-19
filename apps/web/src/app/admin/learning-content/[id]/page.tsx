@@ -1,15 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { FormBaiHoc, FormSuaChuong, FormTaiLieu, type Lesson } from "./lesson-forms";
 
 type Chuong = { id: number; title: string; isPublished: boolean; lessons: Lesson[] };
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
-  await yeuCauDangNhap("ADMIN");
   const { id } = await params;
   // id đến từ URL: chỉ nhận số trước khi ghép vào đường dẫn API
   if (!/^\d+$/.test(id)) notFound();
+  taiTruoc(`admin/modules/${id}/lessons`);
+  await yeuCauDangNhap("ADMIN");
   const chuong = await layDuLieuXacThuc<Chuong>(`admin/modules/${id}/lessons`);
   const next = (items: { order: number }[]) => Math.max(0, ...items.map((i) => i.order)) + 1;
   return (

@@ -2,7 +2,16 @@ import { createRequire } from "node:module";
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 
 export type CellScalar = string | number | null | undefined;
-export type SheetInput = { name: string; rows: CellScalar[][] };
+export type SheetInput = {
+  name: string;
+  rows: CellScalar[][];
+  /** Chỉ số dòng tiêu đề cột (mặc định 0) để in đậm và tô nền. */
+  headerRowIndex?: number;
+  /** Các dòng tiêu đề báo cáo phía trên bảng (tự merge theo số cột). */
+  titleRows?: string[];
+  /** Tự động căn độ rộng cột theo nội dung (mặc định bật khi có titleRows). */
+  autoWidth?: boolean;
+};
 
 type XlsxModule = {
   read: (data: Buffer, opts: Record<string, unknown>) => {
@@ -403,19 +412,69 @@ export function buildXlsx(sheets: SheetInput[]): Buffer {
     data: xml(
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
         `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
-        `<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>` +
-        `<fills count="1"><fill><patternFill patternType="none"/></fill></fills>` +
-        `<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>` +
+        `<fonts count="3">` +
+        `<font><sz val="11"/><name val="Arial"/></font>` +
+        `<font><b/><sz val="11"/><color rgb="FF0B2545"/><name val="Arial"/></font>` +
+        `<font><b/><sz val="14"/><color rgb="FF0B2545"/><name val="Arial"/></font>` +
+        `</fonts>` +
+        `<fills count="3">` +
+        `<fill><patternFill patternType="none"/></fill>` +
+        `<fill><patternFill patternType="gray125"/></fill>` +
+        `<fill><patternFill patternType="solid"><fgColor rgb="FFE6F2FA"/><bgColor indexed="64"/></patternFill></fill>` +
+        `</fills>` +
+        `<borders count="2">` +
+        `<border><left/><right/><top/><bottom/><diagonal/></border>` +
+        `<border><left style="thin"><color rgb="FFCBD5E1"/></left><right style="thin"><color rgb="FFCBD5E1"/></right><top style="thin"><color rgb="FFCBD5E1"/></top><bottom style="thin"><color rgb="FFCBD5E1"/></bottom><diagonal/></border>` +
+        `</borders>` +
         `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-        `<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>` +
+        `<cellXfs count="4">` +
+        `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
+        `<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf>` +
+        `<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"><alignment horizontal="center" vertical="center"/></xf>` +
+        `<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf>` +
+        `</cellXfs>` +
         `</styleSheet>`,
     ),
   });
 
   safeSheets.forEach((sheet, idx) => {
-    const rowXml = sheet.rows
+    const titleRows = sheet.titleRows ?? [];
+    const headerRowIndex = (sheet.headerRowIndex ?? 0) + titleRows.length;
+    const allRows: CellScalar[][] = [...titleRows.map((t) => [t]), ...sheet.rows];
+    const maxCols = allRows.reduce((m, r) => Math.max(m, r.length), 1);
+    const shouldAutoWidth = sheet.autoWidth ?? titleRows.length > 0;
+
+    // Tính độ rộng cột tự động theo nội dung bảng (không tính dòng tiêu đề gộp ô)
+    let colsXml = "";
+    if (shouldAutoWidth) {
+      const widths = new Array<number>(maxCols).fill(10);
+      for (const row of sheet.rows) {
+        row.forEach((cell, cIdx) => {
+          if (cell === null || cell === undefined) return;
+          const s = String(cell);
+          const longestLine = s.split(/\r?\n/).reduce((a, b) => Math.max(a, b.length), 0);
+          widths[cIdx] = Math.min(48, Math.max(widths[cIdx], longestLine + 4));
+        });
+      }
+      colsXml =
+        `<cols>` +
+        widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("") +
+        `</cols>`;
+    }
+
+    const mergeXml =
+      titleRows.length && maxCols > 1
+        ? `<mergeCells count="${titleRows.length}">` +
+          titleRows.map((_, i) => `<mergeCell ref="A${i + 1}:${indexToCol(maxCols - 1)}${i + 1}"/>`).join("") +
+          `</mergeCells>`
+        : "";
+
+    const rowXml = allRows
       .map((row, rIdx) => {
-        const styleAttr = rIdx === 0 ? ` s="1"` : "";
+        const isTitle = rIdx < titleRows.length;
+        const isHeader = rIdx === headerRowIndex;
+        const styleAttr = isTitle ? ` s="2"` : isHeader ? ` s="1"` : titleRows.length ? ` s="3"` : "";
+        const htAttr = isTitle ? ` ht="24" customHeight="1"` : isHeader ? ` ht="24" customHeight="1"` : "";
         const cells = row
           .map((cell, cIdx) => {
             if (cell === null || cell === undefined || cell === "") return "";
@@ -426,7 +485,7 @@ export function buildXlsx(sheets: SheetInput[]): Buffer {
             return `<c r="${ref}"${styleAttr} t="inlineStr"><is><t xml:space="preserve">${encodeXml(String(cell))}</t></is></c>`;
           })
           .join("");
-        return `<row r="${rIdx + 1}">${cells}</row>`;
+        return `<row r="${rIdx + 1}"${htAttr}>${cells}</row>`;
       })
       .join("");
 
@@ -435,7 +494,9 @@ export function buildXlsx(sheets: SheetInput[]): Buffer {
       data: xml(
         `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
           `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+          colsXml +
           `<sheetData>${rowXml}</sheetData>` +
+          mergeXml +
           `</worksheet>`,
       ),
     });

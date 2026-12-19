@@ -1,9 +1,10 @@
 import { FormDoiMatKhau } from "@/app/account/password/password-form";
 import { DanhSachGiayTo } from "@/components/student/groupa";
 import type { BoGiayTo } from "@/lib/groupa";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 
 export default async function HoSoHocVien() {
+  taiTruoc("student/documents");
   const user = await yeuCauDangNhap("STUDENT");
   const docs = await layDuLieuXacThuc<BoGiayTo[]>("student/documents");
   return (

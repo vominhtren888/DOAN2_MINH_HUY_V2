@@ -1,23 +1,41 @@
 import Link from "next/link";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Award,
+  BookOpen,
+  CalendarClock,
+  CheckCircle2,
+  CreditCard,
+  FileText,
+  GraduationCap,
+  HelpCircle,
+  Route,
+  User,
+} from "lucide-react";
 import { KhungThongBao } from "@/components/portal/notifications";
 import { Bar } from "@/components/student/bar";
 import { gearbox, date } from "@/lib/api";
 import type { DatEnrollment } from "@/lib/dat";
+import type { FeeSummary } from "@/lib/payments";
+import { vnd } from "@/lib/payments";
 import { type BoGiayTo, tenGiayTo, type DangKyThi, mauDenHan, mucDenHan, soNgayDen, chuDenHan, day } from "@/lib/groupa";
 import { slot } from "@/lib/practice";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { chuGio, type Overview, percent } from "@/lib/student";
 import { tenTrangThai } from "@/components/student/status";
 
 const night = { DONE: "Đã đủ", MISSING: "Chưa đủ", NO_DATA: "Chưa có dữ liệu" } as const;
 
 export default async function BangDieuKhienHocVien() {
+  taiTruoc("student/overview", "dat/progress", "student/documents", "student/exam-registrations", "payments/me");
   const user = await yeuCauDangNhap("STUDENT");
-  const [courses, dat, docs, exams] = await Promise.all([
+  const [courses, dat, docs, exams, fees] = await Promise.all([
     layDuLieuXacThuc<Overview[]>("student/overview"),
     layDuLieuXacThuc<DatEnrollment[]>("dat/progress"),
     layDuLieuXacThuc<BoGiayTo[]>("student/documents"),
     layDuLieuXacThuc<DangKyThi[]>("student/exam-registrations"),
+    layDuLieuXacThuc<FeeSummary[]>("payments/me").catch(() => [] as FeeSummary[]),
   ]);
   const todo = docs.flatMap((s) => s.documents).filter((d) => d.status === "MISSING");
   const warns = exams.flatMap((e) => {
@@ -26,79 +44,361 @@ export default async function BangDieuKhienHocVien() {
     return e.status === "PENDING" && e.eligibility && !e.eligibility.tuition.ok && e.eligibility.tuition.debt > 0 && level ? [{ e, days, level }] : [];
   });
   const datOf = new Map(dat.map((d) => [d.id, d.dat]));
+  const primaryCourse = courses[0];
+  const primaryDat = primaryCourse ? datOf.get(primaryCourse.id) : undefined;
+  const primaryFee = fees[0];
+  const totalTheoryPct = primaryCourse ? percent(primaryCourse.theory.done, primaryCourse.theory.total) : 0;
+  const datKmPct = primaryDat?.counted.kmPercent ?? 0;
+
   return (
-    <>
-      <h1 className="text-2xl font-extrabold">Xin chào, {user.name}</h1>
+    <div className="space-y-6">
+      {/* Banner cảnh báo nợ đợt 2 nếu có */}
       {warns.map(({ e, days, level }) => (
-        <Link key={e.id} href="/student/exam-schedule" role="alert" className={`mt-4 block rounded-md border-l-8 p-3 font-semibold ${mauDenHan[level as keyof typeof mauDenHan]}`}>
-          Hạn đóng 50% học phí đợt 2 (trước {day(e.session.tuitionDueDate)}): {chuDenHan(days)}. Bạn còn nợ {e.eligibility!.tuition.debt.toLocaleString("vi-VN")}đ.
+        <Link
+          key={e.id}
+          href="/student/exam-schedule"
+          role="alert"
+          className={`flex items-center gap-3 rounded-xl border-l-4 p-4 text-sm font-semibold shadow-sm ${mauDenHan[level as keyof typeof mauDenHan]}`}
+        >
+          <AlertTriangle className="size-5 shrink-0" aria-hidden="true" />
+          <span>
+            Hạn đóng 50% học phí đợt 2 (trước {day(e.session.tuitionDueDate)}): {chuDenHan(days)}. Bạn còn nợ{" "}
+            {e.eligibility!.tuition.debt.toLocaleString("vi-VN")}đ.
+          </span>
         </Link>
       ))}
-      <KhungThongBao />
-      <section className="mt-4 rounded-lg border border-asphalt/20 bg-white p-4" aria-labelledby="ho-so-tt">
-        <h2 id="ho-so-tt" className="text-lg font-bold">Hồ sơ cá nhân</h2>
-        {todo.length ? (
-          <p>Còn thiếu: {[...new Set(todo.map((d) => tenGiayTo[d.type]))].join(", ")}. <Link href="/student/profile" className="font-semibold text-sign underline">Cập nhật</Link></p>
-        ) : (
-          <p className="text-go">Đã nộp đủ giấy tờ.</p>
-        )}
-        {exams.length ? <p className="mt-1">Kỳ thi gần nhất: <Link href="/student/exam-schedule" className="font-semibold text-sign underline">xem lịch và điều kiện dự thi</Link></p> : null}
-      </section>
-      {courses.length ? null : <p className="mt-4">Tài khoản này chưa được ghi danh vào khóa học nào.</p>}
-      <div className="mt-4 space-y-6">
-        {courses.map((c) => {
-          const d = datOf.get(c.id);
-          const { course } = c.registration;
-          return (
-            <section key={c.id} aria-labelledby={`c-${c.id}`} className="rounded-lg border border-asphalt/20 bg-white p-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 id={`c-${c.id}`} className="text-xl font-bold">
-                  Hạng {course.licenseClassCode}, {gearbox[course.transmission].toLowerCase()}
-                </h2>
-                <span className="rounded-full bg-mist px-3 py-1 text-sm font-semibold">{tenTrangThai[c.status] ?? c.status}</span>
-              </div>
-              <dl className="mt-3 grid gap-x-6 gap-y-1 sm:grid-cols-2">
-                <div><dt className="inline font-semibold">Lớp: </dt><dd className="inline">{c.class ? c.class.name : "Chưa xếp lớp"}</dd></div>
-                <div><dt className="inline font-semibold">Giáo viên: </dt><dd className="inline">{c.teacher ?? "Chưa phân công"}</dd></div>
-                {c.class ? <div><dt className="inline font-semibold">Khai giảng: </dt><dd className="inline">{date(c.class.startDate)}</dd></div> : null}
-              </dl>
 
-              <div className="mt-4 rounded-md border-l-4 border-marking bg-mist p-3">
-                <p className="font-semibold">Lịch tập gần nhất</p>
-                {c.nextSchedule ? (
-                  <p>
-                    {slot(c.nextSchedule.startsAt, c.nextSchedule.endsAt)}
-                    {c.nextSchedule.vehicle ? `, xe ${c.nextSchedule.vehicle.plate}` : ""}
-                    {c.nextSchedule.status === "SCHEDULED" ? " (chờ giáo viên xác nhận)" : ""}
-                  </p>
-                ) : (
-                  <p>Chưa có lịch sắp tới.</p>
-                )}
-              </div>
-
-              <div className="mt-4 space-y-3">
-                <Bar label="Lý thuyết" value={percent(c.theory.done, c.theory.total)} text={`${c.theory.done}/${c.theory.total} bài`} />
-                <p><span className="font-semibold">Thực hành: </span>{c.practice.sessions} buổi có mặt, {chuGio(c.practice.minutes)}</p>
-              </div>
-
-              {d ? (
-                <div className="mt-4">
-                  <p className="font-semibold">DAT (chỉ tính phiên đã xác minh)</p>
-                  <ul className="mt-1 grid grid-cols-3 gap-2 text-center">
-                    <li className="rounded-md bg-mist p-2"><span className="block text-lg font-extrabold">{d.counted.km}</span>km{d.requirement ? ` / ${d.requirement.minKm}` : ""}</li>
-                    <li className="rounded-md bg-mist p-2"><span className="block text-lg font-extrabold">{d.counted.hours}</span>giờ{d.requirement ? ` / ${d.requirement.minHours}` : ""}</li>
-                    <li className="rounded-md bg-mist p-2"><span className="block text-sm font-extrabold">{d.counted.night ? night[d.counted.night] : "Không yêu cầu"}</span>chạy ban đêm</li>
-                  </ul>
-                </div>
+      {/* Banner tổng quan học viên */}
+      <section className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Xin chào, {user.name}</h1>
+              {primaryCourse ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-3 py-0.5 text-xs font-bold text-sky-700 ring-1 ring-sky-200">
+                  <GraduationCap className="size-3.5" aria-hidden="true" />
+                  Hạng {primaryCourse.registration.course.licenseClassCode} ·{" "}
+                  {gearbox[primaryCourse.registration.course.transmission].toLowerCase()}
+                </span>
               ) : null}
-            </section>
-          );
-        })}
+            </div>
+            <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-600">
+              <span className="inline-flex items-center gap-1.5">
+                <User className="size-4 text-slate-400" aria-hidden="true" />
+                Giáo viên: <strong className="text-slate-800">{primaryCourse?.teacher ?? "Chưa phân công"}</strong>
+              </span>
+              {primaryCourse?.class ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <BookOpen className="size-4 text-slate-400" aria-hidden="true" />
+                  Lớp: <strong className="text-slate-800">{primaryCourse.class.name}</strong> (KG {date(primaryCourse.class.startDate)})
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          {primaryCourse ? (
+            <div className="grid w-full gap-3 sm:grid-cols-2 lg:w-80">
+              <div className="rounded-lg bg-slate-50 p-3">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+                  <span>Lý thuyết</span>
+                  <span className="text-sky-700">{totalTheoryPct}%</span>
+                </div>
+                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-200">
+                  <div className="h-full rounded-full bg-sky-600" style={{ width: `${totalTheoryPct}%` }} />
+                </div>
+              </div>
+              <div className="rounded-lg bg-slate-50 p-3">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+                  <span>DAT (km)</span>
+                  <span className="text-emerald-700">{datKmPct}%</span>
+                </div>
+                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-200">
+                  <div className="h-full rounded-full bg-emerald-600" style={{ width: `${datKmPct}%` }} />
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </section>
+
+      {/* Hàng KPI Cards (4 cột) */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Link
+          href="/student/theory"
+          className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm transition-shadow hover:border-sky-300 hover:shadow-md"
+        >
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Tiến độ lý thuyết</p>
+              <p className="mt-2 text-2xl font-extrabold text-slate-900">
+                {primaryCourse ? `${primaryCourse.theory.done}/${primaryCourse.theory.total}` : "0/0"}
+              </p>
+            </div>
+            <span className="inline-flex size-10 items-center justify-center rounded-xl bg-sky-50 text-sky-600 ring-1 ring-sky-100">
+              <BookOpen className="size-5" aria-hidden="true" />
+            </span>
+          </div>
+          <p className="mt-2 text-xs font-semibold text-sky-700">{totalTheoryPct}% hoàn thành</p>
+        </Link>
+
+        <Link
+          href="/student/dat"
+          className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm transition-shadow hover:border-emerald-300 hover:shadow-md"
+        >
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Tiến độ DAT</p>
+              <p className="mt-2 text-2xl font-extrabold text-slate-900">
+                {primaryDat ? `${primaryDat.counted.km}` : "0"}
+                <span className="text-sm font-semibold text-slate-400">
+                  {primaryDat?.requirement ? ` / ${primaryDat.requirement.minKm} km` : " km"}
+                </span>
+              </p>
+            </div>
+            <span className="inline-flex size-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100">
+              <Route className="size-5" aria-hidden="true" />
+            </span>
+          </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
+            <div className="h-full rounded-full bg-emerald-600" style={{ width: `${datKmPct}%` }} />
+          </div>
+        </Link>
+
+        <Link
+          href="/student/schedule"
+          className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm transition-shadow hover:border-teal-300 hover:shadow-md"
+        >
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Lịch tập sắp tới</p>
+              <p className="mt-2 text-sm font-bold text-slate-900">
+                {primaryCourse?.nextSchedule
+                  ? slot(primaryCourse.nextSchedule.startsAt, primaryCourse.nextSchedule.endsAt)
+                  : "Chưa có lịch"}
+              </p>
+            </div>
+            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-600 ring-1 ring-teal-100">
+              <CalendarClock className="size-5" aria-hidden="true" />
+            </span>
+          </div>
+          <p className="mt-2 text-xs text-slate-500">
+            {primaryCourse ? `${primaryCourse.practice.sessions} buổi đã tập · ${chuGio(primaryCourse.practice.minutes)}` : "Xem lịch học"}
+          </p>
+        </Link>
+
+        <Link
+          href="/student/payments"
+          className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm transition-shadow hover:border-amber-300 hover:shadow-md"
+        >
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Học phí</p>
+              <p className={`mt-2 text-xl font-extrabold ${primaryFee?.debt ? "text-amber-600" : "text-emerald-700"}`}>
+                {primaryFee ? (primaryFee.debt > 0 ? `Còn ${vnd(primaryFee.debt)}` : "Đã đóng đủ") : "-"}
+              </p>
+            </div>
+            <span className="inline-flex size-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600 ring-1 ring-amber-100">
+              <CreditCard className="size-5" aria-hidden="true" />
+            </span>
+          </div>
+          <p className="mt-2 text-xs font-semibold text-sky-700">Xem đợt đóng &amp; hóa đơn →</p>
+        </Link>
       </div>
-      <p className="mt-6 flex flex-wrap gap-3">
-        <Link href="/student/theory" className="rounded-md bg-sign px-4 py-3 font-semibold text-white">Tra cứu câu hỏi</Link>
-        <Link href="/student/exams" className="rounded-md bg-marking px-4 py-3 font-semibold text-navy">Thi thử</Link>
-      </p>
-    </>
+
+      {/* Bố cục lưới 2 cột (8 / 4) */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        <div className="space-y-6 lg:col-span-8">
+          {/* Lộ trình học & thi */}
+          <section className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
+            <h2 className="text-base font-bold text-slate-900">Lộ trình học &amp; thi</h2>
+            <ol className="mt-4 grid gap-3 sm:grid-cols-5">
+              {[
+                { label: "Hồ sơ", done: todo.length === 0, href: "/student/profile" },
+                { label: "Học phí", done: !!primaryFee && primaryFee.activated, href: "/student/payments" },
+                { label: "Lý thuyết", done: totalTheoryPct >= 100, href: "/student/theory" },
+                { label: "DAT", done: !!primaryDat?.counted.done, href: "/student/dat" },
+                { label: "Sát hạch", done: exams.some((e) => e.status === "APPROVED"), href: "/student/exam-schedule" },
+              ].map((step, i) => (
+                <li key={step.label}>
+                  <Link
+                    href={step.href}
+                    className={`flex h-full flex-col items-center justify-center rounded-xl border p-3 text-center transition-colors ${
+                      step.done
+                        ? "border-emerald-200 bg-emerald-50/70 text-emerald-800"
+                        : "border-slate-200 bg-slate-50/50 text-slate-600 hover:border-sky-300"
+                    }`}
+                  >
+                    <span
+                      className={`inline-flex size-7 items-center justify-center rounded-full text-xs font-bold ${
+                        step.done ? "bg-emerald-600 text-white" : "bg-white text-slate-500 ring-1 ring-slate-200"
+                      }`}
+                    >
+                      {step.done ? <CheckCircle2 className="size-4" aria-hidden="true" /> : i + 1}
+                    </span>
+                    <span className="mt-1.5 text-xs font-semibold">{step.label}</span>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          {/* Hồ sơ cá nhân */}
+          <section
+            className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm"
+            aria-labelledby="ho-so-tt"
+          >
+            <h2 id="ho-so-tt" className="text-base font-bold text-slate-900">Hồ sơ cá nhân</h2>
+            {todo.length ? (
+              <p className="mt-2 text-sm text-amber-800">
+                Còn thiếu: {[...new Set(todo.map((d) => tenGiayTo[d.type]))].join(", ")}.{" "}
+                <Link href="/student/profile" className="font-semibold text-sky-700 underline">Cập nhật</Link>
+              </p>
+            ) : (
+              <p className="mt-2 flex items-center gap-1.5 text-sm font-medium text-emerald-700">
+                <CheckCircle2 className="size-4" aria-hidden="true" />
+                Đã nộp đủ giấy tờ.
+              </p>
+            )}
+            {exams.length ? (
+              <p className="mt-1 text-sm text-slate-600">
+                Kỳ thi gần nhất:{" "}
+                <Link href="/student/exam-schedule" className="font-semibold text-sky-700 underline">
+                  xem lịch và điều kiện dự thi
+                </Link>
+              </p>
+            ) : null}
+          </section>
+
+          {/* Chi tiết khóa học & lịch tập */}
+          {courses.length ? null : (
+            <p className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
+              Tài khoản này chưa được ghi danh vào khóa học nào.
+            </p>
+          )}
+          <div className="space-y-4">
+            {courses.map((c) => {
+              const d = datOf.get(c.id);
+              const { course } = c.registration;
+              return (
+                <section
+                  key={c.id}
+                  aria-labelledby={`c-${c.id}`}
+                  className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <h2 id={`c-${c.id}`} className="text-base font-bold text-slate-900">
+                      Hạng {course.licenseClassCode}, {gearbox[course.transmission].toLowerCase()}
+                    </h2>
+                    <span className="rounded-full bg-sky-50 px-3 py-0.5 text-xs font-semibold text-sky-700 ring-1 ring-sky-200">
+                      {tenTrangThai[c.status] ?? c.status}
+                    </span>
+                  </div>
+
+                  <div className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Lịch tập gần nhất</p>
+                    {c.nextSchedule ? (
+                      <p className="mt-1 text-sm font-medium text-slate-800">
+                        {slot(c.nextSchedule.startsAt, c.nextSchedule.endsAt)}
+                        {c.nextSchedule.vehicle ? `, xe ${c.nextSchedule.vehicle.plate}` : ""}
+                        {c.nextSchedule.status === "SCHEDULED" ? " (chờ giáo viên xác nhận)" : ""}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-sm text-slate-500">Chưa có lịch sắp tới.</p>
+                    )}
+                  </div>
+
+                  <div className="mt-4 space-y-3">
+                    <Bar
+                      label="Lý thuyết"
+                      value={percent(c.theory.done, c.theory.total)}
+                      text={`${c.theory.done}/${c.theory.total} bài`}
+                    />
+                    <p className="text-sm text-slate-600">
+                      <span className="font-semibold text-slate-800">Thực hành: </span>
+                      {c.practice.sessions} buổi có mặt, {chuGio(c.practice.minutes)}
+                    </p>
+                  </div>
+
+                  {d ? (
+                    <div className="mt-4">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        DAT (chỉ tính phiên đã xác minh)
+                      </p>
+                      <ul className="mt-2 grid grid-cols-3 gap-2 text-center">
+                        <li className="rounded-lg bg-slate-50 p-2.5">
+                          <span className="block text-lg font-extrabold text-slate-900">{d.counted.km}</span>
+                          <span className="text-xs text-slate-500">km{d.requirement ? ` / ${d.requirement.minKm}` : ""}</span>
+                        </li>
+                        <li className="rounded-lg bg-slate-50 p-2.5">
+                          <span className="block text-lg font-extrabold text-slate-900">{d.counted.hours}</span>
+                          <span className="text-xs text-slate-500">giờ{d.requirement ? ` / ${d.requirement.minHours}` : ""}</span>
+                        </li>
+                        <li className="rounded-lg bg-slate-50 p-2.5">
+                          <span className="block text-sm font-extrabold text-slate-900">
+                            {d.counted.night ? night[d.counted.night] : "Không yêu cầu"}
+                          </span>
+                          <span className="text-xs text-slate-500">chạy ban đêm</span>
+                        </li>
+                      </ul>
+                    </div>
+                  ) : null}
+                </section>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Cột phải */}
+        <div className="space-y-6 lg:col-span-4">
+          <section className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
+            <h2 className="text-base font-bold text-slate-900">Học nhanh</h2>
+            <div className="mt-3 space-y-2">
+              <Link
+                href="/student/practice-questions"
+                className="flex items-center justify-between rounded-lg bg-[#0279b8] px-4 py-3 text-sm font-semibold text-white shadow-sm hover:opacity-95"
+              >
+                <span className="flex items-center gap-2">
+                  <HelpCircle className="size-4" aria-hidden="true" />
+                  Ôn 600 câu lý thuyết
+                </span>
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/student/exams"
+                className="flex items-center justify-between rounded-lg bg-amber-400 px-4 py-3 text-sm font-semibold text-navy shadow-sm hover:bg-amber-300"
+              >
+                <span className="flex items-center gap-2">
+                  <Award className="size-4" aria-hidden="true" />
+                  Thi thử
+                </span>
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/student/theory"
+                className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <span className="flex items-center gap-2">
+                  <BookOpen className="size-4 text-sky-600" aria-hidden="true" />
+                  Tra cứu câu hỏi
+                </span>
+                <ArrowRight className="size-4 text-slate-400" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/student/payments"
+                className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <span className="flex items-center gap-2">
+                  <FileText className="size-4 text-emerald-600" aria-hidden="true" />
+                  Xem học phí &amp; hóa đơn PDF
+                </span>
+                <ArrowRight className="size-4 text-slate-400" aria-hidden="true" />
+              </Link>
+            </div>
+          </section>
+
+          <KhungThongBao />
+        </div>
+      </div>
+    </div>
   );
 }

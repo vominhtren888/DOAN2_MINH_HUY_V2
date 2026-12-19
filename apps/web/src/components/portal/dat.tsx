@@ -27,8 +27,9 @@ const verificationStyle: Record<DatVerification, string> = {
 };
 const badge = "inline-block rounded-full border px-2 py-0.5 text-sm font-semibold";
 
-export function NhanNguon({ source }: { source: DatSource }) {
-  return <span className={`${badge} ${sourceStyle[source]}`}>{sourceName[source]}</span>;
+export function NhanNguon({ source, teacherId }: { source: DatSource; teacherId?: number | null }) {
+  const label = source === "MANUAL" && teacherId != null ? "Giáo viên nhập tay" : sourceName[source];
+  return <span className={`${badge} ${sourceStyle[source]}`}>{label}</span>;
 }
 
 export function NhanXacMinh({ verification }: { verification: DatVerification }) {
@@ -41,9 +42,9 @@ export const tenGoi = (e: DatEnrollment) =>
 const segments = (dat: DatProgress, field: "distanceMeters" | "durationSeconds") => {
   const t = dat.totals;
   return [
-    { label: "Đã xác minh", value: t.syncedVerified[field], className: "bg-go" },
-    { label: "Chưa xác minh", value: t.syncedUnverified[field], className: "bg-asphalt/30" },
-    { label: "Nhập tay (không tính)", value: t.manualVerified[field] + t.manualUnverified[field], className: "bg-marking" },
+    { label: "Đã xác minh (đồng bộ/file)", value: t.syncedVerified[field], className: "bg-go" },
+    { label: "Nhập tay, đã xác minh", value: t.manualVerified[field], className: "bg-marking" },
+    { label: "Chưa xác minh", value: t.syncedUnverified[field] + t.manualUnverified[field], className: "bg-asphalt/30" },
   ];
 };
 
@@ -121,13 +122,13 @@ export function TheTienDoDat({ dat }: { dat: DatProgress }) {
         </p>
       ) : null}
       <ul className="flex flex-wrap gap-4 text-sm" aria-label="Chú thích màu">
-        <li><span className="mr-1 inline-block size-3 rounded-full bg-go" />Đã xác minh, tính vào tiến độ</li>
-        <li><span className="mr-1 inline-block size-3 rounded-full bg-asphalt/30" />Chưa xác minh</li>
-        <li><span className="mr-1 inline-block size-3 rounded-full bg-marking" />Nhập tay, không phải dữ liệu DAT chính thức</li>
+        <li><span className="mr-1 inline-block size-3 rounded-full bg-go" />Đồng bộ/file đã xác minh (tính vào tiến độ)</li>
+        <li><span className="mr-1 inline-block size-3 rounded-full bg-marking" />Nhập tay đã xác minh (tính vào tiến độ)</li>
+        <li><span className="mr-1 inline-block size-3 rounded-full bg-asphalt/30" />Chưa xác minh (chưa tính)</li>
       </ul>
       {manual ? (
         <p className="rounded-md border border-marking bg-marking/15 p-3 text-sm">
-          Có {manual} phiên nhập tay. Số liệu này chỉ để tham khảo, không cộng vào tiến độ DAT.
+          Có {manual} phiên nhập tay ({dat.totals.manualVerified.sessions} phiên đã xác minh được cộng vào tiến độ DAT).
         </p>
       ) : null}
       <p className="text-sm">
@@ -176,7 +177,7 @@ export function DanhSachPhienDat({ sessions }: { sessions: DatSessionRow[] }) {
         >
           <p className="font-semibold">{slot(s.startedAt, s.endedAt)}</p>
           <p className="mt-1 flex flex-wrap gap-2">
-            <NhanNguon source={s.source} />
+            <NhanNguon source={s.source} teacherId={s.teacherId} />
             <NhanXacMinh verification={s.verification} />
           </p>
           <p className="mt-1">
@@ -227,7 +228,9 @@ export function BangTienDoDat({ rows }: { rows: DatEnrollment[] }) {
                   {c.night ? nightShort[c.night] : "Không yêu cầu"}
                 </td>
                 <td className="p-2">
-                  {t.syncedUnverified.sessions ? `${t.syncedUnverified.sessions} phiên, ${km(t.syncedUnverified.distanceMeters)}` : "-"}
+                  {t.syncedUnverified.sessions + t.manualUnverified.sessions
+                    ? `${t.syncedUnverified.sessions + t.manualUnverified.sessions} phiên, ${km(t.syncedUnverified.distanceMeters + t.manualUnverified.distanceMeters)}`
+                    : "-"}
                 </td>
                 <td className="p-2">
                   {manual ? <span className={`${badge} ${sourceStyle.MANUAL}`}>{km(manual)}</span> : "-"}

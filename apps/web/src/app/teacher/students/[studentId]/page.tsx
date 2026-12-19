@@ -11,14 +11,15 @@ import { date, gearbox } from "@/lib/api";
 import type { DatEnrollmentDetail } from "@/lib/dat";
 import { dateTime, scoreText, verdict } from "@/lib/exam";
 import { type Schedule, sapToi } from "@/lib/practice";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { percent, type StudentDetail } from "@/lib/teacher";
 
 // studentId trong URL là id ghi danh (enrollment): giáo viên được phân công theo từng khóa
 export default async function HocVienCuaGiaoVien({ params }: { params: Promise<{ studentId: string }> }) {
-  await yeuCauDangNhap("TEACHER");
   const { studentId } = await params;
   if (!/^\d+$/.test(studentId)) notFound();
+  taiTruoc(`teacher/students/${studentId}`, "teacher/practice/schedules", `dat/progress/${studentId}`, "teacher/exam-registrations");
+  await yeuCauDangNhap("TEACHER");
   // API trả 403 cho ID không thuộc học viên của giáo viên này
   const [s, schedules, dat, regs] = await Promise.all([
     layDuLieuXacThuc<StudentDetail>(`teacher/students/${studentId}`),

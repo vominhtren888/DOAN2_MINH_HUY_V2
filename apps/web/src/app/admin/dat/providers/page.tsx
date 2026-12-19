@@ -1,8 +1,9 @@
 import type { DatProvider } from "@/lib/dat";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { FormTaoNguon, HanhDongDong } from "../dat-forms";
 
 export default async function TrangNguonDat() {
+  taiTruoc("admin/dat/providers");
   await yeuCauDangNhap("ADMIN");
   const providers = await layDuLieuXacThuc<DatProvider[]>("admin/dat/providers");
   return (

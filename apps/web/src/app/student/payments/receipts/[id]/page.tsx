@@ -13,6 +13,12 @@ export default async function TrangBienNhanHocVien({ params }: { params: Promise
       <div className="flex flex-wrap gap-4 print:hidden">
         <Link href="/student/payments" className="font-semibold text-sign underline">Quay lại học phí</Link>
         <NutIn />
+        <a
+          href={`/api/payments/invoice?paymentId=${Number(id) || 0}`}
+          className="inline-flex min-h-10 items-center rounded-md bg-go px-4 py-2 font-semibold text-white hover:opacity-95"
+        >
+          Xuất hóa đơn PDF
+        </a>
       </div>
       <XemBienNhan receipt={receipt} />
     </>

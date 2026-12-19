@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { day, type KyThi, tenLoaiKyThi } from "@/lib/groupa";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { FormKyThi } from "./exam-forms";
 
 type Row = KyThi & { _count: { registrations: number } };
 
 export default async function TrangKyThi() {
+  taiTruoc("admin/exam-sessions");
   await yeuCauDangNhap("ADMIN");
   const rows = await layDuLieuXacThuc<Row[]>("admin/exam-sessions");
   return (

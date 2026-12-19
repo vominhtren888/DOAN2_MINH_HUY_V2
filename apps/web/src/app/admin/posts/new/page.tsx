@@ -1,8 +1,9 @@
 import type { Category } from "@/lib/cms";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { FormBaiViet } from "../../cms-forms";
 
 export default async function TrangThemBaiViet() {
+  taiTruoc("admin/cms/categories");
   await yeuCauDangNhap("ADMIN");
   const categories = await layDuLieuXacThuc<Category[]>("admin/cms/categories");
   return (

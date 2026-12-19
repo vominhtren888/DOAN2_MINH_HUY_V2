@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { row, Table } from "../table";
 import { FormCauHinh, FormTaoCauHoi, type CauHoiSuaDuoc, FormNhap, HanhDongBoDe, CauHoiHoatDong } from "./question-forms";
 
@@ -32,6 +32,7 @@ export default async function Page({
 }: {
   searchParams: Promise<{ licenseClassCode?: string; critical?: string; q?: string; page?: string }>;
 }) {
+  taiTruoc("admin/modules", "admin/exam-configs");
   await yeuCauDangNhap("ADMIN");
   const sp = await searchParams;
   const cls = sp.licenseClassCode === "B" || sp.licenseClassCode === "C1" ? sp.licenseClassCode : undefined;

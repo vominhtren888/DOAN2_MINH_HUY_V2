@@ -1,10 +1,11 @@
 import type { Category, ChiTietBaiViet } from "@/lib/cms";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { FormBaiViet } from "../../cms-forms";
 
 export default async function TrangSuaBaiViet({ params }: { params: Promise<{ id: string }> }) {
-  await yeuCauDangNhap("ADMIN");
   const { id } = await params;
+  taiTruoc(`admin/cms/posts/${Number(id) || 0}`, "admin/cms/categories");
+  await yeuCauDangNhap("ADMIN");
   const [post, categories] = await Promise.all([
     layDuLieuXacThuc<ChiTietBaiViet>(`admin/cms/posts/${Number(id) || 0}`),
     layDuLieuXacThuc<Category[]>("admin/cms/categories"),

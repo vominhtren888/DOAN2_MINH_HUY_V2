@@ -1,6 +1,7 @@
 import { POST as nhapDat } from "@/app/api/dat/import/route";
 import { chayRoute, LoiHttp } from "@/lib/data/routes";
 import { supabaseServer } from "@/lib/supabase";
+import { revalidateTag } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 
 // Thay cho NestJS: trình duyệt vẫn gọi /api/<đường dẫn cũ> (call/send không đổi); /api/dat và /api/reports là Route Handler riêng.
@@ -19,6 +20,8 @@ async function xuLy(req: NextRequest, { params }: { params: Promise<{ path: stri
   const body = req.method === "GET" || req.method === "DELETE" ? undefined : await req.json().catch(() => ({}));
   try {
     const data = await chayRoute(await supabaseServer(), req.method, path.join("/"), req.nextUrl.searchParams, body);
+    // Nhân viên vừa lưu (bài viết, học phí, lớp, đề thi...): bỏ cache dữ liệu công khai ngay
+    if (req.method !== "GET" && /^(admin|admissions)$/.test(path[0])) revalidateTag("cong-khai", { expire: 0 });
     return data === undefined ? new NextResponse(null, { status: 204 }) : NextResponse.json(data);
   } catch (e) {
     const loi = e instanceof LoiHttp ? e : new LoiHttp(500, "Lỗi máy chủ");

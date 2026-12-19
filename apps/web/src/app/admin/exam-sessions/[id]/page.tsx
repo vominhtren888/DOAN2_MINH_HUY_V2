@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { BangBaoDenHan, BangDieuKien } from "@/components/portal/eligibility";
 import type { Transmission } from "@/lib/api";
 import { day, type DangKyThi, type KyThi, tenLoaiKyThi, tenTrangThaiHoSo, tenKetQua } from "@/lib/groupa";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { ThemHocVien, HanhDongDangKy } from "../exam-forms";
 
 type Detail = KyThi & { registrations: DangKyThi[] };
@@ -15,9 +15,10 @@ type Enrollment = {
 };
 
 export default async function ChiTietKyThi({ params }: { params: Promise<{ id: string }> }) {
-  await yeuCauDangNhap("ADMIN");
   const { id } = await params;
   if (!/^\d{1,9}$/.test(id)) notFound();
+  taiTruoc(`admin/exam-sessions/${id}`, "admin/assignments");
+  await yeuCauDangNhap("ADMIN");
   const [s, enrollments] = await Promise.all([layDuLieuXacThuc<Detail>(`admin/exam-sessions/${id}`), layDuLieuXacThuc<Enrollment[]>("admin/assignments")]);
   const added = new Set(s.registrations.map((r) => r.enrollmentId));
   const options = enrollments

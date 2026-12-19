@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { row, Table } from "../table";
 import { FormChuong } from "./module-form";
 
 type Module = { id: number; title: string; licenseClassCode: string | null; isPublished: boolean };
 
 export default async function Page() {
+  taiTruoc("admin/modules");
   await yeuCauDangNhap("ADMIN");
   const modules = await layDuLieuXacThuc<Module[]>("admin/modules");
   return (

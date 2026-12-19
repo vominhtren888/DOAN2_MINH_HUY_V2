@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ThongBaoKeToan } from "@/components/portal/accountant-notices";
 import { HanhDongPhi, FormPhi } from "@/components/portal/accountant";
 import { HanhDongThuTien, NutHuyPhieuThu } from "@/components/portal/payment-actions";
-import { goiCua } from "@/components/portal/payments";
+import { goiCua, trangThaiTongThe } from "@/components/portal/payments";
 import { gearbox } from "@/lib/api";
 import {
   channelName,
@@ -95,30 +95,87 @@ async function Debts({ params }: { params: Record<string, string | undefined> })
               <tr className="border-b-2 border-navy">
                 <Th>Hồ sơ</Th>
                 <Th>Gói học</Th>
-                <Th>Tổng</Th>
-                <Th>Đã đóng</Th>
+                <Th>Tổng học phí</Th>
+                <Th>Đợt 1</Th>
+                <Th>Đợt 2</Th>
                 <Th>Còn nợ</Th>
-                <Th>Giao dịch</Th>
+                <Th>Trạng thái</Th>
+                <Th>Giao dịch / Hóa đơn</Th>
                 <Th>Thu tiền</Th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {rows.map((r) => {
+                const overall = trangThaiTongThe(r);
+                const dot1 = r.items.find((i) => i.installment === 1);
+                const dot2 = r.items.find((i) => i.installment === 2);
+                const latestOf = (inst: number) => {
+                  const matched = r.payments.filter(
+                    (p) => p.status === "PAID" && (p.installment === inst || p.installment === null),
+                  );
+                  return matched[matched.length - 1];
+                };
+                const pay1 = latestOf(1);
+                const pay2 = latestOf(2);
+                return (
                 <tr key={r.id} className="border-b border-asphalt/20 align-top">
                   <td className="p-2">
                     <p className="font-semibold">{r.fullName}</p>
                     <p className="text-sm">{r.code}</p>
                   </td>
                   <td className="p-2">{goiCua(r.course)}</td>
-                  <td className="p-2">{vnd(r.total)}</td>
-                  <td className="p-2 text-go">{vnd(r.paid)}</td>
-                  <td className={`p-2 font-semibold ${r.debt ? "text-stop" : ""}`}>
+                  <td className="p-2 font-semibold">{vnd(r.total)}</td>
+                  <td className="p-2 text-sm">
+                    {dot1 ? (
+                      <>
+                        <p className={dot1.paid ? "font-semibold text-go" : ""}>
+                          {vnd(dot1.paidAmount)} / {vnd(dot1.amount)}
+                        </p>
+                        {pay1 ? (
+                          <p className="text-xs text-asphalt/70">
+                            {dateTime.format(new Date(pay1.paidAt ?? pay1.createdAt))} · {channelName[pay1.channel]}
+                          </p>
+                        ) : (
+                          <p className="text-xs text-asphalt/60">Chưa đóng</p>
+                        )}
+                      </>
+                    ) : "-"}
+                  </td>
+                  <td className="p-2 text-sm">
+                    {dot2 ? (
+                      <>
+                        <p className={dot2.paid ? "font-semibold text-go" : ""}>
+                          {vnd(dot2.paidAmount)} / {vnd(dot2.amount)}
+                        </p>
+                        {pay2 ? (
+                          <p className="text-xs text-asphalt/70">
+                            {dateTime.format(new Date(pay2.paidAt ?? pay2.createdAt))} · {channelName[pay2.channel]}
+                          </p>
+                        ) : (
+                          <p className="text-xs text-asphalt/60">Chưa đóng</p>
+                        )}
+                      </>
+                    ) : "-"}
+                  </td>
+                  <td className={`p-2 font-semibold ${r.debt ? "text-stop" : "text-go"}`}>
                     {vnd(r.debt)}
                     {r.overpaid ? <p className="text-sm text-stop">Thừa {vnd(r.overpaid)}</p> : null}
                   </td>
+                  <td className="p-2">
+                    <span className={`inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-bold ${overall.className}`}>
+                      {overall.label}
+                    </span>
+                  </td>
                   <td className="p-2 text-sm">
+                    {r.paid > 0 ? (
+                      <p className="mb-1">
+                        <a href={`/api/payments/invoice?registrationId=${r.id}`} className="font-semibold text-go underline">
+                          Xuất hóa đơn PDF (tổng hợp)
+                        </a>
+                      </p>
+                    ) : null}
                     {r.payments.length ? (
-                      <ul>
+                      <ul className="space-y-1">
                         {r.payments.map((p) => (
                           <li key={p.id}>
                             {installmentName(p.installment)}, {channelName[p.channel]}:{" "}
@@ -126,7 +183,9 @@ async function Debts({ params }: { params: Record<string, string | undefined> })
                             {p.status === "PAID" ? (
                               <>
                                 {" "}
-                                <Link href={`/admin/payments/receipts/${p.id}`} className="text-sign underline">biên nhận</Link>
+                                <Link href={`/admin/payments/receipts/${p.id}`} className="text-sign underline">xem</Link>
+                                {" · "}
+                                <a href={`/api/payments/invoice?paymentId=${p.id}`} className="font-semibold text-go underline">PDF</a>
                                 {p.channel === "CASH" ? <NutHuyPhieuThu paymentId={p.id} /> : null}
                               </>
                             ) : null}
@@ -139,7 +198,8 @@ async function Debts({ params }: { params: Record<string, string | undefined> })
                   </td>
                   <td className="p-2"><HanhDongThuTien fee={r} /></td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -219,7 +279,10 @@ async function Reconcile({ params }: { params: Record<string, string | undefined
                   <td className="p-2">
                     {p.orderCode}
                     {p.status === "PAID" ? (
-                      <p><Link href={`/admin/payments/receipts/${p.id}`} className="text-sm text-sign underline">Biên nhận</Link></p>
+                      <p className="flex flex-wrap gap-2 text-sm">
+                        <Link href={`/admin/payments/receipts/${p.id}`} className="text-sign underline">Biên nhận</Link>
+                        <a href={`/api/payments/invoice?paymentId=${p.id}`} className="font-semibold text-go underline">Xuất PDF</a>
+                      </p>
                     ) : null}
                   </td>
                   <td className="p-2">{p.registration.fullName} ({p.registration.code})</td>

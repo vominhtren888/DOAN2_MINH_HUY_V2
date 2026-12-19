@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { type Course, courseName, dateTime, type Status, tenTrangThai } from "@/lib/admissions";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { type Doc, type NguonKhach } from "@/lib/groupa";
 import { FormNguonKhach, DuyetGiayTo } from "../lead";
 import { BangTaiKhoan, NutGuiMail, BangGhiDanh, FormGhiChu, FormTrangThai } from "../actions";
@@ -35,9 +35,10 @@ type Detail = {
 const day = (iso: string) => new Date(iso).toLocaleDateString("vi-VN", { timeZone: "UTC" });
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
-  const user = await yeuCauDangNhap("ADMIN", "CONSULTANT");
   const { id } = await params;
   if (!/^\d{1,9}$/.test(id)) notFound();
+  taiTruoc(`admissions/registrations/${id}`, `admissions/registrations/${id}/documents`);
+  const user = await yeuCauDangNhap("ADMIN", "CONSULTANT");
   const [r, docs] = await Promise.all([
     layDuLieuXacThuc<Detail>(`admissions/registrations/${id}`),
     layDuLieuXacThuc<Doc[]>(`admissions/registrations/${id}/documents`),

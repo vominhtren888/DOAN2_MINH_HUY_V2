@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { button, input } from "@/components/portal/form";
-import { gearbox, type Transmission } from "@/lib/api";
+import type { Transmission } from "@/lib/api";
+import { gearbox } from "@/lib/format";
 import { call, send } from "@/lib/send";
 import { type CanhBaoBan, tenLichRanh, when } from "@/lib/groupa";
 

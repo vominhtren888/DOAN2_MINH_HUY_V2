@@ -307,7 +307,7 @@ Trigger chặn được code ứng dụng, không chặn được người có q
 - Bài được giao (BR04) = bài đã xuất bản của chương thuộc hạng học viên hoặc dùng chung.
 - Câu đã có trong bài thi: không sửa nội dung, đáp án; tạo câu mới và tắt câu cũ.
 - Chấm thi ở backend; không gửi `isCorrect`, `explanation` trước khi nộp.
-- `dat_sessions.source` phải trùng nguồn của job. Nhập tay cũng tạo job và dòng gốc, mặc định `UNVERIFIED`.
+- `dat_sessions.source` phải trùng nguồn của job. Nhập tay cũng tạo job (`dat_import_jobs`) và dòng gốc (`dat_raw_records`): Admin nhập tay qua `dat_nhap_tay` mặc định `UNVERIFIED`; **Giáo viên (`TEACHER`) nhập tay qua `teacher_nhap_dat` cho học viên đang phụ trách đã kích hoạt (BR27) lưu thẳng `VERIFIED`** (`teacherId` = hồ sơ GV hiện tại, `verifiedById` = `auth_user_id()`, `verifiedAt = now()`) và cộng ngay vào tiến độ DAT & BR17 (BR12). Giáo viên không có quyền `UPDATE`/`DELETE` trên `dat_raw_records`, `dat_sessions`, `dat_adjustment_logs`; nếu nhập nhầm gửi `teacher_requests` cho Admin xử lý qua `dat_adjustment_logs`.
 - Trùng `dedupKey` mà nội dung khác: không ghi đè, báo trong `errors` của job.
 - Sửa phiên DAT và ghi `dat_adjustment_logs` trong cùng transaction.
 - `dat_raw_records.payload` có thể chứa dữ liệu cá nhân: chỉ ADMIN đọc.

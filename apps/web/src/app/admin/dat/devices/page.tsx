@@ -1,9 +1,10 @@
 import type { DatDevice, DatProvider } from "@/lib/dat";
 import type { Vehicle } from "@/lib/practice";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { FormTaoThietBi, XeCuaThietBi, HanhDongDong } from "../dat-forms";
 
 export default async function TrangThietBiDat() {
+  taiTruoc("admin/dat/devices", "admin/dat/providers", "vehicles");
   await yeuCauDangNhap("ADMIN");
   const [devices, providers, vehicles] = await Promise.all([
     layDuLieuXacThuc<DatDevice[]>("admin/dat/devices"),

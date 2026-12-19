@@ -1,9 +1,10 @@
 import { type BuoiLyThuyet, slot } from "@/lib/practice";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { row, Table } from "../table";
 import { FormBuoi, NutHuyBuoi, type Lop, type GiaoVien } from "./forms";
 
 export default async function Page() {
+  taiTruoc("admin/theory-schedules", "admissions/classes", "admin/teachers");
   await yeuCauDangNhap("ADMIN");
   const [sessions, classes, teachers] = await Promise.all([
     layDuLieuXacThuc<BuoiLyThuyet[]>("admin/theory-schedules"),

@@ -57,7 +57,7 @@ Lập ngày 15/12/2026 từ [BUSINESS_RULES.md](BUSINESS_RULES.md) (mục "Chưa
 
 | Mục | Nguồn | Ghi chú | Chọn |
 | --- | --- | --- | --- |
-| Dữ liệu nhập tay đã xác minh có tính vào tiến độ DAT chính thức không | BUSINESS_RULES "Chưa chốt" | Hiện không tính | ☐ Tính  ☐ Không |
+| Dữ liệu nhập tay đã xác minh có tính vào tiến độ DAT chính thức không | BUSINESS_RULES (BR12) | Đã chốt 18/12/2026: tính mọi phiên `VERIFIED` (gồm `MANUAL`); GV nhập lưu thẳng `VERIFIED` | ☑ **Tính**  ☐ Không |
 | Giờ B số sàn được chạy xe số tự động, theo giai đoạn nào | BUSINESS_RULES | **CHỜ XÁC MINH** (văn bản gốc) | ______ |
 | Giáo viên được đề xuất đổi lịch thực hành không | BUSINESS_RULES | Đã có bảng `teacher_requests` | ☐ Có  ☐ Không |
 | Thời hạn bảo lưu phần đã đạt khi thi lại | BR22 | **CHỜ XÁC MINH** | ______ |

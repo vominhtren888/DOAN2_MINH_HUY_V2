@@ -1,6 +1,6 @@
 import type { Transmission } from "@/lib/api";
 import { type Schedule, tenTrangThaiLich, slot, type Vehicle } from "@/lib/practice";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { type AdminAvailability, type DatLichQuanTri, tenLichRanh, when } from "@/lib/groupa";
 import { DuyetDatLich } from "./extra-bookings";
 import { HuyLichHoc, FormLichHoc } from "./schedule-form";
@@ -14,6 +14,7 @@ type Assignment = {
 };
 
 export default async function TrangThucHanh() {
+  taiTruoc("admin/practice/schedules", "admin/assignments", "vehicles", "admin/extra-bookings");
   await yeuCauDangNhap("ADMIN");
   const [schedules, enrollments, vehicles, availability, bookings] = await Promise.all([
     layDuLieuXacThuc<Schedule[]>("admin/practice/schedules"),

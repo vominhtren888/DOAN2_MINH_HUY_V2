@@ -1,5 +1,6 @@
+import { NhapDatHangLoat } from "@/components/portal/dat-bulk-import";
 import { type DatImportJob, type DatProvider, importStatusName, sourceName } from "@/lib/dat";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { FormNhap } from "../dat-forms";
 
 const time = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" });
@@ -14,6 +15,7 @@ const COLUMNS = [
 ] as const;
 
 export default async function TrangNhapDat() {
+  taiTruoc("admin/dat/providers", "admin/dat/imports");
   await yeuCauDangNhap("ADMIN");
   const [providers, jobs] = await Promise.all([
     layDuLieuXacThuc<DatProvider[]>("admin/dat/providers"),
@@ -22,6 +24,7 @@ export default async function TrangNhapDat() {
   return (
     <>
       <h1 className="text-2xl font-extrabold">Nhập dữ liệu DAT</h1>
+      <NhapDatHangLoat />
       <details className="mt-4 rounded-md border border-asphalt/20 p-4">
         <summary className="cursor-pointer font-semibold">Các cột của file (mẫu tạm của trung tâm)</summary>
         <dl className="mt-3 space-y-1">

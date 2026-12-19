@@ -1,9 +1,10 @@
 import { gearbox } from "@/lib/api";
 import type { Vehicle } from "@/lib/practice";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { FormTaoXe, HanhDongXe } from "./vehicle-forms";
 
 export default async function TrangXe() {
+  taiTruoc("vehicles");
   await yeuCauDangNhap("ADMIN");
   const vehicles = await layDuLieuXacThuc<Vehicle[]>("vehicles");
   return (

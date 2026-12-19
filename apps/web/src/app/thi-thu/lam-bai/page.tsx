@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { NutDangKy, NutGoi, NutZalo } from "@/components/ui";
-import { getSiteInfo } from "@/lib/api";
-import { getExamOverview } from "@/lib/exam";
+import { getExamOverview, getSiteInfo } from "@/lib/api";
 import { vaiTroHienTai } from "@/lib/session";
 import { ThiKhach } from "./thi-khach";
 
@@ -15,8 +14,8 @@ const rong = "mx-auto w-full max-w-6xl px-4";
 // Nằm ngoài nhóm (site): lúc làm bài không có đầu trang, để đồng hồ luôn nhìn thấy
 export default async function LamBaiThu({ searchParams }: { searchParams: Promise<{ hang?: string; bo?: string }> }) {
   // Học viên thi ở cổng của mình thì bài mới được lưu
-  if ((await vaiTroHienTai()) === "STUDENT") redirect("/student/exams");
-  const [{ hang, bo }, overview, info] = await Promise.all([searchParams, getExamOverview(), getSiteInfo()]);
+  const [vaiTro, { hang, bo }, overview, info] = await Promise.all([vaiTroHienTai(), searchParams, getExamOverview(), getSiteInfo()]);
+  if (vaiTro === "STUDENT") redirect("/student/exams");
   const o = overview.find((x) => x.licenseClassCode === (hang ?? "B")) ?? overview[0];
   const c = o?.config;
   if (!c)

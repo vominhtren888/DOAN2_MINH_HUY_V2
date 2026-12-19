@@ -10,7 +10,7 @@ import {
   verificationName,
 } from "@/lib/dat";
 import { slot, type Vehicle } from "@/lib/practice";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { FormHieuChinh, FormNhapTay } from "../dat-forms";
 
 type Search = Promise<{ source?: string; verification?: string }>;
@@ -18,6 +18,7 @@ type Search = Promise<{ source?: string; verification?: string }>;
 const select = "mt-1 w-full rounded-md border border-asphalt/30 bg-white px-3 py-2 font-normal";
 
 export default async function TrangPhienDat({ searchParams }: { searchParams: Search }) {
+  taiTruoc("dat/progress", "vehicles");
   await yeuCauDangNhap("ADMIN");
   const { source, verification } = await searchParams;
   // Chỉ chuyển giá trị hợp lệ sang API, giá trị lạ coi như không lọc

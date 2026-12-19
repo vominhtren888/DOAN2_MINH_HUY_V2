@@ -1,9 +1,10 @@
 import { gearbox } from "@/lib/api";
 import type { MocDat, Settings } from "@/lib/cms";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { FormMocDat, FormCaiDat } from "../cms-forms";
 
 export default async function TrangCaiDat() {
+  taiTruoc("admin/cms/settings", "admin/cms/dat-requirements");
   await yeuCauDangNhap("ADMIN");
   const [settings, requirements] = await Promise.all([
     layDuLieuXacThuc<Settings>("admin/cms/settings"),

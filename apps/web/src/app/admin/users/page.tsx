@@ -1,8 +1,9 @@
 import { tenVaiTro, type User } from "@/lib/roles";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { FormTaoNguoiDung, HanhDongNguoiDung } from "./user-forms";
 
 export default async function TrangNguoiDung() {
+  taiTruoc("users");
   const me = await yeuCauDangNhap("ADMIN");
   const users = await layDuLieuXacThuc<(User & { isActive: boolean })[]>("users");
   return (

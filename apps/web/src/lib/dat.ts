@@ -29,6 +29,7 @@ export type DatSessionRow = {
   id: number;
   source: DatSource;
   verification: DatVerification;
+  teacherId?: number | null;
   startedAt: string;
   endedAt: string;
   distanceMeters: number;
@@ -108,9 +109,9 @@ export const nightName = {
 } as const;
 
 export const bucketName: Record<keyof DatProgress["totals"], string> = {
-  syncedVerified: "Đã xác minh (tính vào tiến độ)",
+  syncedVerified: "Đồng bộ/nhập file, đã xác minh (tính vào tiến độ)",
   syncedUnverified: "Đồng bộ/nhập file, chưa xác minh",
-  manualVerified: "Nhập tay, đã xác minh",
+  manualVerified: "Nhập tay, đã xác minh (tính vào tiến độ)",
   manualUnverified: "Nhập tay, chưa xác minh",
 };
 

@@ -8,7 +8,17 @@ const studentEmail = process.env.TEST_STUDENT_EMAIL?.trim() ?? '';
 
 async function login(page: Page, email: string, secret = password) {
   await page.goto('/login');
-  await page.getByLabel(/student|hocvien/.test(email) || email === studentEmail ? 'Học viên' : /teacher|giaovien/.test(email) ? 'Giáo viên' : 'Quản trị').check();
+  const label =
+    /student|hocvien/.test(email) || email === studentEmail
+      ? 'Học viên'
+      : /teacher|giaovien/.test(email)
+        ? 'Giáo viên'
+        : /tuvan|consultant/.test(email)
+          ? 'Tư vấn viên'
+          : /ketoan|accountant/.test(email)
+            ? 'Kế toán'
+            : 'Quản trị';
+  await page.getByLabel(label).check();
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Mật khẩu').fill(secret);
   await page.getByRole('button', { name: 'Đăng nhập' }).click();
@@ -69,6 +79,14 @@ test('đúng tài khoản nhưng chọn sai vai trò thì báo lỗi và ở l�
   await page.goto('/login');
   await page.getByLabel('Giáo viên').check();
   await page.getByLabel('Email').fill('test_hocvien@gmail.com');
+  await page.getByLabel('Mật khẩu').fill(password);
+  await page.getByRole('button', { name: 'Đăng nhập' }).click();
+  await expect(page.getByText('không thuộc vai trò đã chọn')).toBeVisible();
+  await expect(page).toHaveURL('/login');
+
+  // Tư vấn viên chọn nhầm Quản trị cũng phải bị từ chối
+  await page.getByLabel('Quản trị').check();
+  await page.getByLabel('Email').fill('tuvan@minhhuy.test');
   await page.getByLabel('Mật khẩu').fill(password);
   await page.getByRole('button', { name: 'Đăng nhập' }).click();
   await expect(page.getByText('không thuộc vai trò đã chọn')).toBeVisible();

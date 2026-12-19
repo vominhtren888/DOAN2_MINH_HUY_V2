@@ -1,9 +1,10 @@
 import { notFound } from "next/navigation";
+import { cacheLife, cacheTag } from "next/cache";
 import { connection } from "next/server";
 import { cache } from "react";
 import { chayRoute, LoiHttp } from "./data/routes";
 import { createClient } from "@supabase/supabase-js";
-
+import type { ClassOverview } from "./exam";
 
 export type Transmission = "MANUAL" | "AUTO";
 
@@ -63,20 +64,39 @@ export type Post = PostSummary & { content: string };
 export type Faq = { id: number; group: string; question: string; answer: string };
 
 // Dữ liệu công khai đọc qua bảng ánh xạ bằng RPC/view cong_khai_* (khách anon, không cần đăng nhập).
-// Không còn nhớ 60 giây của fetch cũ: nếu trang chậm thì thêm unstable_cache theo tag (cần revalidateTag khi Admin lưu).
-async function get<T>(path: string): Promise<T> {
-  await connection(); // dữ liệu lấy lúc có người xem, build không cần API
-  const [p, q = ""] = path.split("?");
+// CHỈ dữ liệu công khai đi qua đây: khóa anon, không cookie, nên cache dùng chung cho mọi người là an toàn.
+async function docMoi(route: string): Promise<unknown> {
+  const [p, q = ""] = route.split("?");
   try {
-    return (await chayRoute(
-      // Dữ liệu công khai: khóa anon, không cần cookie (file này được client component import nên không dùng next/headers)
+    return await chayRoute(
       createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false } }),
-      "GET", `public/${p}`, new URLSearchParams(q), undefined)) as T;
+      "GET", p, new URLSearchParams(q), undefined);
   } catch (e) {
-    if (e instanceof LoiHttp && e.status === 404) notFound();
-    throw e instanceof LoiHttp ? new Error(`API ${e.status}: ${path}`) : e;
+    // 404 trả null: lớp lỗi không qua được ranh giới "use cache"
+    if (e instanceof LoiHttp && e.status === 404) return null;
+    throw e instanceof LoiHttp ? new Error(`API ${e.status}: ${route} (${e.message})`) : e;
   }
 }
+
+// Route Handler xóa tag này khi nhân viên lưu; sửa thẳng trong database thì sau tối đa khoảng 1 phút mới thấy.
+async function docCache(route: string) {
+  "use cache";
+  cacheLife({ stale: 60, revalidate: 60, expire: 300 });
+  cacheTag("cong-khai");
+  return docMoi(route);
+}
+
+async function doc<T>(route: string): Promise<T> {
+  await connection(); // dữ liệu lấy lúc có người xem, build không cần API
+  // Từ khóa tìm kiếm là vô hạn: không cache
+  const data = await (route.includes("?") ? docMoi(route) : docCache(route));
+  if (data === null) notFound();
+  return data as T;
+}
+const get = <T>(path: string) => doc<T>(`public/${path}`);
+
+// Số câu, danh sách bộ đề (không có câu hỏi/đáp án). API lỗi thì coi như chưa mở thi thử.
+export const getExamOverview = () => doc<ClassOverview[]>("exams/overview").catch(() => [] as ClassOverview[]);
 
 // Header, footer dùng thông tin này: API lỗi thì ẩn, không làm sập cả trang
 export const getSiteInfo = cache(async (): Promise<SiteInfo> => {
@@ -96,16 +116,4 @@ export const getPost = cache(async (slug: string) => {
   return get<Post>(`posts/${encodeURIComponent(slug)}`);
 });
 
-export const money = (value: number) => `${value.toLocaleString("vi-VN")}đ`;
-export const date = (iso: string) =>
-  new Date(iso).toLocaleDateString("vi-VN", {
-    timeZone: "UTC",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-export const gearbox: Record<Transmission, string> = {
-  MANUAL: "Số sàn",
-  AUTO: "Số tự động",
-};
-export const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
+export { money, date, gearbox, telHref } from "./format";

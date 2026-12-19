@@ -1,7 +1,8 @@
-import { ThanhTienDo } from "@/components/portal/charts";
+import { BarChart3, FileSpreadsheet } from "lucide-react";
+import { ThanhTienDo } from "@/components/portal/charts-lazy";
 import type { DatEnrollment } from "@/lib/dat";
 import type { Schedule } from "@/lib/practice";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 
 // Khớp summary() của GET /api/teacher/students
 type Student = {
@@ -15,6 +16,7 @@ const percent = (done: number, total: number) => (total ? Math.round((done * 100
 
 // Mọi API đều lọc theo học viên đang được phân công cho giáo viên này
 export default async function TrangBaoCaoGiaoVien() {
+  taiTruoc("teacher/students", "dat/progress", "teacher/practice/schedules");
   await yeuCauDangNhap("TEACHER");
   const [students, dat, schedules] = await Promise.all([
     layDuLieuXacThuc<Student[]>("teacher/students"),
@@ -40,16 +42,36 @@ export default async function TrangBaoCaoGiaoVien() {
     };
   });
   return (
-    <>
-      <h1 className="text-2xl font-extrabold">Báo cáo học viên phụ trách</h1>
-      <p className="mt-2">
-        Lý thuyết: số bài học viên bấm hoàn thành / số bài được giao (BR04). DAT: chỉ tính phiên đã xác minh. Thực hành:
-        số buổi có mặt đã ghi nhận (BR15).
-      </p>
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Báo cáo học viên phụ trách</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Lý thuyết (BR04), DAT đã xác minh và số buổi thực hành có mặt đã ghi nhận (BR15).
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <a
+            href="/api/export/excel?kind=students"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100"
+          >
+            <FileSpreadsheet className="size-4" aria-hidden="true" />
+            Xuất Excel học viên
+          </a>
+          <a
+            href="/api/export/excel?kind=dat"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-4 py-2 text-sm font-semibold text-sky-700 hover:bg-sky-100"
+          >
+            <FileSpreadsheet className="size-4" aria-hidden="true" />
+            Xuất Excel tiến độ DAT
+          </a>
+        </div>
+      </div>
+
       {rows.length ? (
         <>
-          <section className="mt-6 rounded-md border border-asphalt/20 p-4" aria-label="Biểu đồ tiến độ">
-            <h2 className="font-bold">Tiến độ (%)</h2>
+          <section className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm" aria-label="Biểu đồ tiến độ">
+            <h2 className="mb-3 text-base font-bold text-slate-900">Biểu đồ tiến độ (%)</h2>
             <ThanhTienDo
               data={rows.map(({ name, theory, datKm, datHours }) => ({ name, theory, datKm, datHours }))}
               series={[
@@ -59,34 +81,49 @@ export default async function TrangBaoCaoGiaoVien() {
               ]}
             />
           </section>
-          <div className="mt-6 overflow-x-auto">
-            <table className="w-full text-left">
-              <thead>
-                <tr className="border-b-2 border-navy">
-                  {["Học viên", "Lý thuyết", "Thi thử", "Buổi thực hành", "DAT km", "DAT giờ", "DAT"].map((h) => (
-                    <th key={h} scope="col" className="p-2">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.id} className="border-b border-asphalt/20">
-                    <th scope="row" className="p-2 text-left font-semibold">{r.name}</th>
-                    <td className="p-2">{r.theory}% ({r.theoryText})</td>
-                    <td className="p-2">{r.exams}</td>
-                    <td className="p-2">{r.practice}</td>
-                    <td className="p-2">{r.datKm}%</td>
-                    <td className="p-2">{r.datHours}%</td>
-                    <td className={`p-2 font-semibold ${r.done ? "text-go" : ""}`}>{r.done ? "Đủ mốc" : "Chưa đủ"}</td>
+          <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  <tr className="border-b border-slate-200">
+                    {["Học viên", "Lý thuyết", "Thi thử", "Buổi thực hành", "DAT km", "DAT giờ", "DAT"].map((h) => (
+                      <th key={h} scope="col" className="px-4 py-3">{h}</th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {rows.map((r) => (
+                    <tr key={r.id} className="hover:bg-slate-50/70">
+                      <th scope="row" className="px-4 py-3 text-left font-semibold text-slate-900">{r.name}</th>
+                      <td className="px-4 py-3 text-slate-700">{r.theory}% ({r.theoryText})</td>
+                      <td className="px-4 py-3 text-slate-700">{r.exams}</td>
+                      <td className="px-4 py-3 text-slate-700">{r.practice}</td>
+                      <td className="px-4 py-3 font-medium text-slate-800">{r.datKm}%</td>
+                      <td className="px-4 py-3 font-medium text-slate-800">{r.datHours}%</td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${
+                            r.done
+                              ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                              : "bg-amber-50 text-amber-700 ring-amber-200"
+                          }`}
+                        >
+                          {r.done ? "Đủ mốc" : "Chưa đủ"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </>
       ) : (
-        <p className="mt-6">Bạn chưa phụ trách học viên nào.</p>
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+          <BarChart3 className="size-9 text-slate-300" aria-hidden="true" />
+          <p className="text-sm font-semibold text-slate-700">Bạn chưa phụ trách học viên nào.</p>
+        </div>
       )}
-    </>
+    </div>
   );
 }

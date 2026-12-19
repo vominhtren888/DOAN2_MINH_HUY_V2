@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { dateTime, scoreText, type AttemptView, type ReviewQuestion, verdict } from "@/lib/exam";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
-  await yeuCauDangNhap("ADMIN");
   const id = Number.parseInt((await params).id, 10);
   if (!Number.isInteger(id)) notFound();
+  taiTruoc(`admin/exam-results/${id}`);
+  await yeuCauDangNhap("ADMIN");
   const a = await layDuLieuXacThuc<AttemptView>(`admin/exam-results/${id}`);
   const done = !!a.submittedAt;
   return (

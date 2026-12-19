@@ -1,9 +1,10 @@
 import { date } from "@/lib/api";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { row, Table } from "../table";
 import { FormDot, FormLop, tenTrangThaiDot, type Cls, type Dot } from "./class-forms";
 
 export default async function Page() {
+  taiTruoc("admissions/classes", "admissions/intakes");
   await yeuCauDangNhap("ADMIN");
   const [classes, intakes] = await Promise.all([
     layDuLieuXacThuc<Cls[]>("admissions/classes"),

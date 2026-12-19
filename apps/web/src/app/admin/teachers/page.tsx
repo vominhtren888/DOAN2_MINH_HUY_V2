@@ -1,9 +1,10 @@
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { row, Table } from "../table";
 
 type Teacher = { id: number; user: { id: number; name: string; email: string; isActive: boolean }; activeStudents: number };
 
 export default async function Page() {
+  taiTruoc("admin/teachers");
   await yeuCauDangNhap("ADMIN");
   const teachers = await layDuLieuXacThuc<Teacher[]>("admin/teachers");
   return (

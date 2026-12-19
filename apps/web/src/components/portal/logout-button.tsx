@@ -1,12 +1,13 @@
 "use client";
 
+import { LogOut } from "lucide-react";
 import { send } from "@/lib/send";
 
 export function NutDangXuat() {
   return (
     <button
       type="button"
-      className="w-full rounded-md border border-white/40 px-3 py-2 text-left"
+      className="flex w-full items-center gap-2.5 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-left text-sm font-medium text-sky-50/90 transition-colors hover:bg-white/15 hover:text-white"
       onClick={async () => {
         try {
           await send("auth/logout");
@@ -17,7 +18,8 @@ export function NutDangXuat() {
         }
       }}
     >
-      Đăng xuất
+      <LogOut className="size-4 shrink-0 text-sky-200/80" aria-hidden="true" />
+      <span>Đăng xuất</span>
     </button>
   );
 }

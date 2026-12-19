@@ -17,7 +17,7 @@ File này ghi quyết định chốt thêm sau [V2](Minh_Huy_File_Chot_Trien_Kha
 | BR09 | Đăng nhập học viên | Chỉ bằng địa chỉ Gmail và mật khẩu do Admin tạo (BR01). Không đăng nhập bằng SĐT, không dùng nút "Đăng nhập với Google". Học viên chưa có Gmail thì phải có trước khi cấp tài khoản |
 | BR10 | Trạng thái hồ sơ | 8 trạng thái tuyển sinh, tách khỏi trạng thái đào tạo: [DATABASE.md](DATABASE.md) mục 11.2 |
 | BR11 | Giáo viên phụ trách | Mỗi học viên một giáo viên tại một thời điểm |
-| BR12 | Cách cộng DAT | Cộng mọi phiên đã xác minh, không tách đường trường và sân tập |
+| BR12 | Cách cộng DAT | Cộng mọi phiên đã xác minh (`VERIFIED`), **bao gồm cả phiên nhập tay (`MANUAL`) đã xác minh**, không tách đường trường và sân tập. Giáo viên (`TEACHER`) được nhập phiên DAT thủ công cho học viên mình đang phụ trách (đã kích hoạt BR27); phiên do giáo viên nhập lưu thẳng `VERIFIED`, cộng ngay vào tiến độ DAT & điều kiện dự thi BR17, luôn hiển thị rõ nhãn nguồn **"Giáo viên nhập tay"** (`MANUAL`), không tự sửa/xóa bản ghi gốc (nếu nhập nhầm gửi `teacher_requests` cho Admin điều chỉnh qua `dat_adjustment_logs`). *(Đã chốt 18/12/2026)* |
 | BR13 | Đề ngẫu nhiên | Không chia số câu theo chương |
 | BR14 | Hoàn thành bài học | Học viên tự bấm "Đã học xong". Mở bài không tính (BR04) |
 | BR15 | Tiến độ thực hành ngoài DAT | Chỉ hiện số buổi đã ghi nhận, không tính phần trăm |
@@ -52,7 +52,7 @@ Tiến độ DAT theo dõi đủ 3 chỉ số:
 2. Số giờ đường trường / mốc tối thiểu.
 3. Đã có giờ chạy ban đêm hay chưa.
 
-Chỉ tính dữ liệu đã xác minh hoặc đồng bộ hợp lệ. Dữ liệu nhập tay phải phân biệt rõ.
+Chỉ tính dữ liệu đã xác minh (`VERIFIED`), bao gồm cả dữ liệu đồng bộ/file và phiên nhập tay đã xác minh (BR12). Dữ liệu nhập tay phải luôn hiển thị rõ nguồn (ví dụ: "Giáo viên nhập tay").
 
 Ghi chú đối chiếu:
 
@@ -71,9 +71,10 @@ Ghi chú đối chiếu:
 - **Nhà cung cấp DAT:** chưa có. Vận hành bằng import CSV/Excel và nhập tay có kiểm soát (không giả định có API hay GPS).
 - **Mốc DAT chuẩn:** B số tự động 710 km, B số sàn 810 km, C1 825 km (số sàn), đều yêu cầu có chạy ban đêm. Km đã xác nhận khớp văn bản gốc ngày 09/12/2026, web không còn ghi CHỜ XÁC MINH cho km. Giờ: 12/20/24 (BR08).
 
+- **Dữ liệu DAT nhập tay (đã chốt 18/12/2026):** Giáo viên (`TEACHER`) được nhập phiên DAT thủ công cho học viên đang phụ trách đã kích hoạt (BR27), lưu thẳng `VERIFIED` và **tính trực tiếp** vào tiến độ DAT và điều kiện dự thi BR17 (BR12). Luôn giữ rõ nhãn nguồn `MANUAL` ("Giáo viên nhập tay") và không cho tự sửa/xóa bản ghi gốc.
+
 ## Chưa chốt
 
-- Dữ liệu nhập tay đã được xác minh có được tính vào tiến độ DAT không.
 - Hạng B số sàn: phần giờ được chạy trên xe số tự động là bao nhiêu, theo giai đoạn nào (CHỜ XÁC MINH).
 - Giáo viên có được đề xuất đổi lịch thực hành không.
 - Các mục còn lại ở "Điểm chưa chắc cần xác nhận" trong V2: quy trình ghi nhận và điều chỉnh buổi thực hành, nội dung pháp lý.

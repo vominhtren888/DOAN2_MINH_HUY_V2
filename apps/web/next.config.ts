@@ -2,10 +2,13 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
+  serverExternalPackages: ["pdfkit"],
   // Ẩn nút "N" của Next.js khi chạy dev (không có ở bản chạy thật)
   devIndicators: false,
   cacheComponents: true,
-  partialPrefetching: true,
+  // Tắt partialPrefetching: <Link prefetch> ở menu tải sẵn cả dữ liệu, bấm là hiện ngay (chỉ có ở bản build)
+  // Dev không tải sẵn nên giữ true để khỏi báo lỗi trên console
+  partialPrefetching: process.env.NODE_ENV !== "production",
   // Các trang cố ý chờ dữ liệu lúc có người xem (build không cần API), nên chỉ kiểm tra "instant" ở trang tự khai báo.
   experimental: {
     instantInsights: { validationLevel: "manual-warning" },

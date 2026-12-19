@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CotTheoThang, type Series } from "@/components/portal/charts";
+import { CotTheoThang, type Series } from "@/components/portal/charts-lazy";
 import { type DatSource, sourceName, type DatVerification, verificationName } from "@/lib/dat";
 import { vnd } from "@/lib/payments";
 import {
@@ -109,7 +109,23 @@ export default async function TrangBaoCaoQuanTri({ searchParams }: { searchParam
   const totalRevenue = revenueRows.reduce((sum, row) => sum + Number(row.PAYOS) + Number(row.CASH), 0);
   return (
     <>
-      <h1 className="text-2xl font-extrabold">Báo cáo</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-extrabold">Báo cáo</h1>
+        <div className="flex flex-wrap gap-2">
+          <a
+            href="/api/export/excel?kind=students"
+            className="inline-flex min-h-10 items-center rounded-md border border-go bg-go/10 px-4 py-2 text-sm font-semibold text-go hover:bg-go/20"
+          >
+            Xuất Excel học viên
+          </a>
+          <a
+            href="/api/export/excel?kind=dat"
+            className="inline-flex min-h-10 items-center rounded-md border border-sign bg-sign/10 px-4 py-2 text-sm font-semibold text-sign hover:bg-sign/20"
+          >
+            Xuất Excel tiến độ DAT
+          </a>
+        </div>
+      </div>
       <nav aria-label="Khoảng thời gian" className="mt-4 flex flex-wrap gap-2">
         {MONTHS.map((n) => (
           <Link

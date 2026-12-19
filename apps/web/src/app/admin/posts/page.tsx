@@ -1,10 +1,11 @@
 import Link from "next/link";
 import type { Category, DongBaiViet } from "@/lib/cms";
 import { dateTime } from "@/lib/payments";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { HanhDongDanhMuc, FormDanhMuc, XoaBaiViet } from "../cms-forms";
 
 export default async function TrangBaiViet() {
+  taiTruoc("admin/cms/posts", "admin/cms/categories");
   await yeuCauDangNhap("ADMIN");
   const [posts, categories] = await Promise.all([
     layDuLieuXacThuc<DongBaiViet[]>("admin/cms/posts"),

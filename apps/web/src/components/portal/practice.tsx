@@ -1,3 +1,4 @@
+import { Calendar, Car, User } from "lucide-react";
 import {
   tenDiemDanh,
   minutes,
@@ -20,14 +21,35 @@ export function TheLichHoc({
   children?: React.ReactNode;
 }) {
   return (
-    <li className="rounded-md border border-asphalt/20 p-4">
-      <p className="font-semibold">{slot(s.startsAt, s.endsAt)}</p>
-      <p>{who === "student" ? s.enrollment.student.user.name : `Giáo viên: ${s.teacher.user.name}`}</p>
-      <p>Xe: {s.vehicle?.plate ?? "chưa gán"}</p>
-      {s.content ? <p>Nội dung: {s.content}</p> : null}
-      <p className={s.status === "CONFIRMED" ? "text-go" : s.status === "CANCELLED" ? "text-stop" : ""}>
-        {tenTrangThaiLich[s.status]}
-      </p>
+    <li className="rounded-xl border border-slate-200/80 bg-slate-50/40 p-4 transition-colors hover:bg-slate-50">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <p className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+          <Calendar className="size-4 shrink-0 text-sky-600" aria-hidden="true" />
+          {slot(s.startsAt, s.endsAt)}
+        </p>
+        <span
+          className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${
+            s.status === "CONFIRMED"
+              ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+              : s.status === "CANCELLED"
+                ? "bg-red-50 text-red-700 ring-red-200"
+                : "bg-amber-50 text-amber-700 ring-amber-200"
+          }`}
+        >
+          {tenTrangThaiLich[s.status]}
+        </span>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+        <span className="inline-flex items-center gap-1">
+          <User className="size-3.5 text-slate-400" aria-hidden="true" />
+          {who === "student" ? s.enrollment.student.user.name : `Giáo viên: ${s.teacher.user.name}`}
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <Car className="size-3.5 text-slate-400" aria-hidden="true" />
+          Xe: {s.vehicle?.plate ?? "chưa gán"}
+        </span>
+      </div>
+      {s.content ? <p className="mt-1.5 text-xs text-slate-600">Nội dung: {s.content}</p> : null}
       {children}
     </li>
   );

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { type AttemptRow, dateTime, getExamOverview, scoreText, verdict } from "@/lib/exam";
+import { getExamOverview } from "@/lib/api";
+import { type AttemptRow, dateTime, scoreText, verdict } from "@/lib/exam";
 import { layDuLieuXacThuc } from "@/lib/session";
 import { BatDauThi, LoTrinhThi } from "./exam-start";
 

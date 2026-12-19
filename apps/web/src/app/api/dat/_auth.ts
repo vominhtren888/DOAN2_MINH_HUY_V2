@@ -19,6 +19,7 @@ export type AuthenticatedActor = {
 type AuthSuccess = {
   ok: true;
   actor: AuthenticatedActor;
+  userDb: SupabaseClient<Database>;
   adminDb: SupabaseClient<Database>;
 };
 
@@ -41,7 +42,7 @@ export async function xacThucPhienServer(
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!supabaseUrl || !anonKey || !serviceRoleKey) {
+  if (!supabaseUrl || !anonKey) {
     return {
       ok: false,
       response: NextResponse.json(
@@ -82,18 +83,44 @@ export async function xacThucPhienServer(
     };
   }
 
-  const adminDb = createClient<Database>(supabaseUrl, serviceRoleKey, {
+  const adminDb = createClient<Database>(supabaseUrl, serviceRoleKey || anonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  // Đọc trực tiếp bảng users theo authId để khóa tài khoản / đổi vai trò có hiệu lực tức thì
-  const { data: appUser, error: userErr } = await adminDb
+  // Ưu tiên đọc bảng users bằng chính JWT của người dùng (policy `chinh_chu`: authId = auth.uid())
+  // để tránh lỗi khi SUPABASE_SERVICE_ROLE_KEY cục bộ bị hết hạn/sai.
+  let appUser: { id: number; email: string; name: string; role: AppRole; isActive: boolean } | null = null;
+  let userErr: { message?: string } | null = null;
+
+  const ssrRes = await ssr
     .from("users")
     .select("id, email, name, role, isActive")
     .eq("authId" as never, authUser.id)
     .maybeSingle();
 
-  if (userErr || !appUser || !appUser.isActive) {
+  if (!ssrRes.error && ssrRes.data) {
+    appUser = ssrRes.data;
+  } else if (serviceRoleKey) {
+    const adminRes = await adminDb
+      .from("users")
+      .select("id, email, name, role, isActive")
+      .eq("authId" as never, authUser.id)
+      .maybeSingle();
+    appUser = adminRes.data;
+    userErr = adminRes.error;
+  } else {
+    userErr = ssrRes.error;
+  }
+
+  if (userErr) {
+    console.error("xacThucPhienServer lỗi đọc users:", userErr.message);
+    return {
+      ok: false,
+      response: NextResponse.json({ message: "Không xác minh được tài khoản lúc này." }, { status: 500 }),
+    };
+  }
+
+  if (!appUser || !appUser.isActive) {
     return {
       ok: false,
       response: NextResponse.json({ message: "Tài khoản không hoạt động." }, { status: 401 }),
@@ -117,6 +144,7 @@ export async function xacThucPhienServer(
       role: appUser.role,
       ip: layIpClient(req),
     },
+    userDb: ssr,
     adminDb,
   };
 }

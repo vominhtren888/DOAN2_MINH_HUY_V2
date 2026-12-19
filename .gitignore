@@ -31,3 +31,6 @@ supabase/.branches/
 supabase/.env
 supabase/.env.*
 !supabase/.env.example
+
+# Danh sách tài khoản kiểm thử có Gmail cá nhân
+docs/TAI_KHOAN_KIEM_THU.md

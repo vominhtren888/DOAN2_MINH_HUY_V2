@@ -324,8 +324,8 @@ export function FormNhapTay({ enrollments, vehicles }: { enrollments: { id: numb
   return (
     <Box title="Nhập tay một phiên (không phải dữ liệu DAT chính thức)">
       <p className="mb-4 text-sm">
-        Chỉ dùng khi chưa có file hoặc API. Phiên nhập tay lưu nguồn &quot;Nhập tay&quot;, người nhập, chưa xác minh và
-        không cộng vào tiến độ DAT.
+        Chỉ dùng khi chưa có file hoặc API. Phiên Admin nhập tay lưu nguồn &quot;Nhập tay&quot;, người nhập, mặc định
+        chưa xác minh và chỉ cộng vào tiến độ sau khi được xác minh.
       </p>
       <Form
         submit="Lưu phiên nhập tay"

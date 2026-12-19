@@ -37,7 +37,7 @@ test('tra cứu mã không tồn tại báo không tìm thấy', async ({ page }
 
 test('tư vấn viên mở được danh sách hồ sơ và lọc theo trạng thái', async ({ page }) => {
   await page.goto('/login');
-  await page.getByLabel('Quản trị').check();
+  await page.getByLabel('Tư vấn viên').check();
   await page.getByLabel('Email').fill('tuvan@minhhuy.test');
   await page.getByLabel('Mật khẩu').fill(password);
   await page.getByRole('button', { name: 'Đăng nhập' }).click();
@@ -51,7 +51,7 @@ test('tư vấn viên mở được danh sách hồ sơ và lọc theo trạng t
 
 test('lọc "Chỉ khách cần gọi hôm nay" chỉ hiện hồ sơ đến hạn gọi lại', async ({ page }) => {
   await page.goto('/login');
-  await page.getByLabel('Quản trị').check();
+  await page.getByLabel('Tư vấn viên').check();
   await page.getByLabel('Email').fill('tuvan@minhhuy.test');
   await page.getByLabel('Mật khẩu').fill(password);
   await page.getByRole('button', { name: 'Đăng nhập' }).click();

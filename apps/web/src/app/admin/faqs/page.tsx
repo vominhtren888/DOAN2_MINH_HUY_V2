@@ -1,8 +1,9 @@
 import type { Faq } from "@/lib/cms";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { HanhDongHoiDap, FormHoiDap } from "../cms-forms";
 
 export default async function TrangHoiDap() {
+  taiTruoc("admin/cms/faqs");
   await yeuCauDangNhap("ADMIN");
   const faqs = await layDuLieuXacThuc<Faq[]>("admin/cms/faqs");
   const groups = new Map<string, Faq[]>();

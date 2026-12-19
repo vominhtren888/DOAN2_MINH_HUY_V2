@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getExamOverview } from "@/lib/exam";
+import { getExamOverview } from "@/lib/api";
 import type { CauLamSai } from "@/lib/groupa";
 import { layDuLieuXacThuc } from "@/lib/session";
 import { Practice } from "./practice";

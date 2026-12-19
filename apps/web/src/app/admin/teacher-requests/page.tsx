@@ -1,9 +1,10 @@
 import { dateTime } from "@/lib/exam";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { requestStatusName, requestTypeName, type TeacherRequest } from "@/lib/teacher";
 import { FormDuyet } from "./review-form";
 
 export default async function YeuCauGiaoVienQuanTri() {
+  taiTruoc("admin/teacher-requests");
   await yeuCauDangNhap("ADMIN");
   const rows = await layDuLieuXacThuc<TeacherRequest[]>("admin/teacher-requests");
   return (

@@ -1,5 +1,3 @@
-import { connection } from "next/server";
-
 export type ExamConfig = {
   id: number;
   licenseClassCode: string;
@@ -62,18 +60,6 @@ export type AttemptView = AttemptRow & {
   deadline: string;
   questions: TakingQuestion[] | ReviewQuestion[];
 };
-
-// Trang công khai và cổng học viên cùng dùng; API lỗi thì coi như chưa mở thi thử
-export async function getExamOverview(): Promise<ClassOverview[]> {
-  await connection();
-  // gọi thẳng RPC bằng khóa anon: file này được cả client component import nên không dùng supabaseServer (next/headers)
-  const res = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rpc/thi_tong_quan`, {
-    method: "POST",
-    headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "", "content-type": "application/json" },
-    body: "{}",
-  }).catch(() => null);
-  return res?.ok ? res.json() : [];
-}
 
 export const dateTime = (iso: string) =>
   new Date(iso).toLocaleString("vi-VN", {

@@ -1,4 +1,4 @@
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { dateTime } from "@/lib/exam";
 import { type DongGhiDanh, row, Table } from "../table";
 import { FormPhanCong } from "./assign-forms";
@@ -11,10 +11,11 @@ type Assignment = {
   teacher: { id: number; user: { name: string } };
   assignedBy: { name: string } | null;
 };
-type Row = Omit<DongGhiDanh, "class"> & { class: { name: string }; assignments: Assignment[] };
+type Row = Omit<DongGhiDanh, "class"> & { class: { name: string } | null; assignments: Assignment[] };
 type Teacher = { id: number; user: { name: string; isActive: boolean } };
 
 export default async function Page() {
+  taiTruoc("admin/assignments", "admin/teachers");
   await yeuCauDangNhap("ADMIN");
   const [list, teachers] = await Promise.all([
     layDuLieuXacThuc<Row[]>("admin/assignments"),
@@ -32,7 +33,7 @@ export default async function Page() {
             return (
               <tr key={e.id} className={row}>
                 <td className="p-2 font-semibold">{e.student.user.name}</td>
-                <td className="p-2">{e.class.name}</td>
+                <td className="p-2">{e.class ? e.class.name : "Chưa xếp lớp"}</td>
                 <td className="p-2">{current ? current.teacher.user.name : "Chưa phân công"}</td>
                 <td className="p-2">
                   <FormPhanCong enrollmentId={e.id} teachers={active} currentId={current?.teacher.id ?? null} />

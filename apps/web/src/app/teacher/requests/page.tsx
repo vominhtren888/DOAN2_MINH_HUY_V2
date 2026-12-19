@@ -1,9 +1,10 @@
 import { dateTime } from "@/lib/exam";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { requestStatusName, requestTypeName, type StudentRow, type TeacherRequest } from "@/lib/teacher";
 import { FormYeuCau } from "./request-form";
 
 export default async function YeuCauGiaoVien({ searchParams }: { searchParams: Promise<{ enrollmentId?: string }> }) {
+  taiTruoc("teacher/students", "teacher/requests");
   await yeuCauDangNhap("TEACHER");
   const { enrollmentId } = await searchParams;
   const [students, mine] = await Promise.all([

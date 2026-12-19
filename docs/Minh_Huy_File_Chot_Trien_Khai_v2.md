@@ -56,7 +56,7 @@ Vai trò của trung tâm (chốt 09/12/2026, BR19): Minh Huy tuyển sinh, dạ
 - Giáo viên chỉ xem và thao tác trên học viên được phân công.
 - Admin có quyền quản lý toàn bộ trung tâm.
 - Consultant và Accountant chỉ được truy cập đúng nhóm nghiệp vụ được phân quyền.
-- Không coi dữ liệu nhập tay là dữ liệu DAT gốc/chính thức. Giao diện và báo cáo phải thể hiện rõ nguồn dữ liệu.
+- Dữ liệu nhập tay đã xác minh (`VERIFIED`) được tính vào tiến độ DAT và điều kiện dự thi BR17 theo quyết định chốt ngày 18/12/2026 (BR12); riêng phiên do giáo viên nhập cho học viên đang phụ trách (đã kích hoạt BR27) lưu thẳng `VERIFIED`. Giao diện và báo cáo **luôn** phải thể hiện rõ nguồn dữ liệu (phân biệt dữ liệu thiết bị/file với "Giáo viên nhập tay" / `MANUAL`), không cho giáo viên tự sửa/xóa bản ghi gốc.
 - Chức năng chỉ được xem là đã tích hợp DAT thật sau khi kiểm tra kết nối với nguồn dữ liệu thực tế.
 
 ## Mô hình vai trò và phân quyền

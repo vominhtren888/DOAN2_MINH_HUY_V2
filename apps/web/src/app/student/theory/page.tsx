@@ -22,21 +22,30 @@ export default async function TraCuuCauHoi({ searchParams }: { searchParams: Pro
     return `/student/theory?${p}`;
   };
   return (
-    <>
-      <h1 className="text-2xl font-extrabold">Tra cứu câu hỏi</h1>
-      <OTim q={q} hang={hangHopLe} top={!!top} />
-      <nav aria-label="Bộ lọc" className="mt-3 flex flex-wrap gap-2">
-        <Link href={href("", top)} aria-current={hangHopLe ? undefined : "page"} className={tab}>Tất cả hạng</Link>
-        <Link href={href("B", top)} aria-current={hangHopLe === "B" ? "page" : undefined} className={tab}>Ô tô hạng B</Link>
-        <Link href={href("C1", top)} aria-current={hangHopLe === "C1" ? "page" : undefined} className={tab}>Xe tải C1</Link>
-      </nav>
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Tra cứu câu hỏi</h1>
+        <p className="mt-1 text-sm text-slate-500">Tìm nhanh câu hỏi và đáp án trong ngân hàng 600 câu lý thuyết.</p>
+      </div>
+      <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
+        <OTim q={q} hang={hangHopLe} top={!!top} />
+        <nav aria-label="Bộ lọc" className="mt-3 flex flex-wrap gap-2">
+          <Link href={href("", top)} aria-current={hangHopLe ? undefined : "page"} className={tab}>Tất cả hạng</Link>
+          <Link href={href("B", top)} aria-current={hangHopLe === "B" ? "page" : undefined} className={tab}>Ô tô hạng B</Link>
+          <Link href={href("C1", top)} aria-current={hangHopLe === "C1" ? "page" : undefined} className={tab}>Xe tải C1</Link>
+        </nav>
+      </div>
       {rows === null ? (
-        <p className="mt-4">Nhập từ khóa hoặc chọn hạng để tra cứu câu hỏi và đáp án.</p>
+        <p className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+          Nhập từ khóa hoặc chọn hạng để tra cứu câu hỏi và đáp án.
+        </p>
       ) : !rows.length ? (
-        <p className="mt-4">{top ? "Chưa có dữ liệu làm sai từ các bài thi thử đã nộp." : "Không tìm thấy câu hỏi phù hợp."}</p>
+        <p className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+          {top ? "Chưa có dữ liệu làm sai từ các bài thi thử đã nộp." : "Không tìm thấy câu hỏi phù hợp."}
+        </p>
       ) : (
         <KetQuaCauHoi rows={rows} />
       )}
-    </>
+    </div>
   );
 }

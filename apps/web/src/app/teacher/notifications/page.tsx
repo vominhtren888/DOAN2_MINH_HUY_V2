@@ -1,9 +1,10 @@
 import { FormGuiThongBao } from "@/components/portal/notification-actions";
 import { DanhSachHopThu, DanhSachDaGui } from "@/components/portal/notifications";
 import type { Inbox, DongDaGui, Targets } from "@/lib/cms";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 
 export default async function TrangThongBaoGiaoVien() {
+  taiTruoc("notifications/me", "notifications/targets", "notifications/sent");
   await yeuCauDangNhap("TEACHER");
   const [inbox, targets, sent] = await Promise.all([
     layDuLieuXacThuc<Inbox>("notifications/me"),
