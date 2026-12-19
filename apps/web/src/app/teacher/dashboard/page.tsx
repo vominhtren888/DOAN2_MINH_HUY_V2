@@ -18,6 +18,7 @@ import { type Schedule, sapToi } from "@/lib/practice";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { alertsOf, requestStatusName, STALL_DAYS, type StudentRow, type TeacherRequest } from "@/lib/teacher";
 import { NutXacNhan } from "../practice-actions";
+import { NutTaiFile } from "@/components/portal/tai-file";
 
 export default async function BangDieuKhienGiaoVien() {
   taiTruoc("teacher/students", "teacher/practice/schedules", "dat/progress", "teacher/requests");
@@ -287,7 +288,7 @@ export default async function BangDieuKhienGiaoVien() {
           <section className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
             <h2 className="text-base font-bold text-slate-900">Lối tắt nhanh</h2>
             <div className="mt-3 space-y-2">
-              <a
+              <NutTaiFile
                 href="/api/export/excel?kind=students"
                 className="flex items-center justify-between rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50/50"
               >
@@ -296,8 +297,8 @@ export default async function BangDieuKhienGiaoVien() {
                   Xuất Excel danh sách học viên
                 </span>
                 <ArrowRight className="size-4 text-slate-400" aria-hidden="true" />
-              </a>
-              <a
+              </NutTaiFile>
+              <NutTaiFile
                 href="/api/export/excel?kind=dat"
                 className="flex items-center justify-between rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50/50"
               >
@@ -306,7 +307,7 @@ export default async function BangDieuKhienGiaoVien() {
                   Xuất Excel tiến độ DAT
                 </span>
                 <ArrowRight className="size-4 text-slate-400" aria-hidden="true" />
-              </a>
+              </NutTaiFile>
               <Link
                 href="/teacher/requests"
                 className="flex items-center justify-between rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:border-amber-300 hover:bg-amber-50/50"

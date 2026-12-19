@@ -94,7 +94,7 @@ export async function GET(req: Request) {
     regStatus: string;
   };
 
-  let items: EnrichedEnroll[] = [];
+  const items: EnrichedEnroll[] = [];
   for (const row of enrollData ?? []) {
     if (teacherEnrollmentIds && !teacherEnrollmentIds.has(row.id)) continue;
     const reg = Array.isArray(row.registrations) ? row.registrations[0] : row.registrations;

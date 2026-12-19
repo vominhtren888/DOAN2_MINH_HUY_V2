@@ -3,6 +3,7 @@ import { ThanhTienDo } from "@/components/portal/charts-lazy";
 import type { DatEnrollment } from "@/lib/dat";
 import type { Schedule } from "@/lib/practice";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
+import { NutTaiFile } from "@/components/portal/tai-file";
 
 // Khớp summary() của GET /api/teacher/students
 type Student = {
@@ -51,20 +52,20 @@ export default async function TrangBaoCaoGiaoVien() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <a
+          <NutTaiFile
             href="/api/export/excel?kind=students"
             className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100"
           >
             <FileSpreadsheet className="size-4" aria-hidden="true" />
             Xuất Excel học viên
-          </a>
-          <a
+          </NutTaiFile>
+          <NutTaiFile
             href="/api/export/excel?kind=dat"
             className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-4 py-2 text-sm font-semibold text-sky-700 hover:bg-sky-100"
           >
             <FileSpreadsheet className="size-4" aria-hidden="true" />
             Xuất Excel tiến độ DAT
-          </a>
+          </NutTaiFile>
         </div>
       </div>
 

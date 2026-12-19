@@ -4,6 +4,7 @@ import { tenTrangThai } from "@/components/portal/status";
 import { gearbox } from "@/lib/api";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { percent, type StudentRow } from "@/lib/teacher";
+import { NutTaiFile } from "@/components/portal/tai-file";
 
 const statusBadge = (status: string) => {
   if (status === "GRADUATED") return "bg-emerald-50 text-emerald-700 ring-emerald-200";
@@ -25,13 +26,13 @@ export default async function DanhSachHocVienGiaoVien() {
             Danh sách {rows.length} học viên đang được phân công cho bạn (đã kích hoạt Đợt 1).
           </p>
         </div>
-        <a
+        <NutTaiFile
           href="/api/export/excel?kind=students"
           className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100"
         >
           <FileSpreadsheet className="size-4" aria-hidden="true" />
           Xuất Excel
-        </a>
+        </NutTaiFile>
       </div>
 
       {rows.length ? (

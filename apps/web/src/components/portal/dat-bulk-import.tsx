@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { button, input } from "@/components/portal/form";
+import { NutTaiFile } from "@/components/portal/tai-file";
 
 type PreviewRow = {
   line: number;
@@ -96,12 +97,12 @@ export function NhapDatHangLoat() {
   return (
     <div className="mt-4">
       <div className="flex flex-wrap gap-2">
-        <a
+        <NutTaiFile
           href="/api/dat/template"
           className="inline-flex min-h-11 items-center rounded-md border border-sign bg-white px-4 py-2 font-semibold text-sign hover:bg-sign/5"
         >
           Tải file Excel mẫu (.xlsx)
-        </a>
+        </NutTaiFile>
         <button
           type="button"
           className="min-h-11 rounded-md border border-navy bg-navy px-4 py-2 font-semibold text-white hover:opacity-95"

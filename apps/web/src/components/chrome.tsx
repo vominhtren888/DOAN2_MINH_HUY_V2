@@ -53,14 +53,14 @@ export async function GoiDauTrang() {
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`Nhắn Zalo ${hotline ?? ""}`.trim()}
-      className="relative flex items-center rounded-full bg-[#0068ff] py-2 pr-5 pl-16 leading-tight whitespace-nowrap text-white shadow-md transition hover:-translate-y-0.5 hover:brightness-110 motion-reduce:transition-none"
+      className="relative flex items-center rounded-full bg-[#0068ff] py-1.5 pr-4 pl-12 leading-tight whitespace-nowrap text-white shadow-md transition hover:-translate-y-0.5 hover:brightness-110 motion-reduce:transition-none"
     >
-      <span aria-hidden="true" className="absolute top-1/2 left-1 flex size-12 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-white text-sm font-extrabold text-[#0068ff]">
+      <span aria-hidden="true" className="absolute top-1/2 left-1 flex size-9 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-white text-xs font-extrabold text-[#0068ff]">
         Zalo
       </span>
       <span>
-        <span className="block text-xs text-white/90">Nhắn Zalo</span>
-        <span className="block text-lg font-extrabold tabular-nums">{hotline ?? "Chat ngay"}</span>
+        <span className="block text-[11px] text-white/90">Nhắn Zalo</span>
+        <span className="block text-base font-extrabold tabular-nums">{hotline ?? "Chat ngay"}</span>
       </span>
     </a>
   );
@@ -88,7 +88,7 @@ export function Header({ logo, call }: { logo: React.ReactNode; call: React.Reac
           <ul className="flex">
             {NAV.map((m) => (
               <li key={m.label} className="group relative">
-                <Link href={m.href} className="block px-2 py-3 text-[0.95rem] font-semibold whitespace-nowrap text-navy hover:text-sign">
+                <Link href={m.href} className="block px-1.5 py-2.5 text-sm font-semibold whitespace-nowrap text-navy hover:text-sign">
                   {m.label}
                   {m.con ? <span aria-hidden="true"> ▾</span> : null}
                 </Link>
@@ -105,8 +105,8 @@ export function Header({ logo, call }: { logo: React.ReactNode; call: React.Reac
             ))}
           </ul>
         </nav>
-        <div className="flex items-center gap-3">
-          <Link href="/login" className="rounded-lg bg-marking px-4 py-2.5 font-extrabold whitespace-nowrap text-navy">
+        <div className="flex shrink-0 items-center gap-2.5">
+          <Link href="/login" className="rounded-lg bg-marking px-3.5 py-2 text-sm font-extrabold whitespace-nowrap text-navy">
             Đăng nhập
           </Link>
           <div className="hidden shrink-0 sm:block">{call}</div>

@@ -12,6 +12,7 @@ import {
   tenTrangThaiHocTap,
 } from "@/lib/reports";
 import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { NutTaiFile } from "@/components/portal/tai-file";
 
 const C = { sign: "var(--color-sign)", go: "var(--color-go)", stop: "var(--color-stop)", marking: "var(--color-marking)", grey: "#9aa3ad" };
 const number = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
@@ -112,18 +113,18 @@ export default async function TrangBaoCaoQuanTri({ searchParams }: { searchParam
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-extrabold">Báo cáo</h1>
         <div className="flex flex-wrap gap-2">
-          <a
+          <NutTaiFile
             href="/api/export/excel?kind=students"
             className="inline-flex min-h-10 items-center rounded-md border border-go bg-go/10 px-4 py-2 text-sm font-semibold text-go hover:bg-go/20"
           >
             Xuất Excel học viên
-          </a>
-          <a
+          </NutTaiFile>
+          <NutTaiFile
             href="/api/export/excel?kind=dat"
             className="inline-flex min-h-10 items-center rounded-md border border-sign bg-sign/10 px-4 py-2 text-sm font-semibold text-sign hover:bg-sign/20"
           >
             Xuất Excel tiến độ DAT
-          </a>
+          </NutTaiFile>
         </div>
       </div>
       <nav aria-label="Khoảng thời gian" className="mt-4 flex flex-wrap gap-2">

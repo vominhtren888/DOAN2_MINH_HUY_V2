@@ -7,6 +7,7 @@ import type { DatEnrollment, DatEnrollmentDetail } from "@/lib/dat";
 import type { Vehicle } from "@/lib/practice";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { FormTeacherNhapDat } from "./form-nhap-dat";
+import { NutTaiFile } from "@/components/portal/tai-file";
 
 export default async function TrangDatGiaoVien() {
   taiTruoc("dat/progress");
@@ -35,13 +36,13 @@ export default async function TrangDatGiaoVien() {
             </span>
           </p>
         </div>
-        <a
+        <NutTaiFile
           href="/api/export/excel?kind=dat"
           className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100"
         >
           <FileSpreadsheet className="size-4" aria-hidden="true" />
           Xuất Excel tiến độ DAT
-        </a>
+        </NutTaiFile>
       </div>
 
       <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
