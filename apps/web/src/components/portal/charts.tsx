@@ -14,11 +14,13 @@ export function CotTheoThang({
   series,
   unit = "",
   stacked = true,
+  allowDecimals = true,
 }: {
   data: DongBieuDo[];
   series: Series[];
   unit?: string;
   stacked?: boolean;
+  allowDecimals?: boolean;
 }) {
   return (
     <div className="mt-3 h-64 w-full" aria-hidden="true">
@@ -26,7 +28,7 @@ export function CotTheoThang({
         <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} />
           <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-          <YAxis tick={{ fontSize: 12 }} tickFormatter={(v: number) => compact.format(v)} width={48} />
+          <YAxis allowDecimals={allowDecimals} tick={{ fontSize: 12 }} tickFormatter={(v: number) => compact.format(v)} width={48} />
           <Tooltip formatter={(v) => `${number.format(Number(v))}${unit}`} />
           {series.length > 1 ? <Legend /> : null}
           {series.map((s) => (

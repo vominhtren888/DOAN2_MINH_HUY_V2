@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { FileSpreadsheet, Info } from "lucide-react";
 import { BangTienDoDat, DanhSachPhienDat, TheTienDoDat, tenGoi } from "@/components/portal/dat";
-import { NhapDatHangLoat } from "@/components/portal/dat-bulk-import";
 import { gearbox } from "@/lib/api";
 import type { DatEnrollment, DatEnrollmentDetail } from "@/lib/dat";
 import type { Vehicle } from "@/lib/practice";
@@ -47,7 +46,6 @@ export default async function TrangDatGiaoVien() {
 
       <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
         <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Nhập dữ liệu DAT</h2>
-        <NhapDatHangLoat />
         <FormTeacherNhapDat
           enrollments={rows.map((e) => ({ id: e.id, label: `${e.student.user.name} — ${tenGoi(e)} (#${e.id})` }))}
           vehicles={vehicles

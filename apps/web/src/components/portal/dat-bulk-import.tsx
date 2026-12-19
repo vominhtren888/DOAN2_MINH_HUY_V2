@@ -41,11 +41,19 @@ const statusClass: Record<PreviewRow["status"], string> = {
   ERROR: "text-stop font-semibold",
 };
 
-export function NhapDatHangLoat() {
+export function NhapDatHangLoat({
+  controlledOpen,
+  hideButtons = false,
+}: {
+  controlledOpen?: boolean;
+  hideButtons?: boolean;
+} = {}) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = setInternalOpen;
   const [pending, setPending] = useState(false);
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -95,26 +103,28 @@ export function NhapDatHangLoat() {
   };
 
   return (
-    <div className="mt-4">
-      <div className="flex flex-wrap gap-2">
-        <NutTaiFile
-          href="/api/dat/template"
-          className="inline-flex min-h-11 items-center rounded-md border border-sign bg-white px-4 py-2 font-semibold text-sign hover:bg-sign/5"
-        >
-          Tải file Excel mẫu (.xlsx)
-        </NutTaiFile>
-        <button
-          type="button"
-          className="min-h-11 rounded-md border border-navy bg-navy px-4 py-2 font-semibold text-white hover:opacity-95"
-          aria-expanded={open}
-          onClick={() => {
-            setOpen((v) => !v);
-            setError(null);
-          }}
-        >
-          {open ? "Đóng nhập Excel hàng loạt" : "Nhập DAT bằng Excel"}
-        </button>
-      </div>
+    <div className={hideButtons ? "" : "mt-4"}>
+      {hideButtons ? null : (
+        <div className="flex flex-wrap gap-2">
+          <NutTaiFile
+            href="/api/dat/template"
+            className="inline-flex min-h-11 items-center rounded-md border border-sign bg-white px-4 py-2 font-semibold text-sign hover:bg-sign/5"
+          >
+            Tải file Excel mẫu (.xlsx)
+          </NutTaiFile>
+          <button
+            type="button"
+            className="min-h-11 rounded-md border border-navy bg-navy px-4 py-2 font-semibold text-white hover:opacity-95"
+            aria-expanded={open}
+            onClick={() => {
+              setOpen((v) => !v);
+              setError(null);
+            }}
+          >
+            {open ? "Đóng nhập Excel hàng loạt" : "Nhập DAT bằng Excel"}
+          </button>
+        </div>
+      )}
 
       {success ? (
         <p role="status" className="mt-3 rounded-md border border-go bg-go/10 p-3 font-semibold text-go">

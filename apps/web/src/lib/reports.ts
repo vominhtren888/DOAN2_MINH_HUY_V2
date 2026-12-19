@@ -1,4 +1,4 @@
-export type TheoThang = { month: string; key: string | null; value: number };
+export type TheoThang = { month?: string; thang?: string; key: string | null; value: number };
 export type Count = { key: string; value: number };
 
 export type BaoCaoQuanTri = {
@@ -35,7 +35,7 @@ export function soThangTu(from: string) {
 export function pivot(rows: TheoThang[], months: string[], keys: string[]): DongBieuDo[] {
   return months.map((month) => ({
     month: `${month.slice(5)}/${month.slice(2, 4)}`,
-    ...Object.fromEntries(keys.map((k) => [k, rows.find((r) => r.month === month && (r.key ?? "value") === k)?.value ?? 0])),
+    ...Object.fromEntries(keys.map((k) => [k, rows.find((r) => (r.month ?? r.thang) === month && (r.key ?? "value") === k)?.value ?? 0])),
   }));
 }
 
@@ -45,9 +45,9 @@ export const tenTrangThaiDangKy: Record<string, string> = {
   DOCUMENTS_PENDING: "Chờ bổ sung hồ sơ",
   DOCUMENTS_RECEIVED: "Đã nhận đủ hồ sơ",
   APPROVED: "Đã duyệt",
-  ASSIGNED: "Đã ghi danh",
+  ASSIGNED: "Đã xếp lớp",
   REJECTED: "Từ chối",
-  CANCELLED: "Hủy",
+  CANCELLED: "Đã hủy",
 };
 
 export const tenTrangThaiHocTap: Record<string, string> = {

@@ -16,7 +16,7 @@ import { TheLichHoc } from "@/components/portal/practice";
 import type { DatEnrollment } from "@/lib/dat";
 import { type Schedule, sapToi } from "@/lib/practice";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
-import { alertsOf, requestStatusName, STALL_DAYS, type StudentRow, type TeacherRequest } from "@/lib/teacher";
+import { alertsOf, requestStatusName, type StudentRow, type TeacherRequest } from "@/lib/teacher";
 import { NutXacNhan } from "../practice-actions";
 import { NutTaiFile } from "@/components/portal/tai-file";
 
@@ -261,7 +261,7 @@ export default async function BangDieuKhienGiaoVien() {
 
             <p className="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
               <Info className="size-3.5 shrink-0 text-slate-400" aria-hidden="true" />
-              <span>Mốc cảnh báo {STALL_DAYS} ngày là tạm tính, trung tâm chưa chốt (CHỜ XÁC NHẬN).</span>
+              <span>Hệ thống tự động nhắc tiến độ cho học viên đang học chưa hoàn thành đủ mốc lý thuyết hoặc DAT.</span>
             </p>
           </section>
         </div>

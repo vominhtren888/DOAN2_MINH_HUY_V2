@@ -46,7 +46,8 @@ export function alertsOf(s: StudentRow, schedules: Schedule[], dat: DatEnrollmen
   const lastPractice = schedules
     .filter((x) => x.enrollment.id === s.id && x.session?.attendance === "PRESENT")
     .reduce((max, x) => Math.max(max, +new Date(x.startsAt)), 0);
-  if (now - lastPractice > STALL_DAYS * DAY) out.push(`Chưa có buổi thực hành nào trong ${STALL_DAYS} ngày`);
+  const datDone = !!dat?.counted.done;
+  if (!datDone && now - lastPractice > STALL_DAYS * DAY) out.push(`Chưa có buổi thực hành nào trong ${STALL_DAYS} ngày`);
   if (dat?.requirement && dat.counted.km === 0) out.push("Chưa có phiên DAT đã xác minh");
   return out;
 }

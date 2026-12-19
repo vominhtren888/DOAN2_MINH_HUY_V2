@@ -2,12 +2,19 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Download, FileSpreadsheet, Plus } from "lucide-react";
+import { NhapDatHangLoat } from "@/components/portal/dat-bulk-import";
 import { Field, input } from "@/components/portal/form";
+import { NutTaiFile } from "@/components/portal/tai-file";
 import { send } from "@/lib/send";
 
 const select = `${input} min-h-12 font-normal`;
 const primaryBtn =
-  "min-h-12 w-full rounded-md bg-[#0279b8] px-5 py-3 text-base font-semibold text-white hover:opacity-95 disabled:opacity-60 sm:w-auto";
+  "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-[#0279b8] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-95 disabled:opacity-60";
+const secondaryBtn =
+  "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[#0279b8]/40 bg-sky-50 px-4 py-2.5 text-sm font-semibold text-[#0279b8] hover:bg-sky-100";
+const outlineBtn =
+  "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50";
 
 const toIso = (local: string) => new Date(local).toISOString();
 
@@ -21,26 +28,48 @@ export function FormTeacherNhapDat({
   vehicles: Option[];
 }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<"none" | "manual" | "excel">("none");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState("");
-
-  if (!enrollments.length) return null;
+  const open = mode === "manual";
 
   return (
-    <div className="mt-6">
-      <button
-        type="button"
-        className={primaryBtn}
-        aria-expanded={open}
-        onClick={() => {
-          setOpen((v) => !v);
-          setError(null);
-        }}
-      >
-        {open ? "Đóng form nhập DAT" : "Nhập phiên DAT"}
-      </button>
+    <div className="mt-4">
+      <div className="flex flex-wrap items-center gap-3">
+        {enrollments.length ? (
+          <button
+            type="button"
+            className={primaryBtn}
+            aria-expanded={open}
+            onClick={() => {
+              setMode((m) => (m === "manual" ? "none" : "manual"));
+              setError(null);
+            }}
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            {open ? "Đóng form nhập DAT" : "Nhập phiên DAT"}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className={mode === "excel" ? primaryBtn : secondaryBtn}
+          aria-expanded={mode === "excel"}
+          onClick={() => {
+            setMode((m) => (m === "excel" ? "none" : "excel"));
+            setError(null);
+          }}
+        >
+          <FileSpreadsheet className="size-4" aria-hidden="true" />
+          {mode === "excel" ? "Đóng nhập Excel hàng loạt" : "Nhập DAT bằng Excel"}
+        </button>
+        <NutTaiFile href="/api/dat/template" className={outlineBtn}>
+          <Download className="size-4" aria-hidden="true" />
+          Tải file Excel mẫu (.xlsx)
+        </NutTaiFile>
+      </div>
+
+      <NhapDatHangLoat controlledOpen={mode === "excel"} hideButtons />
 
       <p role="status" className="mt-3 font-semibold text-go empty:hidden">
         {saved}
@@ -83,7 +112,7 @@ export function FormTeacherNhapDat({
                 return;
               }
               form.reset();
-              setOpen(false);
+              setMode("none");
               setSaved("Đã lưu phiên DAT và cộng thẳng vào tiến độ của học viên.");
               router.refresh();
             }}
@@ -161,7 +190,7 @@ export function FormTeacherNhapDat({
                 type="button"
                 className="min-h-12 w-full rounded-md border border-asphalt/30 px-5 py-3 text-base font-semibold text-asphalt sm:w-auto"
                 onClick={() => {
-                  setOpen(false);
+                  setMode("none");
                   setError(null);
                 }}
               >

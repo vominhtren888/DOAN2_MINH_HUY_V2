@@ -48,11 +48,11 @@ function DataTable({ rows, series, money = false }: { rows: DongBieuDo[]; series
   );
 }
 
-function Chart({ title, rows, series, unit, money, stacked }: { title: string; rows: DongBieuDo[]; series: Series[]; unit?: string; money?: boolean; stacked?: boolean }) {
+function Chart({ title, rows, series, unit, money, stacked, allowDecimals }: { title: string; rows: DongBieuDo[]; series: Series[]; unit?: string; money?: boolean; stacked?: boolean; allowDecimals?: boolean }) {
   return (
     <div className="mt-4 rounded-md border border-asphalt/20 p-4">
       <h3 className="font-bold">{title}</h3>
-      <CotTheoThang data={rows} series={series} unit={unit} stacked={stacked} />
+      <CotTheoThang data={rows} series={series} unit={unit} stacked={stacked} allowDecimals={allowDecimals} />
       <DataTable rows={rows} series={series} money={money} />
     </div>
   );
@@ -147,6 +147,7 @@ export default async function TrangBaoCaoQuanTri({ searchParams }: { searchParam
           title="Đăng ký và yêu cầu tư vấn"
           rows={admissions}
           stacked={false}
+          allowDecimals={false}
           series={[
             { key: "value", label: "Hồ sơ đăng ký", color: C.sign },
             { key: "consultations", label: "Yêu cầu tư vấn", color: C.marking },
@@ -158,13 +159,13 @@ export default async function TrangBaoCaoQuanTri({ searchParams }: { searchParam
       <section className="mt-8" aria-labelledby="r-learning">
         <h2 id="r-learning" className="text-xl font-bold">Học tập</h2>
         <Counts title="Học viên theo trạng thái đào tạo" rows={r.learning.enrollments} names={tenTrangThaiHocTap} />
-        <Chart title="Bài lý thuyết học viên bấm hoàn thành" rows={pivot(r.learning.lessons, m, ["value"])} series={one("Bài hoàn thành", C.sign)} />
-        <Chart title="Bài thi thử đã nộp" rows={pivot(r.learning.exams, m, ["PASSED", "FAILED"])} series={exams} />
+        <Chart title="Bài lý thuyết học viên bấm hoàn thành" rows={pivot(r.learning.lessons, m, ["value"])} series={one("Bài hoàn thành", C.sign)} allowDecimals={false} />
+        <Chart title="Bài thi thử đã nộp" rows={pivot(r.learning.exams, m, ["PASSED", "FAILED"])} series={exams} allowDecimals={false} />
       </section>
 
       <section className="mt-8" aria-labelledby="r-practice">
         <h2 id="r-practice" className="text-xl font-bold">Thực hành</h2>
-        <Chart title="Buổi thực hành đã ghi nhận" rows={pivot(r.practice, m, ["PRESENT", "EXCUSED", "ABSENT"])} series={practice} />
+        <Chart title="Buổi thực hành đã ghi nhận" rows={pivot(r.practice, m, ["PRESENT", "EXCUSED", "ABSENT"])} series={practice} allowDecimals={false} />
       </section>
 
       <section className="mt-8" aria-labelledby="r-dat">

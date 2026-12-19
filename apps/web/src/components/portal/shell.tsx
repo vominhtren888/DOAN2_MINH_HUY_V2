@@ -145,8 +145,8 @@ async function ThanhBen({ roles }: { roles: Role[] }) {
   const groups = menuGroupsFor(user.role, user.daKichHoat === false);
   const flat = groups.flatMap((g) => g.items);
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-4">
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 pb-4">
         <div className="flex items-center gap-2.5">
           <span className="inline-flex size-9 items-center justify-center rounded-lg bg-sky-500/20 text-sky-200 ring-1 ring-sky-300/30">
             <Car className="size-5" aria-hidden="true" />
@@ -161,7 +161,7 @@ async function ThanhBen({ roles }: { roles: Role[] }) {
         </div>
       </div>
 
-      <div className="mt-4 flex items-center gap-3 rounded-xl bg-white/8 p-2.5 ring-1 ring-white/10">
+      <div className="mt-4 flex shrink-0 items-center gap-3 rounded-xl bg-white/8 p-2.5 ring-1 ring-white/10">
         <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-marking text-xs font-extrabold text-navy shadow-sm">
           {initials(user.name)}
         </span>
@@ -175,7 +175,7 @@ async function ThanhBen({ roles }: { roles: Role[] }) {
 
       <MenuChucNang items={flat} groups={groups} khoa={user.daKichHoat === false} />
 
-      <div className="mt-4 border-t border-white/10 pt-3 md:mt-auto">
+      <div className="mt-4 shrink-0 border-t border-white/10 pt-3 md:mt-auto">
         <NutDangXuat />
       </div>
     </div>
@@ -199,7 +199,7 @@ async function ThanhTren({ roles }: { roles: Role[] }) {
 export function KhungCong({ roles = [], children }: { roles?: Role[]; children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-1 flex-col bg-slate-50 md:flex-row">
-      <aside className="bg-gradient-to-b from-[#0b3c59] to-[#082f49] p-4 text-white shadow-lg md:sticky md:top-0 md:flex md:h-screen md:w-64 md:shrink-0 md:flex-col md:self-start md:overflow-y-auto print:hidden">
+      <aside className="bg-gradient-to-b from-[#0b3c59] to-[#082f49] p-4 text-white shadow-lg md:sticky md:top-0 md:flex md:h-screen md:w-64 md:shrink-0 md:flex-col md:self-start md:overflow-hidden print:hidden">
         <Suspense fallback={<p className="font-extrabold text-white">Lái xe Minh Huy</p>}>
           <ThanhBen roles={roles} />
         </Suspense>

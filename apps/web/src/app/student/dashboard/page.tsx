@@ -212,33 +212,67 @@ export default async function BangDieuKhienHocVien() {
           <section className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
             <h2 className="text-base font-bold text-slate-900">Lộ trình học &amp; thi</h2>
             <ol className="mt-4 grid gap-3 sm:grid-cols-5">
-              {[
-                { label: "Hồ sơ", done: todo.length === 0, href: "/student/profile" },
-                { label: "Học phí", done: !!primaryFee && primaryFee.activated, href: "/student/payments" },
-                { label: "Lý thuyết", done: totalTheoryPct >= 100, href: "/student/theory" },
-                { label: "DAT", done: !!primaryDat?.counted.done, href: "/student/dat" },
-                { label: "Sát hạch", done: exams.some((e) => e.status === "APPROVED"), href: "/student/exam-schedule" },
-              ].map((step, i) => (
-                <li key={step.label}>
-                  <Link
-                    href={step.href}
-                    className={`flex h-full flex-col items-center justify-center rounded-xl border p-3 text-center transition-colors ${
-                      step.done
-                        ? "border-emerald-200 bg-emerald-50/70 text-emerald-800"
-                        : "border-slate-200 bg-slate-50/50 text-slate-600 hover:border-sky-300"
-                    }`}
-                  >
-                    <span
-                      className={`inline-flex size-7 items-center justify-center rounded-full text-xs font-bold ${
-                        step.done ? "bg-emerald-600 text-white" : "bg-white text-slate-500 ring-1 ring-slate-200"
+              {(() => {
+                const feePct =
+                  primaryFee && primaryFee.total > 0
+                    ? Math.min(100, Math.round((primaryFee.paid / primaryFee.total) * 100))
+                    : 0;
+                const feeDone = !!primaryFee && primaryFee.total > 0 && primaryFee.debt === 0;
+                const feePartial = !!primaryFee && primaryFee.paid > 0 && primaryFee.debt > 0;
+                const paidInstallments = primaryFee?.items?.filter((it) => it.paid).length ?? 0;
+                const feeSub = feePartial
+                  ? paidInstallments > 0
+                    ? `Đợt ${paidInstallments} (${feePct}%)`
+                    : `Đã đóng ${feePct}%`
+                  : undefined;
+
+                const steps: {
+                  label: string;
+                  done: boolean;
+                  partial?: boolean;
+                  subLabel?: string;
+                  href: string;
+                }[] = [
+                  { label: "Hồ sơ", done: todo.length === 0, href: "/student/profile" },
+                  { label: "Học phí", done: feeDone, partial: feePartial, subLabel: feeSub, href: "/student/payments" },
+                  { label: "Lý thuyết", done: totalTheoryPct >= 100, href: "/student/theory" },
+                  { label: "DAT", done: !!primaryDat?.counted.done, href: "/student/dat" },
+                  { label: "Sát hạch", done: exams.some((e) => e.status === "APPROVED"), href: "/student/exam-schedule" },
+                ];
+
+                return steps.map((step, i) => (
+                  <li key={step.label}>
+                    <Link
+                      href={step.href}
+                      className={`flex h-full flex-col items-center justify-center rounded-xl border p-3 text-center transition-colors ${
+                        step.done
+                          ? "border-emerald-200 bg-emerald-50/70 text-emerald-800"
+                          : step.partial
+                            ? "border-amber-300 bg-amber-50/70 text-amber-900 hover:border-amber-400"
+                            : "border-slate-200 bg-slate-50/50 text-slate-600 hover:border-sky-300"
                       }`}
                     >
-                      {step.done ? <CheckCircle2 className="size-4" aria-hidden="true" /> : i + 1}
-                    </span>
-                    <span className="mt-1.5 text-xs font-semibold">{step.label}</span>
-                  </Link>
-                </li>
-              ))}
+                      <span
+                        className={`inline-flex size-7 items-center justify-center rounded-full text-xs font-bold ${
+                          step.done
+                            ? "bg-emerald-600 text-white"
+                            : step.partial
+                              ? "bg-amber-500 text-white"
+                              : "bg-white text-slate-500 ring-1 ring-slate-200"
+                        }`}
+                      >
+                        {step.done ? <CheckCircle2 className="size-4" aria-hidden="true" /> : i + 1}
+                      </span>
+                      <span className="mt-1.5 text-xs font-semibold">{step.label}</span>
+                      {step.subLabel ? (
+                        <span className="mt-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                          {step.subLabel}
+                        </span>
+                      ) : null}
+                    </Link>
+                  </li>
+                ));
+              })()}
             </ol>
           </section>
 

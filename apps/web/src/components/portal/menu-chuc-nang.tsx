@@ -106,7 +106,7 @@ export function MenuChucNang({
   const displayGroups: MenuGroup[] = groups?.length ? groups : [{ title: "", items }];
 
   return (
-    <nav aria-label="Chức năng" className="mt-4 flex-1">
+    <nav aria-label="Chức năng" className="mt-4 min-h-0 flex-1 md:overflow-y-auto md:pr-1">
       <div className="flex gap-2 overflow-x-auto pb-1 md:block md:space-y-5 md:overflow-visible md:pb-0">
         {displayGroups.map((group, gIdx) => (
           <div key={group.title || gIdx} className="flex shrink-0 items-center gap-1 md:block">

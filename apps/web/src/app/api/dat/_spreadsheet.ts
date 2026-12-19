@@ -1,4 +1,3 @@
-import { createRequire } from "node:module";
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 
 export type CellScalar = string | number | null | undefined;
@@ -12,30 +11,6 @@ export type SheetInput = {
   /** Tự động căn độ rộng cột theo nội dung (mặc định bật khi có titleRows). */
   autoWidth?: boolean;
 };
-
-type XlsxModule = {
-  read: (data: Buffer, opts: Record<string, unknown>) => {
-    SheetNames: string[];
-    Sheets: Record<string, unknown>;
-  };
-  utils: {
-    sheet_to_json: (sheet: unknown, opts: Record<string, unknown>) => unknown[][];
-    book_new: () => unknown;
-    aoa_to_sheet: (rows: CellScalar[][]) => unknown;
-    book_append_sheet: (wb: unknown, ws: unknown, name: string) => void;
-  };
-  write: (wb: unknown, opts: Record<string, unknown>) => Buffer | Uint8Array;
-};
-
-function loadOptionalXlsx(): XlsxModule | null {
-  try {
-    const req = createRequire(import.meta.url);
-    const pkg = "xlsx";
-    return req(pkg) as XlsxModule;
-  } catch {
-    return null;
-  }
-}
 
 function decodeXml(s: string): string {
   return s
@@ -254,22 +229,6 @@ export function parseCsv(text: string): string[][] {
 }
 
 export function parseXlsx(buffer: Buffer): string[][] {
-  const xlsx = loadOptionalXlsx();
-  if (xlsx) {
-    let wb: ReturnType<XlsxModule["read"]>;
-    try {
-      wb = xlsx.read(buffer, { type: "buffer", cellDates: true });
-    } catch {
-      throw new Error("Không đọc được file Excel");
-    }
-    const first = wb.SheetNames[0];
-    if (!first) throw new Error("File Excel không có trang tính");
-    const raw = xlsx.utils.sheet_to_json(wb.Sheets[first], { header: 1, defval: "" });
-    return raw.map((r) =>
-      r.map((v) => (v instanceof Date ? v.toISOString().slice(0, 19) : v == null ? "" : String(v).trim())),
-    );
-  }
-
   let files: Map<string, Buffer>;
   try {
     files = unzipEntries(buffer);
@@ -334,14 +293,6 @@ export function parseXlsx(buffer: Buffer): string[][] {
 
 export function buildXlsx(sheets: SheetInput[]): Buffer {
   const safeSheets = sheets.length ? sheets : [{ name: "Bao_cao", rows: [] }];
-  const xlsx = loadOptionalXlsx();
-  if (xlsx) {
-    const wb = xlsx.utils.book_new();
-    for (const s of safeSheets) {
-      xlsx.utils.book_append_sheet(wb, xlsx.utils.aoa_to_sheet(s.rows), s.name.slice(0, 31));
-    }
-    return Buffer.from(xlsx.write(wb, { type: "buffer", bookType: "xlsx" }));
-  }
 
   const entries: { name: string; data: Buffer }[] = [];
   const xml = (s: string) => Buffer.from(s, "utf8");
