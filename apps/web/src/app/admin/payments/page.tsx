@@ -19,6 +19,7 @@ import {
 } from "@/lib/payments";
 import { type PhiQuanTri, mauDenHan, mucDenHan, chuDenHan, day, tenLoaiPhi, type CanhBaoHocPhi } from "@/lib/groupa";
 import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { supabaseServer } from "@/lib/supabase";
 import { FormHocPhi } from "./fee-plan-form";
 
 type Search = Promise<Record<string, string | undefined>>;
@@ -62,15 +63,261 @@ export default async function TrangThanhToanQuanTri({ searchParams }: { searchPa
   );
 }
 
+type CohortGroup = {
+  key: string;
+  label: string;
+  subtitle: string;
+  startDate: string;
+  isTest: boolean;
+  isOpen: boolean;
+  rows: FeeSummary[];
+  debt: number;
+  paidCount: number;
+};
+
+const fmtDate = (iso: string | null | undefined) => {
+  if (!iso) return "";
+  const [y, m, d] = iso.slice(0, 10).split("-");
+  return y && m && d ? `${d}/${m}/${y}` : iso;
+};
+
+function debtsHref(khoa: string, q: string, only: string | undefined) {
+  const sp = new URLSearchParams({ tab: "debts" });
+  if (khoa) sp.set("khoa", khoa);
+  if (q) sp.set("q", q);
+  if (only === "debt") sp.set("only", "debt");
+  return `/admin/payments?${sp}`;
+}
+
+function BangCongNo({ rows }: { rows: FeeSummary[] }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left">
+        <thead>
+          <tr className="border-b-2 border-navy">
+            <Th>Hồ sơ</Th>
+            <Th>Gói học</Th>
+            <Th>Tổng học phí</Th>
+            <Th>Đợt 1</Th>
+            <Th>Đợt 2</Th>
+            <Th>Còn nợ</Th>
+            <Th>Trạng thái</Th>
+            <Th>Giao dịch / Hóa đơn</Th>
+            <Th>Thu tiền</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const overall = trangThaiTongThe(r);
+            const dot1 = r.items.find((i) => i.installment === 1);
+            const dot2 = r.items.find((i) => i.installment === 2);
+            const latestOf = (inst: number) => {
+              const matched = r.payments.filter(
+                (p) => p.status === "PAID" && (p.installment === inst || p.installment === null),
+              );
+              return matched[matched.length - 1];
+            };
+            const pay1 = latestOf(1);
+            const pay2 = latestOf(2);
+            return (
+              <tr key={r.id} className="border-b border-asphalt/20 align-top">
+                <td className="p-2">
+                  <p className="font-semibold">{r.fullName}</p>
+                  <p className="text-sm">{r.code}</p>
+                </td>
+                <td className="p-2">{goiCua(r.course)}</td>
+                <td className="p-2 font-semibold">{vnd(r.total)}</td>
+                <td className="p-2 text-sm">
+                  {dot1 ? (
+                    <>
+                      <p className={dot1.paid ? "font-semibold text-go" : ""}>
+                        {vnd(dot1.paidAmount)} / {vnd(dot1.amount)}
+                      </p>
+                      {pay1 ? (
+                        <p className="text-xs text-asphalt/70">
+                          {dateTime.format(new Date(pay1.paidAt ?? pay1.createdAt))} · {channelName[pay1.channel]}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-asphalt/60">Chưa đóng</p>
+                      )}
+                    </>
+                  ) : "-"}
+                </td>
+                <td className="p-2 text-sm">
+                  {dot2 ? (
+                    <>
+                      <p className={dot2.paid ? "font-semibold text-go" : ""}>
+                        {vnd(dot2.paidAmount)} / {vnd(dot2.amount)}
+                      </p>
+                      {pay2 ? (
+                        <p className="text-xs text-asphalt/70">
+                          {dateTime.format(new Date(pay2.paidAt ?? pay2.createdAt))} · {channelName[pay2.channel]}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-asphalt/60">Chưa đóng</p>
+                      )}
+                    </>
+                  ) : "-"}
+                </td>
+                <td className={`p-2 font-semibold ${r.debt ? "text-stop" : "text-go"}`}>
+                  {vnd(r.debt)}
+                  {r.overpaid ? <p className="text-sm text-stop">Thừa {vnd(r.overpaid)}</p> : null}
+                </td>
+                <td className="p-2">
+                  <span className={`inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-bold ${overall.className}`}>
+                    {overall.label}
+                  </span>
+                </td>
+                <td className="p-2 text-sm">
+                  {r.paid > 0 ? (
+                    <p className="mb-1">
+                      <a href={`/api/payments/invoice?registrationId=${r.id}`} className="font-semibold text-go underline">
+                        Xuất hóa đơn PDF (tổng hợp)
+                      </a>
+                    </p>
+                  ) : null}
+                  {r.payments.length ? (
+                    <ul className="space-y-1">
+                      {r.payments.map((p) => (
+                        <li key={p.id}>
+                          {installmentName(p.installment)}, {channelName[p.channel]}:{" "}
+                          <span className={statusColor[p.status]}>{tenTrangThai[p.status]}</span>
+                          {p.status === "PAID" ? (
+                            <>
+                              {" "}
+                              <Link href={`/admin/payments/receipts/${p.id}`} className="text-sign underline">xem</Link>
+                              {" · "}
+                              <a href={`/api/payments/invoice?paymentId=${p.id}`} className="font-semibold text-go underline">PDF</a>
+                              {p.channel === "CASH" ? <NutHuyPhieuThu paymentId={p.id} /> : null}
+                            </>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    "-"
+                  )}
+                </td>
+                <td className="p-2"><HanhDongThuTien fee={r} /></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 async function Debts({ params }: { params: Record<string, string | undefined> }) {
+  const sb = await supabaseServer();
   const all = await layDuLieuXacThuc<FeeSummary[]>("admin/payments/debts");
-  const q = params.q?.trim().toLowerCase() ?? "";
-  const rows = all.filter(
+  const ids = all.map((r) => r.id);
+  const [regsRes, intakesRes, classesRes] = await Promise.all([
+    ids.length
+      ? sb.from("registrations").select("id,intakeId").in("id", ids)
+      : Promise.resolve({ data: [] as { id: number; intakeId: number | null }[] }),
+    sb.from("intakes").select("id,licenseClassCode,startDate,status"),
+    sb.from("classes").select("id,code,name,licenseClassCode,intakeId,startDate"),
+  ]);
+
+  const regIntake = new Map((regsRes.data ?? []).map((r) => [r.id, r.intakeId]));
+  const intakeById = new Map((intakesRes.data ?? []).map((i) => [i.id, i]));
+  const classesByIntake = new Map<number, { name: string; code: string; licenseClassCode: string }[]>();
+  for (const c of classesRes.data ?? []) {
+    if (c.intakeId == null) continue;
+    const arr = classesByIntake.get(c.intakeId) ?? [];
+    arr.push(c);
+    classesByIntake.set(c.intakeId, arr);
+  }
+
+  const cohortOf = (r: FeeSummary) => {
+    const intakeId = regIntake.get(r.id);
+    if (intakeId == null) {
+      return { key: "chua-xep-khoa", label: "Chưa xếp khóa", startDate: "", isTest: false, isOpen: false, licenseClass: r.course.licenseClassCode };
+    }
+    const intake = intakeById.get(intakeId);
+    const linked = classesByIntake.get(intakeId) ?? [];
+    const khoaMatch = linked.map((c) => c.name.match(/^(Khóa\s+\d+)/i)?.[1]).find(Boolean);
+    const startDate = intake?.startDate ?? "";
+    const isOpen = intake?.status === "OPEN";
+    if (khoaMatch) {
+      return {
+        key: `khoa-${khoaMatch.replace(/\D+/g, "")}`,
+        label: khoaMatch,
+        startDate,
+        isTest: false,
+        isOpen,
+        licenseClass: intake?.licenseClassCode ?? r.course.licenseClassCode,
+      };
+    }
+    const firstClass = linked[0];
+    const isTest = Boolean(firstClass?.code.startsWith("TEST-") || firstClass?.name.includes("[TEST]"));
+    return {
+      key: `intake-${intakeId}`,
+      label: firstClass?.name ?? `Hạng ${intake?.licenseClassCode ?? r.course.licenseClassCode} (${fmtDate(startDate)})`,
+      startDate,
+      isTest,
+      isOpen,
+      licenseClass: intake?.licenseClassCode ?? r.course.licenseClassCode,
+    };
+  };
+
+  const rawQ = params.q?.trim() ?? "";
+  const q = rawQ.toLowerCase();
+  const baseRows = all.filter(
     (r) =>
       (params.only !== "debt" || r.debt > 0) &&
       (!q || [r.code, r.fullName, r.phone].some((v) => v.toLowerCase().includes(q))),
   );
-  const debt = rows.reduce((sum, r) => sum + r.debt, 0);
+
+  // Gom nhóm toàn bộ baseRows theo khóa để hiển thị số lượng trên nút chọn khóa
+  const groupMap = new Map<string, CohortGroup & { classesSet: Set<string> }>();
+  for (const r of baseRows) {
+    const info = cohortOf(r);
+    const cur: CohortGroup & { classesSet: Set<string> } = groupMap.get(info.key) ?? {
+      key: info.key,
+      label: info.label,
+      subtitle: "",
+      startDate: info.startDate,
+      isTest: info.isTest,
+      isOpen: info.isOpen,
+      rows: [],
+      debt: 0,
+      paidCount: 0,
+      classesSet: new Set<string>(),
+    };
+    cur.rows.push(r);
+    cur.debt += r.debt;
+    if (r.debt === 0) cur.paidCount += 1;
+    if (info.isOpen) cur.isOpen = true;
+    if (info.startDate && (!cur.startDate || info.startDate > cur.startDate)) cur.startDate = info.startDate;
+    cur.classesSet.add(info.licenseClass);
+    groupMap.set(info.key, cur);
+  }
+
+  const allGroups: CohortGroup[] = [...groupMap.values()]
+    .map(({ classesSet, ...g }) => ({
+      ...g,
+      subtitle: [
+        g.startDate ? `Khai giảng ${fmtDate(g.startDate)}` : "",
+        classesSet.size ? `Hạng ${[...classesSet].sort().join(", ")}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    }))
+    .sort((a, b) => {
+      if (a.isTest !== b.isTest) return a.isTest ? 1 : -1;
+      if (a.key === "chua-xep-khoa") return 1;
+      if (b.key === "chua-xep-khoa") return -1;
+      return b.startDate.localeCompare(a.startDate) || a.label.localeCompare(b.label, "vi");
+    });
+
+  const selectedKhoa = params.khoa && allGroups.some((g) => g.key === params.khoa) ? params.khoa : "";
+  const visibleGroups = selectedKhoa ? allGroups.filter((g) => g.key === selectedKhoa) : allGroups;
+  const visibleCount = visibleGroups.reduce((sum, g) => sum + g.rows.length, 0);
+  const visibleDebt = visibleGroups.reduce((sum, g) => sum + g.debt, 0);
+  const autoOpenAll = Boolean(selectedKhoa || q || visibleGroups.length === 1);
+
   return (
     <section className="mt-6" aria-label="Công nợ">
       <form method="get" className="flex flex-wrap items-end gap-4">
@@ -79,129 +326,94 @@ async function Debts({ params }: { params: Record<string, string | undefined> })
           Tìm mã hồ sơ, tên, SĐT
           <input name="q" defaultValue={params.q ?? ""} className={field} />
         </label>
+        <label className="block font-semibold">
+          Khóa học
+          <select name="khoa" defaultValue={selectedKhoa} className={field}>
+            <option value="">Tất cả các khóa ({baseRows.length})</option>
+            {allGroups.map((g) => (
+              <option key={g.key} value={g.key}>
+                {g.label} ({g.rows.length})
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="flex items-center gap-2 font-semibold">
           <input type="checkbox" name="only" value="debt" defaultChecked={params.only === "debt"} className="size-5" />
           Chỉ hồ sơ còn nợ
         </label>
         <button type="submit" className={submit}>Lọc</button>
       </form>
+
+      {allGroups.length > 1 ? (
+        <div className="mt-4 flex flex-wrap gap-2" aria-label="Chọn nhanh theo khóa">
+          <Link
+            href={debtsHref("", rawQ, params.only)}
+            className={`rounded-full border px-3 py-1.5 text-sm font-semibold transition ${
+              !selectedKhoa ? "border-navy bg-navy text-white" : "border-asphalt/30 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            Tất cả ({baseRows.length})
+          </Link>
+          {allGroups.map((g) => {
+            const active = selectedKhoa === g.key;
+            return (
+              <Link
+                key={g.key}
+                href={debtsHref(g.key, rawQ, params.only)}
+                className={`rounded-full border px-3 py-1.5 text-sm font-semibold transition ${
+                  active ? "border-[#0279b8] bg-[#0279b8] text-white" : "border-asphalt/30 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                {g.label} <span className={active ? "text-white/90" : "text-slate-500"}>({g.rows.length})</span>
+              </Link>
+            );
+          })}
+        </div>
+      ) : null}
+
       <p className="mt-4 font-semibold">
-        {rows.length} hồ sơ, tổng còn phải thu {vnd(debt)}.
+        {visibleCount} hồ sơ{selectedKhoa ? ` (${visibleGroups[0]?.label})` : ` chia theo ${visibleGroups.length} khóa`}, tổng còn phải thu {vnd(visibleDebt)}.
       </p>
-      {rows.length ? (
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="border-b-2 border-navy">
-                <Th>Hồ sơ</Th>
-                <Th>Gói học</Th>
-                <Th>Tổng học phí</Th>
-                <Th>Đợt 1</Th>
-                <Th>Đợt 2</Th>
-                <Th>Còn nợ</Th>
-                <Th>Trạng thái</Th>
-                <Th>Giao dịch / Hóa đơn</Th>
-                <Th>Thu tiền</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => {
-                const overall = trangThaiTongThe(r);
-                const dot1 = r.items.find((i) => i.installment === 1);
-                const dot2 = r.items.find((i) => i.installment === 2);
-                const latestOf = (inst: number) => {
-                  const matched = r.payments.filter(
-                    (p) => p.status === "PAID" && (p.installment === inst || p.installment === null),
-                  );
-                  return matched[matched.length - 1];
-                };
-                const pay1 = latestOf(1);
-                const pay2 = latestOf(2);
-                return (
-                <tr key={r.id} className="border-b border-asphalt/20 align-top">
-                  <td className="p-2">
-                    <p className="font-semibold">{r.fullName}</p>
-                    <p className="text-sm">{r.code}</p>
-                  </td>
-                  <td className="p-2">{goiCua(r.course)}</td>
-                  <td className="p-2 font-semibold">{vnd(r.total)}</td>
-                  <td className="p-2 text-sm">
-                    {dot1 ? (
-                      <>
-                        <p className={dot1.paid ? "font-semibold text-go" : ""}>
-                          {vnd(dot1.paidAmount)} / {vnd(dot1.amount)}
-                        </p>
-                        {pay1 ? (
-                          <p className="text-xs text-asphalt/70">
-                            {dateTime.format(new Date(pay1.paidAt ?? pay1.createdAt))} · {channelName[pay1.channel]}
-                          </p>
-                        ) : (
-                          <p className="text-xs text-asphalt/60">Chưa đóng</p>
-                        )}
-                      </>
-                    ) : "-"}
-                  </td>
-                  <td className="p-2 text-sm">
-                    {dot2 ? (
-                      <>
-                        <p className={dot2.paid ? "font-semibold text-go" : ""}>
-                          {vnd(dot2.paidAmount)} / {vnd(dot2.amount)}
-                        </p>
-                        {pay2 ? (
-                          <p className="text-xs text-asphalt/70">
-                            {dateTime.format(new Date(pay2.paidAt ?? pay2.createdAt))} · {channelName[pay2.channel]}
-                          </p>
-                        ) : (
-                          <p className="text-xs text-asphalt/60">Chưa đóng</p>
-                        )}
-                      </>
-                    ) : "-"}
-                  </td>
-                  <td className={`p-2 font-semibold ${r.debt ? "text-stop" : "text-go"}`}>
-                    {vnd(r.debt)}
-                    {r.overpaid ? <p className="text-sm text-stop">Thừa {vnd(r.overpaid)}</p> : null}
-                  </td>
-                  <td className="p-2">
-                    <span className={`inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-bold ${overall.className}`}>
-                      {overall.label}
+
+      {visibleGroups.length ? (
+        <div className="mt-4 space-y-4">
+          {visibleGroups.map((g, idx) => (
+            <details
+              key={g.key}
+              open={autoOpenAll || idx === 0}
+              className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
+            >
+              <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 bg-slate-50 px-4 py-3 hover:bg-slate-100">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-base font-bold text-slate-900">{g.label}</span>
+                  {g.isTest ? (
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                      Dữ liệu test
                     </span>
-                  </td>
-                  <td className="p-2 text-sm">
-                    {r.paid > 0 ? (
-                      <p className="mb-1">
-                        <a href={`/api/payments/invoice?registrationId=${r.id}`} className="font-semibold text-go underline">
-                          Xuất hóa đơn PDF (tổng hợp)
-                        </a>
-                      </p>
-                    ) : null}
-                    {r.payments.length ? (
-                      <ul className="space-y-1">
-                        {r.payments.map((p) => (
-                          <li key={p.id}>
-                            {installmentName(p.installment)}, {channelName[p.channel]}:{" "}
-                            <span className={statusColor[p.status]}>{tenTrangThai[p.status]}</span>
-                            {p.status === "PAID" ? (
-                              <>
-                                {" "}
-                                <Link href={`/admin/payments/receipts/${p.id}`} className="text-sign underline">xem</Link>
-                                {" · "}
-                                <a href={`/api/payments/invoice?paymentId=${p.id}`} className="font-semibold text-go underline">PDF</a>
-                                {p.channel === "CASH" ? <NutHuyPhieuThu paymentId={p.id} /> : null}
-                              </>
-                            ) : null}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      "-"
-                    )}
-                  </td>
-                  <td className="p-2"><HanhDongThuTien fee={r} /></td>
-                </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                  ) : g.isOpen ? (
+                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
+                      Đang mở
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                      Đã đóng
+                    </span>
+                  )}
+                  {g.subtitle ? <span className="text-sm text-slate-500">{g.subtitle}</span> : null}
+                </div>
+                <div className="flex flex-wrap items-center gap-3 text-sm">
+                  <span className="font-semibold text-slate-700">{g.rows.length} hồ sơ</span>
+                  <span className="text-slate-500">Đủ HP: {g.paidCount}/{g.rows.length}</span>
+                  <span className={`font-bold ${g.debt > 0 ? "text-stop" : "text-go"}`}>
+                    {g.debt > 0 ? `Còn nợ ${vnd(g.debt)}` : "Đã thu đủ"}
+                  </span>
+                </div>
+              </summary>
+              <div className="border-t border-slate-200 p-3">
+                <BangCongNo rows={g.rows} />
+              </div>
+            </details>
+          ))}
         </div>
       ) : (
         <p className="mt-4">Không có hồ sơ nào.</p>

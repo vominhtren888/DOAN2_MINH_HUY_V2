@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Download, FileSpreadsheet, Plus } from "lucide-react";
 import { NhapDatHangLoat } from "@/components/portal/dat-bulk-import";
+import { ChonHocVien } from "@/components/portal/dat-search";
 import { Field, input } from "@/components/portal/form";
 import { NutTaiFile } from "@/components/portal/tai-file";
 import { send } from "@/lib/send";
@@ -117,16 +118,12 @@ export function FormTeacherNhapDat({
               router.refresh();
             }}
           >
-            <label className="block font-semibold">
-              Học viên (đang phụ trách, đã kích hoạt)
-              <select name="enrollmentId" className={select} required>
-                {enrollments.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <ChonHocVien
+              name="enrollmentId"
+              label="Học viên (đang phụ trách, đã kích hoạt)"
+              options={enrollments}
+              selectClassName={select}
+            />
 
             <label className="block font-semibold">
               Xe tập lái (tùy chọn)

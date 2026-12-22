@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 
 // Gửi bằng điều hướng mềm (router.push) để không tải lại cả trang
-export function OTim({ q, hang, top }: { q: string; hang: string; top: boolean }) {
+export function OTim({ q, top }: { q: string; top: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   return (
@@ -16,7 +16,6 @@ export function OTim({ q, hang, top }: { q: string; hang: string; top: boolean }
         const p = new URLSearchParams();
         const v = String(new FormData(e.currentTarget).get("q") ?? "").trim();
         if (v) p.set("q", v);
-        if (hang) p.set("hang", hang);
         if (top) p.set("top", "1");
         start(() => router.push(`/student/theory?${p}`));
       }}

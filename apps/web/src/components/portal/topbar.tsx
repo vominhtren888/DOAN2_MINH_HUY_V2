@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Award, ClipboardCheck, CreditCard, FileSpreadsheet, HelpCircle } from "lucide-react";
+import { Award, ClipboardCheck, CreditCard, FileSpreadsheet, HelpCircle, TrendingUp } from "lucide-react";
 import type { Role } from "@/lib/roles";
 import type { MenuItem } from "./menu-chuc-nang";
 
@@ -67,6 +67,13 @@ export function TopbarPortal({
               </Link>
             ) : (
               <>
+                <Link
+                  href="/student/progress"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <TrendingUp className="size-3.5 text-emerald-600" aria-hidden="true" />
+                  Tiến độ bản thân
+                </Link>
                 <Link
                   href="/student/practice-questions"
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"

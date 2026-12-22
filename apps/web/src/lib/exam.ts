@@ -80,3 +80,22 @@ export function verdict(row: Pick<AttemptRow, "submittedAt" | "passed" | "failed
   if (row.passed) return "Đạt";
   return row.failedCritical ? "Không đạt (sai câu điểm liệt)" : "Không đạt";
 }
+
+/** Tính tiến độ hoàn thành bộ đề thi thử theo hạng (dùng chung cho Dashboard và Tiến độ học). */
+export function tienDoBoDe(
+  overview: ClassOverview[],
+  attempts: AttemptRow[],
+  licenseClassCode: string,
+): { done: number; passed: number; total: number } {
+  const papers = overview.find((x) => x.licenseClassCode === licenseClassCode)?.papers ?? [];
+  const doneAttempts = attempts.filter(
+    (a) => a.submittedAt && a.paper && a.examConfig.licenseClassCode === licenseClassCode,
+  );
+  const submittedNumbers = new Set(doneAttempts.map((a) => a.paper!.number));
+  const passedNumbers = new Set(doneAttempts.filter((a) => a.passed).map((a) => a.paper!.number));
+  return {
+    done: papers.filter((p) => submittedNumbers.has(p.number)).length,
+    passed: papers.filter((p) => passedNumbers.has(p.number)).length,
+    total: papers.length,
+  };
+}

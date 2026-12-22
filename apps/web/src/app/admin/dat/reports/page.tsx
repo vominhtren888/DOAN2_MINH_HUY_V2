@@ -1,4 +1,4 @@
-import { BangTienDoDat } from "@/components/portal/dat";
+import { TienDoDatCoTimKiem } from "@/components/portal/dat-search";
 import { NhapDatHangLoat } from "@/components/portal/dat-bulk-import";
 import { type DatEnrollment, km } from "@/lib/dat";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
@@ -42,7 +42,9 @@ export default async function TrangBaoCaoDat() {
           </div>
         ))}
       </dl>
-      <BangTienDoDat rows={rows} />
+      <div className="mt-6">
+        <TienDoDatCoTimKiem rows={rows} />
+      </div>
     </>
   );
 }

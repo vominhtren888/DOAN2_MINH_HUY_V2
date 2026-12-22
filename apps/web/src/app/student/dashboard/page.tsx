@@ -11,12 +11,15 @@ import {
   GraduationCap,
   HelpCircle,
   Route,
+  TrendingUp,
   User,
 } from "lucide-react";
 import { KhungThongBao } from "@/components/portal/notifications";
 import { Bar } from "@/components/student/bar";
-import { gearbox, date } from "@/lib/api";
+import { BieuDoTienDoBanThan } from "@/components/student/progress-charts-lazy";
+import { gearbox, date, getExamOverview } from "@/lib/api";
 import type { DatEnrollment } from "@/lib/dat";
+import { type AttemptRow, tienDoBoDe } from "@/lib/exam";
 import type { FeeSummary } from "@/lib/payments";
 import { vnd } from "@/lib/payments";
 import { type BoGiayTo, tenGiayTo, type DangKyThi, mauDenHan, mucDenHan, soNgayDen, chuDenHan, day } from "@/lib/groupa";
@@ -28,14 +31,16 @@ import { tenTrangThai } from "@/components/student/status";
 const night = { DONE: "Đã đủ", MISSING: "Chưa đủ", NO_DATA: "Chưa có dữ liệu" } as const;
 
 export default async function BangDieuKhienHocVien() {
-  taiTruoc("student/overview", "dat/progress", "student/documents", "student/exam-registrations", "payments/me");
+  taiTruoc("student/overview", "dat/progress", "student/documents", "student/exam-registrations", "payments/me", "student/exams");
   const user = await yeuCauDangNhap("STUDENT");
-  const [courses, dat, docs, exams, fees] = await Promise.all([
+  const [courses, dat, docs, exams, fees, examOverview, mockExams] = await Promise.all([
     layDuLieuXacThuc<Overview[]>("student/overview"),
     layDuLieuXacThuc<DatEnrollment[]>("dat/progress"),
     layDuLieuXacThuc<BoGiayTo[]>("student/documents"),
     layDuLieuXacThuc<DangKyThi[]>("student/exam-registrations"),
     layDuLieuXacThuc<FeeSummary[]>("payments/me").catch(() => [] as FeeSummary[]),
+    getExamOverview(),
+    layDuLieuXacThuc<{ attempts: AttemptRow[] }>("student/exams").catch(() => ({ attempts: [] as AttemptRow[] })),
   ]);
   const todo = docs.flatMap((s) => s.documents).filter((d) => d.status === "MISSING");
   const warns = exams.flatMap((e) => {
@@ -47,7 +52,10 @@ export default async function BangDieuKhienHocVien() {
   const primaryCourse = courses[0];
   const primaryDat = primaryCourse ? datOf.get(primaryCourse.id) : undefined;
   const primaryFee = fees[0];
-  const totalTheoryPct = primaryCourse ? percent(primaryCourse.theory.done, primaryCourse.theory.total) : 0;
+  const primaryMock = primaryCourse
+    ? tienDoBoDe(examOverview, mockExams.attempts, primaryCourse.registration.course.licenseClassCode)
+    : { done: 0, passed: 0, total: 0 };
+  const totalTheoryPct = percent(primaryMock.done, primaryMock.total);
   const datKmPct = primaryDat?.counted.kmPercent ?? 0;
 
   return (
@@ -124,21 +132,24 @@ export default async function BangDieuKhienHocVien() {
       {/* Hàng KPI Cards (4 cột) */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Link
-          href="/student/theory"
+          href="/student/exams"
           className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm transition-shadow hover:border-sky-300 hover:shadow-md"
         >
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Tiến độ lý thuyết</p>
               <p className="mt-2 text-2xl font-extrabold text-slate-900">
-                {primaryCourse ? `${primaryCourse.theory.done}/${primaryCourse.theory.total}` : "0/0"}
+                {primaryMock.done}/{primaryMock.total}
+                <span className="ml-1 text-sm font-semibold text-slate-400">đề</span>
               </p>
             </div>
             <span className="inline-flex size-10 items-center justify-center rounded-xl bg-sky-50 text-sky-600 ring-1 ring-sky-100">
               <BookOpen className="size-5" aria-hidden="true" />
             </span>
           </div>
-          <p className="mt-2 text-xs font-semibold text-sky-700">{totalTheoryPct}% hoàn thành</p>
+          <p className="mt-2 text-xs font-semibold text-sky-700">
+            {totalTheoryPct}% hoàn thành{primaryMock.passed > 0 ? ` · đạt ${primaryMock.passed} đề` : ""}
+          </p>
         </Link>
 
         <Link
@@ -205,6 +216,47 @@ export default async function BangDieuKhienHocVien() {
         </Link>
       </div>
 
+      {/* Biểu đồ trực quan Lý thuyết & DAT */}
+      {primaryCourse ? (
+        <section className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Biểu đồ tiến độ Lý thuyết &amp; DAT</h2>
+              <p className="text-xs text-slate-500">
+                Theo dõi trực quan số đề thi thử đã hoàn thành và số km đường trường đã xác minh.
+              </p>
+            </div>
+            <Link
+              href="/student/progress"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-100"
+            >
+              <TrendingUp className="size-3.5" aria-hidden="true" />
+              Xem trang Tiến độ bản thân
+              <ArrowRight className="size-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+          <BieuDoTienDoBanThan
+            compact
+            data={{
+              courseLabel: `Hạng ${primaryCourse.registration.course.licenseClassCode}, ${gearbox[primaryCourse.registration.course.transmission].toLowerCase()}`,
+              theory: primaryMock,
+              dat: primaryDat
+                ? {
+                    km: primaryDat.counted.km,
+                    minKm: primaryDat.requirement?.minKm ?? 0,
+                    kmPercent: primaryDat.counted.kmPercent ?? 0,
+                    hours: primaryDat.counted.hours,
+                    minHours: primaryDat.requirement?.minHours ?? 0,
+                    hoursPercent: primaryDat.counted.hoursPercent ?? 0,
+                    night: primaryDat.counted.night,
+                    done: primaryDat.counted.done,
+                  }
+                : null,
+            }}
+          />
+        </section>
+      ) : null}
+
       {/* Bố cục lưới 2 cột (8 / 4) */}
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
@@ -235,7 +287,16 @@ export default async function BangDieuKhienHocVien() {
                 }[] = [
                   { label: "Hồ sơ", done: todo.length === 0, href: "/student/profile" },
                   { label: "Học phí", done: feeDone, partial: feePartial, subLabel: feeSub, href: "/student/payments" },
-                  { label: "Lý thuyết", done: totalTheoryPct >= 100, href: "/student/theory" },
+                  {
+                    label: "Lý thuyết",
+                    done: primaryMock.total > 0 && primaryMock.done >= primaryMock.total,
+                    partial: primaryMock.done > 0 && primaryMock.done < primaryMock.total,
+                    subLabel:
+                      primaryMock.done > 0 && primaryMock.done < primaryMock.total
+                        ? `${primaryMock.done}/${primaryMock.total} đề`
+                        : undefined,
+                    href: "/student/exams",
+                  },
                   { label: "DAT", done: !!primaryDat?.counted.done, href: "/student/dat" },
                   { label: "Sát hạch", done: exams.some((e) => e.status === "APPROVED"), href: "/student/exam-schedule" },
                 ];
@@ -313,6 +374,7 @@ export default async function BangDieuKhienHocVien() {
             {courses.map((c) => {
               const d = datOf.get(c.id);
               const { course } = c.registration;
+              const mock = tienDoBoDe(examOverview, mockExams.attempts, course.licenseClassCode);
               return (
                 <section
                   key={c.id}
@@ -344,8 +406,8 @@ export default async function BangDieuKhienHocVien() {
                   <div className="mt-4 space-y-3">
                     <Bar
                       label="Lý thuyết"
-                      value={percent(c.theory.done, c.theory.total)}
-                      text={`${c.theory.done}/${c.theory.total} bài`}
+                      value={percent(mock.done, mock.total)}
+                      text={`${mock.done}/${mock.total} đề thi thử`}
                     />
                     <p className="text-sm text-slate-600">
                       <span className="font-semibold text-slate-800">Thực hành: </span>
@@ -406,6 +468,16 @@ export default async function BangDieuKhienHocVien() {
                   Thi thử
                 </span>
                 <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/student/progress"
+                className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"
+              >
+                <span className="flex items-center gap-2">
+                  <TrendingUp className="size-4 text-emerald-600" aria-hidden="true" />
+                  Tiến độ bản thân
+                </span>
+                <ArrowRight className="size-4 text-emerald-600" aria-hidden="true" />
               </Link>
               <Link
                 href="/student/theory"

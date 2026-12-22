@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ChonHocVien } from "@/components/portal/dat-search";
 import { button, Field, Form, input } from "@/components/portal/form";
 import {
   type AdminDatSession,
@@ -345,14 +346,12 @@ export function FormNhapTay({ enrollments, vehicles }: { enrollments: { id: numb
           return error;
         }}
       >
-        <label className="block font-semibold">
-          Học viên
-          <select name="enrollmentId" className={select} required>
-            {enrollments.map((e) => (
-              <option key={e.id} value={e.id}>{e.name} (#{e.id})</option>
-            ))}
-          </select>
-        </label>
+        <ChonHocVien
+          name="enrollmentId"
+          label="Học viên"
+          options={enrollments.map((e) => ({ id: e.id, label: `${e.name} (#${e.id})` }))}
+          selectClassName={select}
+        />
         <VehicleSelect vehicles={vehicles} name="vehicleId" />
         <Field label="Bắt đầu" name="startedAt" type="datetime-local" />
         <Field label="Kết thúc" name="endedAt" type="datetime-local" />

@@ -1,6 +1,7 @@
 import { tenVaiTro, type User } from "@/lib/roles";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { FormTaoNguoiDung, HanhDongNguoiDung } from "./user-forms";
+import { NhapTaiKhoanExcel } from "./import-users-excel";
 
 export default async function TrangNguoiDung() {
   taiTruoc("users");
@@ -10,6 +11,7 @@ export default async function TrangNguoiDung() {
     <>
       <h1 className="text-2xl font-extrabold">Tài khoản</h1>
       <FormTaoNguoiDung />
+      <NhapTaiKhoanExcel />
       <div className="mt-8 overflow-x-auto">
         <table className="w-full text-left">
           <thead>

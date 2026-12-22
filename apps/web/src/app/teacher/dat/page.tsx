@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { FileSpreadsheet, Info } from "lucide-react";
-import { BangTienDoDat, DanhSachPhienDat, TheTienDoDat, tenGoi } from "@/components/portal/dat";
+import { tenGoi } from "@/components/portal/dat";
+import { TienDoDatCoTimKiem } from "@/components/portal/dat-search";
 import { gearbox } from "@/lib/api";
 import type { DatEnrollment, DatEnrollmentDetail } from "@/lib/dat";
 import type { Vehicle } from "@/lib/practice";
@@ -54,35 +55,7 @@ export default async function TrangDatGiaoVien() {
         />
       </div>
 
-      <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
-        <h2 className="mb-2 text-base font-bold text-slate-900">Bảng tổng hợp tiến độ DAT</h2>
-        <BangTienDoDat rows={rows} />
-      </div>
-
-      {details.length ? (
-        <section className="space-y-4" aria-label="Chi tiết tiến độ và phiên DAT từng học viên">
-          <h2 className="text-lg font-bold text-slate-900">Chi tiết &amp; các phiên DAT theo học viên</h2>
-          {details.map((e) => (
-            <details
-              key={e.id}
-              open={e.datSessions.length > 0}
-              className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm"
-            >
-              <summary className="cursor-pointer text-base font-bold text-slate-900">
-                {e.student.user.name} — <span className="font-medium text-slate-600">{tenGoi(e)}</span>{" "}
-                <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
-                  {e.datSessions.length} phiên
-                </span>
-              </summary>
-              <div className="mt-4 border-t border-slate-100 pt-4">
-                <TheTienDoDat dat={e.dat} />
-                <h3 className="mt-6 text-sm font-bold uppercase tracking-wide text-slate-500">Các phiên DAT</h3>
-                <DanhSachPhienDat sessions={e.datSessions} />
-              </div>
-            </details>
-          ))}
-        </section>
-      ) : null}
+      <TienDoDatCoTimKiem rows={rows} details={details} />
     </div>
   );
 }
