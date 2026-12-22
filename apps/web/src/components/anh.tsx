@@ -6,7 +6,7 @@ export const ANH = {
   nuAoDai: ["/images/minh-hoa/nu-ao-dai.jpg", "Cô gái mặc áo dài mở cửa xe"],
   duongPho: ["/images/minh-hoa/duong-pho.jpg", "Ô tô và xe máy trên đường lúc chiều"],
   nuLaiXe: ["/images/minh-hoa/nu-lai-xe.jpg", "Người lái đang cầm vô lăng ô tô"],
-  xeTai: ["/images/minh-hoa/xe-tai-c1-minh-huy.jpg", "Xe tải tập lái hạng C1 tại trung tâm Minh Huy"],
+  xeTai: ["/images/minh-hoa/xe-tai-c1-minh-huy-v2.jpg", "Xe tải tập lái hạng C1 tại trung tâm Minh Huy"],
   namXeCo: ["/images/minh-hoa/nam-xe-co.jpg", "Người lái trong chiếc xe mui trần cổ"],
   phoSaiGon: ["/images/minh-hoa/pho-sai-gon.jpg", "Ô tô đi giữa dòng xe trong thành phố"],
   sanXe: ["/images/minh-hoa/san-xe.jpg", "Dãy ô tô đỗ trên sân rộng"],
