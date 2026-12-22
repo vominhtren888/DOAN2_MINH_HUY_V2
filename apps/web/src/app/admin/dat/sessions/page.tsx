@@ -18,14 +18,14 @@ type Search = Promise<{ source?: string; verification?: string }>;
 const select = "mt-1 w-full rounded-md border border-asphalt/30 bg-white px-3 py-2 font-normal";
 
 export default async function TrangPhienDat({ searchParams }: { searchParams: Search }) {
-  taiTruoc("dat/progress", "vehicles");
-  await yeuCauDangNhap("ADMIN");
   const { source, verification } = await searchParams;
   // Chỉ chuyển giá trị hợp lệ sang API, giá trị lạ coi như không lọc
   const query = new URLSearchParams({
     ...(source && source in sourceName ? { source } : {}),
     ...(verification && verification in verificationName ? { verification } : {}),
   });
+  taiTruoc(`admin/dat/sessions?${query}`, "dat/progress", "vehicles");
+  await yeuCauDangNhap("ADMIN");
   const [sessions, enrollments, vehicles] = await Promise.all([
     layDuLieuXacThuc<AdminDatSession[]>(`admin/dat/sessions?${query}`),
     layDuLieuXacThuc<DatEnrollment[]>("dat/progress"),
@@ -60,43 +60,56 @@ export default async function TrangPhienDat({ searchParams }: { searchParams: Se
         <button type="submit" className="rounded-md bg-sign px-4 py-2 font-semibold text-white">Lọc</button>
       </form>
       {sessions.length ? (
-        <div className="mt-6 overflow-x-auto">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="border-b-2 border-navy">
+        <div className="mt-6 overflow-x-auto rounded-xl border border-slate-200/80 bg-white shadow-sm">
+          <table className="w-full min-w-[960px] text-left text-sm">
+            <thead className="bg-slate-50">
+              <tr className="border-b-2 border-navy text-xs uppercase tracking-wide text-slate-600">
                 {["Thời gian", "Học viên", "Nguồn", "Số liệu", "Xe", "Nhập bởi", "Điều chỉnh"].map((h) => (
-                  <th key={h} scope="col" className="p-2">{h}</th>
+                  <th key={h} scope="col" className="whitespace-nowrap px-3 py-2.5">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {sessions.map((s) => (
-                <tr key={s.id} className={`border-b border-asphalt/20 align-top ${s.source === "MANUAL" ? "bg-marking/10" : ""}`}>
-                  <td className="p-2">{slot(s.startedAt, s.endedAt)}</td>
-                  <td className="p-2">{s.enrollment.student.user.name} (#{s.enrollment.id})</td>
-                  <td className="space-y-1 p-2">
-                    <NhanNguon source={s.source} /> <NhanXacMinh verification={s.verification} />
-                    {s.verifiedBy ? <p className="text-sm">Xác minh: {s.verifiedBy.name}</p> : null}
+                <tr key={s.id} className={`border-b border-asphalt/15 align-top ${s.source === "MANUAL" ? "bg-marking/10" : "hover:bg-slate-50/70"}`}>
+                  <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">{slot(s.startedAt, s.endedAt)}</td>
+                  <td className="min-w-[160px] px-3 py-2.5">
+                    <p className="font-semibold text-slate-900">{s.enrollment.student.user.name}</p>
+                    <p className="text-xs text-slate-500 tabular-nums">#{s.enrollment.id}</p>
                   </td>
-                  <td className="p-2">
-                    {km(s.distanceMeters)}, {hours(s.durationSeconds)}
-                    <br />
-                    Ban đêm: {s.nightSeconds === null ? "không có dữ liệu" : hours(s.nightSeconds)}
+                  <td className="min-w-[190px] space-y-1.5 px-3 py-2.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <NhanNguon source={s.source} />
+                      <NhanXacMinh verification={s.verification} />
+                    </div>
+                    {s.verifiedBy ? <p className="text-xs text-slate-600">Xác minh: {s.verifiedBy.name}</p> : null}
                   </td>
-                  <td className="p-2">{s.vehicle?.plate ?? "-"}</td>
-                  <td className="p-2">
-                    {s.rawRecord.importJob.createdBy?.name ?? "-"}
-                    {s.rawRecord.importJob.fileName ? <p className="text-sm">{s.rawRecord.importJob.fileName}</p> : null}
+                  <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">
+                    <p className="font-medium text-slate-900">{km(s.distanceMeters)}, {hours(s.durationSeconds)}</p>
+                    <p className="text-xs text-slate-500">
+                      Ban đêm: {s.nightSeconds === null ? "không có dữ liệu" : hours(s.nightSeconds)}
+                    </p>
                   </td>
-                  <td className="p-2">
-                    {s._count.adjustments ? <p className="text-sm">Đã điều chỉnh {s._count.adjustments} lần</p> : null}
+                  <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">{s.vehicle?.plate ?? "-"}</td>
+                  <td className="max-w-[200px] px-3 py-2.5">
+                    <p className="truncate font-medium text-slate-800" title={s.rawRecord.importJob.createdBy?.name ?? undefined}>
+                      {s.rawRecord.importJob.createdBy?.name ?? "-"}
+                    </p>
+                    {s.rawRecord.importJob.fileName ? (
+                      <p className="truncate text-xs text-slate-500" title={s.rawRecord.importJob.fileName}>
+                        {s.rawRecord.importJob.fileName}
+                      </p>
+                    ) : null}
+                  </td>
+                  <td className="min-w-[130px] px-3 py-2.5">
+                    {s._count.adjustments ? <p className="text-xs text-slate-500">Đã điều chỉnh {s._count.adjustments} lần</p> : null}
                     <FormHieuChinh session={s} />
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {sessions.length === 300 ? <p className="mt-2 text-sm">Chỉ hiện 300 phiên mới nhất; hãy lọc để thu hẹp.</p> : null}
+          {sessions.length === 300 ? <p className="px-3 py-2 text-sm text-slate-600">Chỉ hiện 300 phiên mới nhất; hãy lọc để thu hẹp.</p> : null}
         </div>
       ) : (
         <p className="mt-6">Không có phiên nào.</p>

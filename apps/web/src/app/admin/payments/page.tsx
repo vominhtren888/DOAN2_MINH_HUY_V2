@@ -18,7 +18,7 @@ import {
   vnd,
 } from "@/lib/payments";
 import { type PhiQuanTri, mauDenHan, mucDenHan, chuDenHan, day, tenLoaiPhi, type CanhBaoHocPhi } from "@/lib/groupa";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { supabaseServer } from "@/lib/supabase";
 import { FormHocPhi } from "./fee-plan-form";
 
@@ -39,9 +39,13 @@ function Th({ children }: { children: React.ReactNode }) {
 }
 
 export default async function TrangThanhToanQuanTri({ searchParams }: { searchParams: Search }) {
-  const { role } = await yeuCauDangNhap("ADMIN", "ACCOUNTANT");
   const params = await searchParams;
   const tab = TABS.some(([key]) => key === params.tab) ? params.tab : "debts";
+  if (tab === "debts") taiTruoc("admin/payments/debts");
+  else if (tab === "plans") taiTruoc("admin/payments/fee-plans");
+  else if (tab === "fees") taiTruoc("admin/fees");
+  else if (tab === "alerts") taiTruoc("admin/reminders/tuition-alerts");
+  const { role } = await yeuCauDangNhap("ADMIN", "ACCOUNTANT");
   return (
     <>
       <h1 className="text-2xl font-extrabold">Học phí và giao dịch</h1>
@@ -126,8 +130,8 @@ function BangCongNo({ rows }: { rows: FeeSummary[] }) {
                   <p className="text-sm">{r.code}</p>
                 </td>
                 <td className="p-2">{goiCua(r.course)}</td>
-                <td className="p-2 font-semibold">{vnd(r.total)}</td>
-                <td className="p-2 text-sm">
+                <td className="p-2 whitespace-nowrap tabular-nums font-semibold">{vnd(r.total)}</td>
+                <td className="p-2 text-sm tabular-nums">
                   {dot1 ? (
                     <>
                       <p className={dot1.paid ? "font-semibold text-go" : ""}>
@@ -159,7 +163,7 @@ function BangCongNo({ rows }: { rows: FeeSummary[] }) {
                     </>
                   ) : "-"}
                 </td>
-                <td className={`p-2 font-semibold ${r.debt ? "text-stop" : "text-go"}`}>
+                <td className={`p-2 whitespace-nowrap tabular-nums font-semibold ${r.debt ? "text-stop" : "text-go"}`}>
                   {vnd(r.debt)}
                   {r.overpaid ? <p className="text-sm text-stop">Thừa {vnd(r.overpaid)}</p> : null}
                 </td>
@@ -210,12 +214,9 @@ function BangCongNo({ rows }: { rows: FeeSummary[] }) {
 
 async function Debts({ params }: { params: Record<string, string | undefined> }) {
   const sb = await supabaseServer();
-  const all = await layDuLieuXacThuc<FeeSummary[]>("admin/payments/debts");
-  const ids = all.map((r) => r.id);
-  const [regsRes, intakesRes, classesRes] = await Promise.all([
-    ids.length
-      ? sb.from("registrations").select("id,intakeId").in("id", ids)
-      : Promise.resolve({ data: [] as { id: number; intakeId: number | null }[] }),
+  const [all, regsRes, intakesRes, classesRes] = await Promise.all([
+    layDuLieuXacThuc<FeeSummary[]>("admin/payments/debts"),
+    sb.from("registrations").select("id,intakeId").not("status", "in", "(CANCELLED,REJECTED)"),
     sb.from("intakes").select("id,licenseClassCode,startDate,status"),
     sb.from("classes").select("id,code,name,licenseClassCode,intakeId,startDate"),
   ]);

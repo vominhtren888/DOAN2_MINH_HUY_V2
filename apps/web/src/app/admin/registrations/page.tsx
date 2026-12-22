@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { type Course, courseName, dateTime, type Status, tenTrangThai } from "@/lib/admissions";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { denHanGoiLai, tenNguonKhach, type NguonKhach, when } from "@/lib/groupa";
 import { NutDaXuLy } from "./actions";
 
@@ -21,14 +21,16 @@ type Consultation = {
 const chip = "rounded-full border border-sign px-3 py-1 text-sm aria-[current=page]:bg-sign aria-[current=page]:text-white";
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ status?: string; source?: string; callback?: string }> }) {
-  await yeuCauDangNhap("ADMIN", "CONSULTANT");
   const { status, source, callback } = await searchParams;
   const src = source && source in tenNguonKhach ? (source as NguonKhach) : undefined;
   const today = callback === "today";
   // Giá trị lạ trên URL thì coi như không lọc
   const filter = status && status in tenTrangThai ? (status as Status) : undefined;
+  const regPath = `admissions/registrations?${new URLSearchParams({ ...(filter ? { status: filter } : {}), ...(src ? { leadSource: src } : {}), ...(today ? { callbackDue: "true" } : {}) })}`;
+  taiTruoc(regPath, "admissions/consultations");
+  await yeuCauDangNhap("ADMIN", "CONSULTANT");
   const [{ items, counts }, consultations] = await Promise.all([
-    layDuLieuXacThuc<List>(`admissions/registrations?${new URLSearchParams({ ...(filter ? { status: filter } : {}), ...(src ? { leadSource: src } : {}), ...(today ? { callbackDue: "true" } : {}) })}`),
+    layDuLieuXacThuc<List>(regPath),
     layDuLieuXacThuc<Consultation[]>("admissions/consultations"),
   ]);
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0);

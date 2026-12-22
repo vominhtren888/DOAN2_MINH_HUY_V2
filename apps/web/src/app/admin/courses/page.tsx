@@ -1,5 +1,5 @@
 import { getClasses, gearbox, money } from "@/lib/api";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { supabaseServer } from "@/lib/supabase";
 import { row, Table } from "../table";
 import { FormMoKhoa, type IntakeItem, NutTrangThaiKhoa } from "./course-intakes";
@@ -21,6 +21,7 @@ const monthLabel = (iso: string) => {
 };
 
 export default async function Page() {
+  taiTruoc("admissions/intakes");
   await yeuCauDangNhap("ADMIN");
   const sb = await supabaseServer();
   const [classes, intakes, regsRes] = await Promise.all([

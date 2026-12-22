@@ -11,7 +11,7 @@ import {
   tenTrangThaiDangKy,
   tenTrangThaiHocTap,
 } from "@/lib/reports";
-import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { supabaseServer } from "@/lib/supabase";
 import { NutTaiFile } from "@/components/portal/tai-file";
 
@@ -101,10 +101,11 @@ export default async function TrangBaoCaoQuanTri({
 }: {
   searchParams: Promise<{ months?: string; khoa?: string; month?: string }>;
 }) {
-  await yeuCauDangNhap("ADMIN");
   const sp = await searchParams;
   const asked = Number(sp.months);
   const months = MONTHS.includes(asked) ? asked : 12;
+  taiTruoc(`reports/admin?months=${months}`, "admin/payments/debts", "dat/progress");
+  await yeuCauDangNhap("ADMIN");
   const sb = await supabaseServer();
   const [r, debts, datRows, regsRes, intakesRes, classesRes, enrsRes] = await Promise.all([
     layDuLieuXacThuc<BaoCaoQuanTri>(`reports/admin?months=${months}`),
@@ -392,15 +393,15 @@ export default async function TrangBaoCaoQuanTri({
                   <tr key={c.key} className="border-b border-slate-100">
                     <td className="p-2 font-semibold text-slate-900">{c.label}</td>
                     <td className="p-2 text-slate-600">{fmtDateShort(c.startDate)}</td>
-                    <td className="p-2 text-right font-semibold">{c.students}</td>
-                    <td className="p-2 text-right">{vnd(c.tuitionTotal)}</td>
-                    <td className="p-2 text-right font-semibold text-emerald-700">{vnd(c.collected)}</td>
-                    <td className={`p-2 text-right font-semibold ${c.debt > 0 ? "text-rose-700" : "text-slate-500"}`}>
+                    <td className="p-2 text-right font-semibold tabular-nums">{c.students}</td>
+                    <td className="p-2 text-right whitespace-nowrap tabular-nums">{vnd(c.tuitionTotal)}</td>
+                    <td className="p-2 text-right whitespace-nowrap font-semibold tabular-nums text-emerald-700">{vnd(c.collected)}</td>
+                    <td className={`p-2 text-right whitespace-nowrap font-semibold tabular-nums ${c.debt > 0 ? "text-rose-700" : "text-slate-500"}`}>
                       {vnd(c.debt)}
                     </td>
-                    <td className="p-2 text-right">{pct}%</td>
-                    <td className="p-2 text-right">{c.paidCount}/{c.students}</td>
-                    <td className="p-2 text-right">{c.datDoneCount}/{c.students}</td>
+                    <td className="p-2 text-right tabular-nums">{pct}%</td>
+                    <td className="p-2 text-right tabular-nums">{c.paidCount}/{c.students}</td>
+                    <td className="p-2 text-right tabular-nums">{c.datDoneCount}/{c.students}</td>
                   </tr>
                 );
               })}
@@ -472,11 +473,11 @@ export default async function TrangBaoCaoQuanTri({
             <tbody>
               {visibleMonthly.map((row) => (
                 <tr key={row.month} className="border-b border-slate-100">
-                  <td className="p-2 font-semibold">{row.month}</td>
-                  <td className="p-2 text-right">{row.registrations}</td>
-                  <td className="p-2 text-right">{vnd(row.payos)}</td>
-                  <td className="p-2 text-right">{vnd(row.cash)}</td>
-                  <td className="p-2 text-right font-bold text-emerald-700">{vnd(row.total)}</td>
+                  <td className="p-2 font-semibold tabular-nums">{row.month}</td>
+                  <td className="p-2 text-right tabular-nums">{row.registrations}</td>
+                  <td className="p-2 text-right whitespace-nowrap tabular-nums">{vnd(row.payos)}</td>
+                  <td className="p-2 text-right whitespace-nowrap tabular-nums">{vnd(row.cash)}</td>
+                  <td className="p-2 text-right whitespace-nowrap font-bold tabular-nums text-emerald-700">{vnd(row.total)}</td>
                 </tr>
               ))}
             </tbody>

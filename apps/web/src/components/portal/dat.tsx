@@ -25,7 +25,7 @@ const verificationStyle: Record<DatVerification, string> = {
   UNVERIFIED: "border-asphalt/40 text-asphalt",
   REJECTED: "border-stop text-stop line-through",
 };
-const badge = "inline-block rounded-full border px-2 py-0.5 text-sm font-semibold";
+const badge = "inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold";
 
 export function NhanNguon({ source, teacherId }: { source: DatSource; teacherId?: number | null }) {
   const label = source === "MANUAL" && teacherId != null ? "Giáo viên nhập tay" : sourceName[source];
@@ -198,12 +198,12 @@ export function BangTienDoDat({ rows }: { rows: DatEnrollment[] }) {
   if (!rows.length) return <p className="mt-6">Chưa có học viên nào.</p>;
   return (
     <div className="mt-6 overflow-x-auto">
-      <table className="w-full text-left">
+      <table className="w-full min-w-[780px] text-left text-sm">
         <thead>
           <tr className="border-b-2 border-navy">
             {["Học viên", "Gói học", "Km đã xác minh", "Giờ đã xác minh", "Ban đêm", "Chưa xác minh", "Nhập tay", "Kết quả"].map(
               (h) => (
-                <th key={h} scope="col" className="p-2">{h}</th>
+                <th key={h} scope="col" className="whitespace-nowrap p-2">{h}</th>
               ),
             )}
           </tr>
@@ -216,26 +216,26 @@ export function BangTienDoDat({ rows }: { rows: DatEnrollment[] }) {
               <tr key={r.id} className="border-b border-asphalt/20 align-top">
                 <td className="p-2 font-semibold">{r.student.user.name}</td>
                 <td className="p-2">{tenGoi(r)}</td>
-                <td className="p-2">
+                <td className="whitespace-nowrap p-2 tabular-nums">
                   {km(c.km * 1000)}
                   {req ? ` / ${req.minKm} (${c.kmPercent}%)` : ""}
                 </td>
-                <td className="p-2">
+                <td className="whitespace-nowrap p-2 tabular-nums">
                   {hours(c.hours * 3600)}
                   {req ? ` / ${req.minHours} (${c.hoursPercent}%)` : ""}
                 </td>
-                <td className={`p-2 ${c.night === "DONE" ? "text-go" : c.night === "MISSING" ? "text-stop" : ""}`}>
+                <td className={`whitespace-nowrap p-2 ${c.night === "DONE" ? "text-go" : c.night === "MISSING" ? "text-stop" : ""}`}>
                   {c.night ? nightShort[c.night] : "Không yêu cầu"}
                 </td>
-                <td className="p-2">
+                <td className="whitespace-nowrap p-2 tabular-nums">
                   {t.syncedUnverified.sessions + t.manualUnverified.sessions
                     ? `${t.syncedUnverified.sessions + t.manualUnverified.sessions} phiên, ${km(t.syncedUnverified.distanceMeters + t.manualUnverified.distanceMeters)}`
                     : "-"}
                 </td>
-                <td className="p-2">
+                <td className="whitespace-nowrap p-2 tabular-nums">
                   {manual ? <span className={`${badge} ${sourceStyle.MANUAL}`}>{km(manual)}</span> : "-"}
                 </td>
-                <td className={`p-2 font-semibold ${c.done ? "text-go" : ""}`}>{c.done ? "Đủ mốc" : "Chưa đủ"}</td>
+                <td className={`whitespace-nowrap p-2 font-semibold ${c.done ? "text-go" : ""}`}>{c.done ? "Đủ mốc" : "Chưa đủ"}</td>
               </tr>
             );
           })}

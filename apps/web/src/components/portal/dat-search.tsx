@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Search, X } from "lucide-react";
 import { BangTienDoDat, DanhSachPhienDat, TheTienDoDat, tenGoi } from "@/components/portal/dat";
 import { input } from "@/components/portal/form";
@@ -31,13 +31,14 @@ export function ChonHocVien({
   selectClassName: string;
 }) {
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [selectedId, setSelectedId] = useState<string>(() => (options[0] ? String(options[0].id) : ""));
 
   const filtered = useMemo(() => {
-    const q = normalizeVi(query.trim());
+    const q = normalizeVi(deferredQuery.trim());
     if (!q) return options;
     return options.filter((o) => normalizeVi(o.label).includes(q) || String(o.id) === q);
-  }, [options, query]);
+  }, [options, deferredQuery]);
 
   const effectiveValue = useMemo(() => {
     if (!filtered.length) return "";
@@ -108,7 +109,8 @@ export function TienDoDatCoTimKiem({
   heading?: string;
 }) {
   const [query, setQuery] = useState("");
-  const q = normalizeVi(query.trim());
+  const deferredQuery = useDeferredValue(query);
+  const q = normalizeVi(deferredQuery.trim());
 
   const filteredRows = useMemo(() => {
     if (!q) return rows;

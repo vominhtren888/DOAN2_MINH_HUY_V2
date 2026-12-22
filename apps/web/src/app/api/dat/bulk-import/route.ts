@@ -569,7 +569,7 @@ export async function POST(req: Request) {
       createdById: actor.id,
       status: "PENDING",
     })
-    .select("*")
+    .select("id")
     .single();
 
   if (jobErr || !job) {

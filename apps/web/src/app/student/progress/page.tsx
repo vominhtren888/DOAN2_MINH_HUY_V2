@@ -5,10 +5,11 @@ import { BieuDoTienDoBanThan, type StudentProgressChartData } from "@/components
 import { gearbox, getExamOverview } from "@/lib/api";
 import type { DatEnrollment } from "@/lib/dat";
 import { type AttemptRow, dateTime, scoreText, tienDoBoDe, verdict } from "@/lib/exam";
-import { layDuLieuXacThuc } from "@/lib/session";
+import { layDuLieuXacThuc, taiTruoc } from "@/lib/session";
 import { chuGio, type Overview, percent } from "@/lib/student";
 
 export default async function TienDoHocVien() {
+  taiTruoc("student/overview", "dat/progress", "student/exams");
   const [courses, dat, exams, overview] = await Promise.all([
     layDuLieuXacThuc<Overview[]>("student/overview"),
     layDuLieuXacThuc<DatEnrollment[]>("dat/progress"),

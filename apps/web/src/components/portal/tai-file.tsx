@@ -34,7 +34,7 @@ export function NutTaiFile({ href, className, children }: { href: string; classN
 
   return (
     <button type="button" onClick={tai} disabled={dangTai} aria-busy={dangTai} className={`${className ?? ""} cursor-pointer disabled:opacity-60`}>
-      {children}
+      {dangTai ? "Đang tải…" : children}
     </button>
   );
 }

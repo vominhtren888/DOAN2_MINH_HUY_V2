@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Printer, Search } from "lucide-react";
 
 export type StudentListRow = {
@@ -18,6 +18,7 @@ export type StudentListRow = {
 export function DanhSachHocVienTheoKhoa({ rows }: { rows: StudentListRow[] }) {
   const [selectedCohort, setSelectedCohort] = useState("");
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
 
   const cohorts = useMemo(() => {
     const map = new Map<string, { key: string; label: string; count: number }>();
@@ -30,7 +31,7 @@ export function DanhSachHocVienTheoKhoa({ rows }: { rows: StudentListRow[] }) {
   }, [rows]);
 
   const filtered = useMemo(() => {
-    const q = query
+    const q = deferredQuery
       .normalize("NFD")
       .replace(/\p{Diacritic}/gu, "")
       .replace(/đ/gi, "d")
@@ -46,7 +47,7 @@ export function DanhSachHocVienTheoKhoa({ rows }: { rows: StudentListRow[] }) {
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [rows, selectedCohort, query]);
+  }, [rows, selectedCohort, deferredQuery]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, { key: string; label: string; items: StudentListRow[] }>();
