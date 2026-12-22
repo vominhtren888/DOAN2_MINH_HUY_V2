@@ -16,6 +16,15 @@ const TRANSMISSION_VI: Record<string, string> = {
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
+function extractCohort(cls: { code: string; name: string } | null | undefined): { key: string; label: string } {
+  if (cls?.name) {
+    const m = cls.name.match(/^(Khóa\s+\d+)/i);
+    if (m) return { key: `khoa-${m[1].replace(/\D+/g, "")}`, label: m[1] };
+    return { key: `class-${cls.code}`, label: cls.name };
+  }
+  return { key: "chua-xep-khoa", label: "Chưa xếp khóa" };
+}
+
 const vnNowLabel = () =>
   new Intl.DateTimeFormat("vi-VN", {
     timeZone: "Asia/Ho_Chi_Minh",
@@ -33,6 +42,7 @@ export async function GET(req: Request) {
   const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
   const statusFilter = (url.searchParams.get("status") ?? "").trim().toUpperCase();
   const licenseFilter = (url.searchParams.get("license") ?? "").trim().toUpperCase();
+  const khoaFilter = (url.searchParams.get("khoa") ?? "").trim();
 
   // Xác định phạm vi học viên theo vai trò
   let teacherEnrollmentIds: Set<number> | null = null;
@@ -58,7 +68,7 @@ export async function GET(req: Request) {
       db
         .from("enrollments")
         .select(
-          "id, status, registrationId, student_profiles(users(name, email)), registrations(id, code, fullName, phone, email, courseId, feeSchedule, status)",
+          "id, status, registrationId, classId, classes(code, name), student_profiles(users(name, email)), registrations(id, code, fullName, phone, email, courseId, feeSchedule, status)",
         )
         .order("id", { ascending: false }),
       db.from("courses").select("id, licenseClassCode, transmission, tuition"),
@@ -90,18 +100,23 @@ export async function GET(req: Request) {
     courseId: number;
     licenseClassCode: string;
     transmission: string;
+    cohortKey: string;
+    cohortLabel: string;
     feeSchedule: number[];
     regStatus: string;
   };
 
   const items: EnrichedEnroll[] = [];
+  let selectedCohortLabel = "";
   for (const row of enrollData ?? []) {
     if (teacherEnrollmentIds && !teacherEnrollmentIds.has(row.id)) continue;
     const reg = Array.isArray(row.registrations) ? row.registrations[0] : row.registrations;
+    const cls = Array.isArray(row.classes) ? row.classes[0] : row.classes;
     const sp = Array.isArray(row.student_profiles) ? row.student_profiles[0] : row.student_profiles;
     const usr = sp ? (Array.isArray(sp.users) ? sp.users[0] : sp.users) : null;
     if (!reg) continue;
     const course = courseById.get(reg.courseId);
+    const cohort = extractCohort(cls);
     const feeSchedule =
       reg.feeSchedule && reg.feeSchedule.length > 0
         ? reg.feeSchedule
@@ -117,12 +132,16 @@ export async function GET(req: Request) {
       courseId: reg.courseId,
       licenseClassCode: course?.licenseClassCode ?? "",
       transmission: course?.transmission ?? "",
+      cohortKey: cohort.key,
+      cohortLabel: cohort.label,
       feeSchedule,
       regStatus: reg.status,
     };
 
     if (statusFilter && item.status !== statusFilter) continue;
     if (licenseFilter && item.licenseClassCode.toUpperCase() !== licenseFilter) continue;
+    if (khoaFilter && item.cohortKey !== khoaFilter) continue;
+    if (khoaFilter && !selectedCohortLabel) selectedCohortLabel = item.cohortLabel;
     if (
       q &&
       ![item.code, item.fullName, item.phone, item.email, item.licenseClassCode].some((v) =>
@@ -172,6 +191,7 @@ export async function GET(req: Request) {
       "STT",
       "Mã học viên",
       "Họ tên",
+      "Khóa",
       "SĐT",
       "Email",
       "Hạng bằng",
@@ -199,6 +219,7 @@ export async function GET(req: Request) {
         idx + 1,
         item.code,
         item.fullName,
+        item.cohortLabel,
         item.phone,
         item.email,
         hangLabel,
@@ -251,6 +272,7 @@ export async function GET(req: Request) {
     "STT",
     "Mã học viên",
     "Họ tên",
+    "Khóa",
     "Hạng bằng",
     "Giáo viên phụ trách",
     "Tổng km đã chạy / Yêu cầu",
@@ -288,6 +310,7 @@ export async function GET(req: Request) {
       idx + 1,
       item.code,
       item.fullName,
+      item.cohortLabel,
       hangLabel,
       teacherNameByEnroll.get(item.id) ?? "Chưa phân công",
       minKm > 0 ? `${kmDone} / ${minKm} km` : `${kmDone} km`,
@@ -298,10 +321,15 @@ export async function GET(req: Request) {
     ];
   });
 
+  const safeFileTag = khoaFilter ? `-${khoaFilter.replace(/[^a-zA-Z0-9_-]/g, "")}` : "";
+  const titleText = selectedCohortLabel
+    ? `BÁO CÁO TIẾN ĐỘ DAT HỌC VIÊN (${selectedCohortLabel.toUpperCase()}) - TRUNG TÂM ĐÀO TẠO LÁI XE MINH HUY`
+    : "BÁO CÁO TIẾN ĐỘ DAT HỌC VIÊN - TRUNG TÂM ĐÀO TẠO LÁI XE MINH HUY";
+
   const buffer = buildXlsx([
     {
       name: "Tien_do_DAT",
-      titleRows: ["BÁO CÁO TIẾN ĐỘ DAT HỌC VIÊN - TRUNG TÂM ĐÀO TẠO LÁI XE MINH HUY", subtitle],
+      titleRows: [titleText, subtitle],
       rows: [header, ...bodyRows],
       headerRowIndex: 0,
       autoWidth: true,
@@ -312,7 +340,7 @@ export async function GET(req: Request) {
     status: 200,
     headers: {
       "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "content-disposition": `attachment; filename="tien-do-dat-${new Date().toISOString().slice(0, 10)}.xlsx"`,
+      "content-disposition": `attachment; filename="tien-do-dat${safeFileTag}-${new Date().toISOString().slice(0, 10)}.xlsx"`,
       "cache-control": "no-store",
     },
   });

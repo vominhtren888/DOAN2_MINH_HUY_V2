@@ -103,11 +103,8 @@ function menuGroupsFor(role: Role, choKichHoat = false): MenuGroup[] {
           { href: "/admin/reports", label: "Báo cáo", icon: "barChart" },
           { href: "/admin/settings", label: "Thiết lập", icon: "settings" },
           { href: "/admin/audit-logs", label: "Nhật ký thao tác", icon: "scrollText" },
-          { href: "/admin/dat/reports", label: "Báo cáo DAT", icon: "route" },
+          { href: "/admin/dat/reports", label: "Báo cáo & Nhập DAT", icon: "route" },
           { href: "/admin/dat/sessions", label: "Phiên DAT", icon: "activity" },
-          { href: "/admin/dat/imports", label: "Nhập dữ liệu DAT", icon: "fileSpreadsheet" },
-          { href: "/admin/dat/devices", label: "Thiết bị DAT", icon: "gauge" },
-          { href: "/admin/dat/providers", label: "Nguồn DAT", icon: "database" },
         ]
       : []),
     ...(role === "ADMIN" || role === "ACCOUNTANT"

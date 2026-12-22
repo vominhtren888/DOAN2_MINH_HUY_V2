@@ -1,23 +1,47 @@
 import Link from "next/link";
-import { FileSpreadsheet, Info } from "lucide-react";
+import { Info } from "lucide-react";
 import { tenGoi } from "@/components/portal/dat";
+import { XuatExcelDat, type DatCohortOption } from "@/components/portal/dat-export-picker";
 import { TienDoDatCoTimKiem } from "@/components/portal/dat-search";
 import { gearbox } from "@/lib/api";
 import type { DatEnrollment, DatEnrollmentDetail } from "@/lib/dat";
 import type { Vehicle } from "@/lib/practice";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
+import { supabaseServer } from "@/lib/supabase";
 import { FormTeacherNhapDat } from "./form-nhap-dat";
-import { NutTaiFile } from "@/components/portal/tai-file";
+
+function extractCohort(cls: { code: string; name: string } | null | undefined): { key: string; label: string } {
+  if (cls?.name) {
+    const m = cls.name.match(/^(Khóa\s+\d+)/i);
+    if (m) return { key: `khoa-${m[1].replace(/\D+/g, "")}`, label: m[1] };
+    return { key: `class-${cls.code}`, label: cls.name };
+  }
+  return { key: "chua-xep-khoa", label: "Chưa xếp khóa" };
+}
 
 export default async function TrangDatGiaoVien() {
   taiTruoc("dat/progress");
   taiTruoc("vehicles");
   await yeuCauDangNhap("TEACHER");
-  const [rows, vehicles] = await Promise.all([
+  const sb = await supabaseServer();
+  const [rows, vehicles, enrsRes] = await Promise.all([
     layDuLieuXacThuc<DatEnrollment[]>("dat/progress"),
     layDuLieuXacThuc<Vehicle[]>("vehicles"),
+    sb.from("enrollments").select("id, classes(code, name)"),
   ]);
   const details = await Promise.all(rows.map((e) => layDuLieuXacThuc<DatEnrollmentDetail>(`dat/progress/${e.id}`)));
+
+  const activeIds = new Set(rows.map((r) => r.id));
+  const cohortMap = new Map<string, DatCohortOption>();
+  for (const e of enrsRes.data ?? []) {
+    if (!activeIds.has(e.id)) continue;
+    const cls = Array.isArray(e.classes) ? e.classes[0] : e.classes;
+    const c = extractCohort(cls);
+    const cur = cohortMap.get(c.key) ?? { key: c.key, label: c.label, count: 0 };
+    cur.count += 1;
+    cohortMap.set(c.key, cur);
+  }
+  const cohorts = [...cohortMap.values()].sort((a, b) => b.label.localeCompare(a.label, "vi"));
 
   return (
     <div className="space-y-6">
@@ -36,13 +60,7 @@ export default async function TrangDatGiaoVien() {
             </span>
           </p>
         </div>
-        <NutTaiFile
-          href="/api/export/excel?kind=dat"
-          className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100"
-        >
-          <FileSpreadsheet className="size-4" aria-hidden="true" />
-          Xuất Excel tiến độ DAT
-        </NutTaiFile>
+        <XuatExcelDat cohorts={cohorts} />
       </div>
 
       <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
