@@ -21,7 +21,7 @@ import { FormTuVan } from "./dang-ky/register-forms";
 
 const LY_DO = [
   ["Học phí trọn gói", "Đã gồm lệ phí thi, khám sức khỏe và 1 giờ tập sa hình."],
-  ["Đóng theo đợt", "Đóng một lần hoặc chia hai đợt."],
+  ["Thanh toán gọn 1 lần", "Đóng toàn bộ học phí ngay khi cấp tài khoản để mở khóa học tập ngay."],
   ["Theo dõi DAT", "Xem số km và giờ lái đường trường của chính mình."],
   ["Ôn thi trên web", "Học viên ôn bộ 600 câu và thi thử trên điện thoại, máy tính."],
 ];

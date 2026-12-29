@@ -27,7 +27,7 @@ INSERT INTO dat_requirements ("licenseClassCode", transmission, "minKm", "minHou
  ('B', 'AUTO', 710, 12, true), ('B', 'MANUAL', 810, 20, true), ('C1', 'MANUAL', 825, 24, true)
 ON CONFLICT DO NOTHING;
 
--- 4. Thiết lập hệ thống (extra_practice_fee: đ/giờ sa hình thêm, không bắt buộc)
+-- 4. Thiết lập hệ thống (extra_practice_fee_b: 400.000đ/giờ hạng B, extra_practice_fee_c1: 500.000đ/giờ hạng C1, không bắt buộc)
 INSERT INTO settings (key, value) VALUES
  ('center_name', 'Trung tâm đào tạo lái xe ô tô Minh Huy'),
  ('address', '20B/8 Khóm 21, Phường Bạc Liêu, Tỉnh Cà Mau'),
@@ -36,7 +36,9 @@ INSERT INTO settings (key, value) VALUES
  ('teacher', 'Lê Trần Gia Huy'),
  ('intake_schedule', 'Ngày 1–15 hằng tháng'),
  ('duration', '2,5–3 tháng'),
- ('extra_practice_fee', '500000'),
+ ('extra_practice_fee', '400000'),
+ ('extra_practice_fee_b', '400000'),
+ ('extra_practice_fee_c1', '500000'),
  ('legal_updated_at', '2026-12-08')
 ON CONFLICT (key) DO NOTHING;
 

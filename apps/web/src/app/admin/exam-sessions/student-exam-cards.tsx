@@ -1,0 +1,592 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useDeferredValue, useMemo, useState } from "react";
+import { CalendarClock, CheckCircle2, ClipboardCheck, Lock, MapPin, User, XCircle } from "lucide-react";
+import { day, type KetQuaThi, type LoaiKyThi, tenLoaiKyThi } from "@/lib/groupa";
+
+export type StudentExamSquareItem = {
+  registrationId: number;
+  enrollmentId: number;
+  studentName: string;
+  studentEmail: string;
+  classCode: string;
+  sessionId: number;
+  kind: LoaiKyThi;
+  licenseClassCode: string;
+  examDate: string;
+  location: string | null;
+  status: string;
+  attended: boolean;
+  result: KetQuaThi | null;
+  theoryResult: KetQuaThi | null;
+  saHinhResult: KetQuaThi | null;
+  hasPassedGraduation: boolean;
+};
+
+export function LichThiHocVienGrid({ items }: { items: StudentExamSquareItem[] }) {
+  const router = useRouter();
+  const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
+  const [kindFilter, setKindFilter] = useState<"ALL" | LoaiKyThi>("ALL");
+  const [studentFilter, setStudentFilter] = useState<string>("ALL");
+  const [attendedFilter, setAttendedFilter] = useState<"ALL" | "ATTENDED" | "NOT_ATTENDED">("ALL");
+  const [selectedId, setSelectedId] = useState<number | null>(items[0]?.registrationId ?? null);
+
+  const [theoryVal, setTheoryVal] = useState<KetQuaThi>("PASSED");
+  const [saHinhVal, setSaHinhVal] = useState<KetQuaThi>("PASSED");
+  const [licensingVal, setLicensingVal] = useState<KetQuaThi>("PASSED");
+  const [pending, setPending] = useState(false);
+  const [markingAttended, setMarkingAttended] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  // Danh sách học viên duy nhất để chọn trực tiếp trong dropdown
+  const uniqueStudents = useMemo(() => {
+    const map = new Map<number, { enrollmentId: number; name: string; classCode: string }>();
+    for (const i of items) {
+      if (!map.has(i.enrollmentId)) {
+        map.set(i.enrollmentId, {
+          enrollmentId: i.enrollmentId,
+          name: i.studentName,
+          classCode: i.classCode || `Hạng ${i.licenseClassCode}`,
+        });
+      }
+    }
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, "vi"));
+  }, [items]);
+
+  const attendedCounts = useMemo(() => {
+    let attended = 0;
+    let notAttended = 0;
+    for (const i of items) {
+      if (i.attended || i.result !== null) attended += 1;
+      else notAttended += 1;
+    }
+    return { all: items.length, attended, notAttended };
+  }, [items]);
+
+  const filtered = useMemo(() => {
+    const q = deferredSearch.trim().toLowerCase();
+    return items.filter((item) => {
+      const isAttended = item.attended || item.result !== null;
+      if (attendedFilter === "ATTENDED" && !isAttended) return false;
+      if (attendedFilter === "NOT_ATTENDED" && isAttended) return false;
+      if (kindFilter !== "ALL" && item.kind !== kindFilter) return false;
+      if (studentFilter !== "ALL" && String(item.enrollmentId) !== studentFilter) return false;
+      if (!q) return true;
+      return (
+        item.studentName.toLowerCase().includes(q) ||
+        item.studentEmail.toLowerCase().includes(q) ||
+        item.classCode.toLowerCase().includes(q) ||
+        item.examDate.slice(0, 10).includes(q)
+      );
+    });
+  }, [items, attendedFilter, kindFilter, studentFilter, deferredSearch]);
+
+  const selectedItem = useMemo(
+    () => items.find((i) => i.registrationId === selectedId) ?? null,
+    [items, selectedId],
+  );
+
+  function selectCard(item: StudentExamSquareItem) {
+    setSelectedId(item.registrationId);
+    setFeedback(null);
+    setTheoryVal(item.theoryResult ?? "PASSED");
+    setSaHinhVal(item.saHinhResult ?? "PASSED");
+    setLicensingVal(item.result ?? "PASSED");
+  }
+
+  function handleStudentDropdownChange(val: string) {
+    setStudentFilter(val);
+    if (val !== "ALL") {
+      const firstMatch = items.find((i) => String(i.enrollmentId) === val);
+      if (firstMatch) selectCard(firstMatch);
+    }
+  }
+
+  async function handleToggleAttended(nextAttended: boolean) {
+    if (!selectedItem) return;
+    setMarkingAttended(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/admin/exam-sessions/confirm-result", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          registrationId: selectedItem.registrationId,
+          attended: nextAttended,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setFeedback({ type: "err", text: data?.message ?? "Không thể cập nhật trạng thái đã thi." });
+      } else {
+        setFeedback({
+          type: "ok",
+          text: nextAttended
+            ? `Đã đánh dấu ${selectedItem.studentName} ĐÃ THI kỳ ${tenLoaiKyThi[selectedItem.kind]}. Mời Admin ghi kết quả Đậu / Trượt bên dưới.`
+            : `Đã bỏ đánh dấu đã thi cho ${selectedItem.studentName}.`,
+        });
+        router.refresh();
+      }
+    } catch {
+      setFeedback({ type: "err", text: "Lỗi kết nối máy chủ khi đánh dấu đã thi." });
+    } finally {
+      setMarkingAttended(false);
+    }
+  }
+
+  async function handleConfirm() {
+    if (!selectedItem) return;
+    setPending(true);
+    setFeedback(null);
+    try {
+      const payload =
+        selectedItem.kind === "GRADUATION"
+          ? {
+              registrationId: selectedItem.registrationId,
+              theoryResult: theoryVal,
+              saHinhResult: saHinhVal,
+            }
+          : {
+              registrationId: selectedItem.registrationId,
+              result: licensingVal,
+            };
+
+      const res = await fetch("/api/admin/exam-sessions/confirm-result", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setFeedback({ type: "err", text: data?.message ?? "Không thể lưu xác nhận kết quả thi." });
+      } else {
+        const passed = data.result === "PASSED";
+        setFeedback({
+          type: "ok",
+          text:
+            selectedItem.kind === "GRADUATION"
+              ? passed
+                ? `Đã ghi kết quả ${selectedItem.studentName}: ĐẬU Thi tốt nghiệp (đạt cả Lý thuyết & Sa hình) và gửi sang trang học viên.`
+                : `Đã ghi kết quả ${selectedItem.studentName}: TRƯỢT Thi tốt nghiệp (trượt ${data.failedLabel ?? "1 trong 2 phần"}) — kết thúc khóa hiện tại, không được thi Sát hạch, xếp thi lại cùng khóa sau & đã báo sang học viên.`
+              : passed
+                ? `Đã ghi kết quả ${selectedItem.studentName}: ĐẬU Thi sát hạch và gửi sang trang học viên.`
+                : `Đã ghi kết quả ${selectedItem.studentName}: TRƯỢT Thi sát hạch — xếp thi lại cùng khóa sau & đã báo sang học viên.`,
+        });
+        router.refresh();
+      }
+    } catch {
+      setFeedback({ type: "err", text: "Lỗi kết nối máy chủ khi xác nhận kết quả thi." });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const selectedIsAttended = Boolean(selectedItem && (selectedItem.attended || selectedItem.result !== null));
+
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="o-vuong-lich-thi">
+      <div className="space-y-3 border-b border-slate-100 pb-4">
+        <div>
+          <h2 id="o-vuong-lich-thi" className="text-lg font-extrabold text-slate-900">
+            Lịch thi từng học viên — Chọn học viên, đánh dấu Đã thi &amp; ghi kết quả ({filtered.length})
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Điều kiện Thi tốt nghiệp: <strong>đạt cả Lý thuyết lẫn Sa hình</strong> mới đậu. Trượt 1 trong 2 sẽ kết thúc khóa hiện tại, không được dự Thi sát hạch và xếp thi lại cùng khóa sau. Kết quả sẽ báo ngay sang trang học viên.
+          </p>
+        </div>
+
+        {/* Bộ lọc: Trạng thái Đã thi / Chưa thi + Chọn học viên + Loại kỳ thi + Tìm kiếm */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ["ALL", `Tất cả (${attendedCounts.all})`, "bg-slate-900 text-white", "bg-slate-100 text-slate-700 hover:bg-slate-200"],
+                ["ATTENDED", `Đã thi (${attendedCounts.attended})`, "bg-emerald-600 text-white", "bg-emerald-50 text-emerald-800 hover:bg-emerald-100"],
+                ["NOT_ATTENDED", `Chưa thi (${attendedCounts.notAttended})`, "bg-amber-600 text-white", "bg-amber-50 text-amber-900 hover:bg-amber-100"],
+              ] as const
+            ).map(([key, label, activeCls, idleCls]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setAttendedFilter(key)}
+                className={`cursor-pointer rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                  attendedFilter === key ? activeCls : idleCls
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={studentFilter}
+              onChange={(e) => handleStudentDropdownChange(e.target.value)}
+              aria-label="Chọn học viên"
+              className="max-w-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800"
+            >
+              <option value="ALL">Chọn học viên: Tất cả ({uniqueStudents.length} HV)</option>
+              {uniqueStudents.map((st) => (
+                <option key={st.enrollmentId} value={String(st.enrollmentId)}>
+                  {st.name} ({st.classCode})
+                </option>
+              ))}
+            </select>
+            <select
+              value={kindFilter}
+              onChange={(e) => setKindFilter(e.target.value as "ALL" | LoaiKyThi)}
+              aria-label="Lọc loại kỳ thi"
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold"
+            >
+              <option value="ALL">Tất cả kỳ thi</option>
+              <option value="GRADUATION">Thi tốt nghiệp</option>
+              <option value="LICENSING">Thi sát hạch</option>
+            </select>
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Tìm tên HV, khóa, ngày..."
+              className="w-48 rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Khung đánh dấu Đã thi & ghi kết quả của học viên đang chọn */}
+      {selectedItem ? (
+        <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50/50 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 text-sm font-extrabold text-slate-900">
+                  <User className="size-4 text-sky-700" />
+                  {selectedItem.studentName}
+                </span>
+                {selectedItem.classCode ? (
+                  <span className="rounded bg-white px-2 py-0.5 font-mono text-xs font-bold text-slate-700 ring-1 ring-slate-200">
+                    {selectedItem.classCode}
+                  </span>
+                ) : null}
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                    selectedItem.kind === "LICENSING"
+                      ? "bg-purple-100 text-purple-800"
+                      : "bg-sky-100 text-sky-800"
+                  }`}
+                >
+                  {tenLoaiKyThi[selectedItem.kind]}
+                </span>
+                {selectedIsAttended ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                    <ClipboardCheck className="size-3.5" />
+                    Đã thi
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
+                    Chưa thi
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                <span className="inline-flex items-center gap-1 font-semibold">
+                  <CalendarClock className="size-3.5 text-sky-700" />
+                  Ngày thi: {day(selectedItem.examDate)}
+                </span>
+                {selectedItem.location ? (
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="size-3.5 text-slate-400" />
+                    {selectedItem.location}
+                  </span>
+                ) : null}
+              </p>
+            </div>
+
+            {/* Bước 1: Đánh dấu Đã thi */}
+            <div className="flex items-center gap-2">
+              {!selectedIsAttended ? (
+                <button
+                  type="button"
+                  disabled={markingAttended}
+                  onClick={() => void handleToggleAttended(true)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  <ClipboardCheck className="size-4" />
+                  {markingAttended ? "Đang đánh dấu..." : "Bước 1: Đánh dấu đã thi"}
+                </button>
+              ) : !selectedItem.result ? (
+                <button
+                  type="button"
+                  disabled={markingAttended}
+                  onClick={() => void handleToggleAttended(false)}
+                  className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Bỏ đánh dấu đã thi
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          {/* Bước 2: Admin ghi kết quả (chỉ mở sau khi đánh dấu Đã thi) */}
+          {!selectedIsAttended ? (
+            <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
+              Học viên đang ở trạng thái <strong>Chưa thi</strong>. Bấm nút <strong>Bước 1: Đánh dấu đã thi</strong> ở góc phải để mở khung ghi kết quả Đậu / Trượt.
+            </div>
+          ) : (
+            <>
+              {selectedItem.kind === "GRADUATION" ? (
+                <div className="mt-3 space-y-3">
+                  <p className="text-xs font-extrabold uppercase tracking-wide text-sky-900">
+                    Bước 2: Admin ghi kết quả Thi tốt nghiệp
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-lg border border-slate-200 bg-white p-3">
+                      <p className="text-xs font-bold text-slate-700">1. Phần Lý thuyết</p>
+                      <div className="mt-2 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setTheoryVal("PASSED")}
+                          className={`flex-1 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold ${
+                            theoryVal === "PASSED"
+                              ? "bg-emerald-600 text-white"
+                              : "border border-slate-200 bg-slate-50 text-slate-700"
+                          }`}
+                        >
+                          ✓ Đạt
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTheoryVal("RETAKE")}
+                          className={`flex-1 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold ${
+                            theoryVal === "RETAKE"
+                              ? "bg-rose-600 text-white"
+                              : "border border-slate-200 bg-slate-50 text-slate-700"
+                          }`}
+                        >
+                          ✕ Trượt
+                        </button>
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-slate-200 bg-white p-3">
+                      <p className="text-xs font-bold text-slate-700">2. Phần Sa hình</p>
+                      <div className="mt-2 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSaHinhVal("PASSED")}
+                          className={`flex-1 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold ${
+                            saHinhVal === "PASSED"
+                              ? "bg-emerald-600 text-white"
+                              : "border border-slate-200 bg-slate-50 text-slate-700"
+                          }`}
+                        >
+                          ✓ Đạt
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSaHinhVal("RETAKE")}
+                          className={`flex-1 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold ${
+                            saHinhVal === "RETAKE"
+                              ? "bg-rose-600 text-white"
+                              : "border border-slate-200 bg-slate-50 text-slate-700"
+                          }`}
+                        >
+                          ✕ Trượt
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    className={`rounded-lg px-3 py-2 text-xs font-semibold ${
+                      theoryVal === "PASSED" && saHinhVal === "PASSED"
+                        ? "bg-emerald-100/80 text-emerald-900"
+                        : "bg-rose-100/80 text-rose-900"
+                    }`}
+                  >
+                    {theoryVal === "PASSED" && saHinhVal === "PASSED"
+                      ? "Kết luận tự động: ĐẬU Thi tốt nghiệp (đạt cả Lý thuyết & Sa hình) — đủ điều kiện dự Thi sát hạch."
+                      : "Kết luận tự động: TRƯỢT Thi tốt nghiệp (rớt ít nhất 1 trong 2 phần) — kết thúc khóa hiện tại, không được dự Thi sát hạch, xếp thi lại cùng khóa sau."}
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-3 space-y-3">
+                  <p className="text-xs font-extrabold uppercase tracking-wide text-sky-900">
+                    Bước 2: Admin ghi kết quả Thi sát hạch
+                  </p>
+                  {!selectedItem.hasPassedGraduation ? (
+                    <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-800">
+                      <Lock className="mt-0.5 size-4 shrink-0" />
+                      <span>
+                        Học viên này chưa đậu Thi tốt nghiệp (cần đạt cả Lý thuyết &amp; Sa hình) nên không thể dự Thi sát hạch — phải xếp thi lại Tốt nghiệp cùng khóa sau.
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex max-w-sm gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setLicensingVal("PASSED")}
+                        className={`flex-1 cursor-pointer rounded-lg px-3 py-2 text-xs font-bold ${
+                          licensingVal === "PASSED"
+                            ? "bg-emerald-600 text-white"
+                            : "border border-slate-200 bg-white text-slate-700"
+                        }`}
+                      >
+                        ✓ Đậu Sát hạch
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLicensingVal("RETAKE")}
+                        className={`flex-1 cursor-pointer rounded-lg px-3 py-2 text-xs font-bold ${
+                          licensingVal === "RETAKE"
+                            ? "bg-rose-600 text-white"
+                            : "border border-slate-200 bg-white text-slate-700"
+                        }`}
+                      >
+                        ✕ Trượt (Thi lại khóa sau)
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  disabled={pending || (selectedItem.kind === "LICENSING" && !selectedItem.hasPassedGraduation)}
+                  onClick={() => void handleConfirm()}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0279b8] px-4 py-2 text-xs font-extrabold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <CheckCircle2 className="size-4" />
+                  {pending ? "Đang lưu & gửi kết quả..." : "Lưu kết quả & Báo học viên"}
+                </button>
+              </div>
+            </>
+          )}
+
+          {feedback ? (
+            <div
+              role="status"
+              className={`mt-3 rounded-lg border px-3 py-2 text-xs font-semibold ${
+                feedback.type === "ok"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : "border-rose-200 bg-rose-50 text-rose-700"
+              }`}
+            >
+              {feedback.text}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* Lưới các ô vuông lịch thi của từng học viên */}
+      {filtered.length > 0 ? (
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          {filtered.map((item) => {
+            const isSelected = selectedId === item.registrationId;
+            const isPassed = item.result === "PASSED";
+            const isRetake = item.result === "RETAKE";
+            const isAttended = item.attended || item.result !== null;
+            return (
+              <button
+                key={item.registrationId}
+                type="button"
+                onClick={() => selectCard(item)}
+                className={`flex aspect-square cursor-pointer flex-col justify-between rounded-xl border-2 p-3.5 text-left transition ${
+                  isSelected
+                    ? "border-[#0279b8] bg-sky-50/70 shadow-sm"
+                    : isPassed
+                      ? "border-emerald-200 bg-emerald-50/30 hover:border-emerald-400"
+                      : isRetake
+                        ? "border-rose-200 bg-rose-50/30 hover:border-rose-400"
+                        : isAttended
+                          ? "border-indigo-200 bg-indigo-50/30 hover:border-indigo-400"
+                          : "border-slate-200 bg-white hover:border-sky-300"
+                }`}
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        item.kind === "LICENSING"
+                          ? "bg-purple-100 text-purple-800"
+                          : "bg-sky-100 text-sky-800"
+                      }`}
+                    >
+                      {item.kind === "LICENSING" ? "Sát hạch" : "Tốt nghiệp"}
+                    </span>
+                    <span className="font-mono text-[11px] font-bold text-slate-600">
+                      {day(item.examDate)}
+                    </span>
+                  </div>
+                  <p className="line-clamp-2 text-sm font-extrabold text-slate-900">
+                    {item.studentName}
+                  </p>
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    {item.classCode || `Hạng ${item.licenseClassCode}`}
+                  </p>
+                </div>
+
+                <div className="space-y-1 border-t border-slate-100 pt-2">
+                  {item.kind === "GRADUATION" && (item.theoryResult || item.saHinhResult) ? (
+                    <div className="flex flex-wrap gap-1 text-[10px] font-bold">
+                      <span
+                        className={
+                          item.theoryResult === "PASSED"
+                            ? "text-emerald-700"
+                            : item.theoryResult === "RETAKE"
+                              ? "text-rose-700"
+                              : "text-slate-400"
+                        }
+                      >
+                        LT: {item.theoryResult === "PASSED" ? "Đạt" : item.theoryResult === "RETAKE" ? "Trượt" : "—"}
+                      </span>
+                      <span className="text-slate-300">·</span>
+                      <span
+                        className={
+                          item.saHinhResult === "PASSED"
+                            ? "text-emerald-700"
+                            : item.saHinhResult === "RETAKE"
+                              ? "text-rose-700"
+                              : "text-slate-400"
+                        }
+                      >
+                        SH: {item.saHinhResult === "PASSED" ? "Đạt" : item.saHinhResult === "RETAKE" ? "Trượt" : "—"}
+                      </span>
+                    </div>
+                  ) : null}
+
+                  {isPassed ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                      <CheckCircle2 className="size-3" />
+                      Đã thi · Đậu
+                    </span>
+                  ) : isRetake ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-800">
+                      <XCircle className="size-3" />
+                      Đã thi · Trượt
+                    </span>
+                  ) : isAttended ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-800">
+                      <ClipboardCheck className="size-3" />
+                      Đã thi · Chờ ghi KQ
+                    </span>
+                  ) : (
+                    <span className="inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                      Chưa thi
+                    </span>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="mt-4 text-sm text-slate-500">
+          Không có học viên nào khớp bộ lọc hiện tại.
+        </p>
+      )}
+    </section>
+  );
+}

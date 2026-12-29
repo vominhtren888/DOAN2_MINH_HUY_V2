@@ -7,7 +7,7 @@ export default async function TrangThongBaoHocVien() {
   return (
     <>
       <h1 className="text-2xl font-extrabold">Thông báo</h1>
-      <DanhSachHopThu inbox={inbox} />
+      <DanhSachHopThu inbox={inbox} role="STUDENT" />
     </>
   );
 }

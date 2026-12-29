@@ -1,13 +1,148 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { ArrowRight, Check, Copy, Eye, EyeOff } from "lucide-react";
 import type { Targets } from "@/lib/cms";
+import { dichDenThongBao } from "@/lib/notification-link";
 import { tenVaiTro, type Role } from "@/lib/roles";
 import { send } from "@/lib/send";
 import { Field, Form, input } from "./form";
 
 const select = `${input} font-normal`;
+
+function MatKhauAnTrongThongBao({ value, compact }: { value: string; compact: boolean }) {
+  const [visible, setVisible] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  return (
+    <span
+      className="mx-1 inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 align-middle font-mono text-xs font-bold text-[#0b3c59]"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <span className="select-all">{visible ? value : "••••••"}</span>
+      <button
+        type="button"
+        aria-label={visible ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+        title={visible ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+        onClick={(e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          setVisible((v) => !v);
+        }}
+        className="inline-flex cursor-pointer items-center justify-center rounded p-0.5 text-[#0279b8] hover:bg-sky-100"
+      >
+        {visible ? <EyeOff className="size-3.5" aria-hidden="true" /> : <Eye className="size-3.5" aria-hidden="true" />}
+      </button>
+      {!compact ? (
+        <button
+          type="button"
+          aria-label="Sao chép mật khẩu"
+          title="Sao chép mật khẩu"
+          onClick={async (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            await navigator.clipboard?.writeText(value).catch(() => {});
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1800);
+          }}
+          className="inline-flex cursor-pointer items-center justify-center rounded p-0.5 text-slate-600 hover:bg-sky-100 hover:text-slate-900"
+        >
+          {copied ? <Check className="size-3.5 text-emerald-700" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+        </button>
+      ) : null}
+    </span>
+  );
+}
+
+export function NoiDungThongBao({ body, compact = false }: { body: string; compact?: boolean }) {
+  const regex = /\[\[PW:([^\]]+)\]\]/g;
+  if (!regex.test(body)) {
+    return <>{body}</>;
+  }
+  const parts: ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  regex.lastIndex = 0;
+  let key = 0;
+  while ((match = regex.exec(body)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(<span key={`t-${key++}`}>{body.slice(lastIndex, match.index)}</span>);
+    }
+    parts.push(<MatKhauAnTrongThongBao key={`p-${key++}`} value={match[1]} compact={compact} />);
+    lastIndex = match.index + match[0].length;
+  }
+  if (lastIndex < body.length) {
+    parts.push(<span key={`t-${key++}`}>{body.slice(lastIndex)}</span>);
+  }
+  return <>{parts}</>;
+}
+
+export function MucThongBaoBamDuoc({
+  id,
+  role,
+  title,
+  body,
+  isRead,
+  className = "",
+  children,
+}: {
+  id: number;
+  role: Role;
+  title: string;
+  body: string;
+  isRead: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  const router = useRouter();
+  const [navigating, setNavigating] = useState(false);
+  const dest = dichDenThongBao(role, title, body);
+
+  async function navigate(el: HTMLElement) {
+    if (navigating) return;
+    setNavigating(true);
+    // Đóng popup chuông <details> nếu thông báo nằm trong dropdown
+    const details = el.closest("details");
+    if (details) details.removeAttribute("open");
+    if (!isRead) {
+      await send(`notifications/${id}/read`).catch(() => null);
+    }
+    router.push(dest.href);
+    router.refresh();
+    setNavigating(false);
+  }
+
+  function handleClick(e: React.MouseEvent<HTMLDivElement>) {
+    if ((e.target as HTMLElement).closest("button, a")) return;
+    void navigate(e.currentTarget);
+  }
+
+  function handleKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if ((e.target as HTMLElement).closest("button, a")) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      void navigate(e.currentTarget);
+    }
+  }
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-disabled={navigating}
+      onClick={handleClick}
+      onKeyDown={handleKeyDown}
+      className={`group block w-full cursor-pointer text-left transition-all ${className}`}
+    >
+      {children}
+      <span className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#0279b8] group-hover:underline">
+        {navigating ? "Đang mở..." : dest.label}
+        <ArrowRight className="size-3 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+      </span>
+    </div>
+  );
+}
 
 export function DanhDauDaDoc({ id, all = false }: { id?: number; all?: boolean }) {
   const router = useRouter();

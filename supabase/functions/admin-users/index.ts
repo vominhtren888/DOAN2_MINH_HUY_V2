@@ -6,7 +6,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
-const ROLES = ["ADMIN", "CONSULTANT", "ACCOUNTANT", "TEACHER", "STUDENT"];
+const ROLES = ["ADMIN", "TEACHER", "STUDENT"];
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const matKhauHopLe = (p: unknown): p is string => typeof p === "string" && new TextEncoder().encode(p).length >= 8 && new TextEncoder().encode(p).length <= 72;
@@ -16,14 +16,14 @@ Deno.serve(async (req) => {
   const token = req.headers.get("authorization")?.replace(/^Bearer /i, "");
   const { data: auth } = token ? await admin.auth.getUser(token) : { data: { user: null } };
   if (!auth.user) return json(401, { message: "Chưa đăng nhập" });
-  const { data: actor } = await admin.from("users").select("id, role, isActive").eq("authId", auth.user.id).maybeSingle();
+  const { data: actor } = await admin.from("nguoi_dung").select("id, role, isActive").eq("authId", auth.user.id).maybeSingle();
   if (!actor || !actor.isActive || actor.role !== "ADMIN") return json(403, { message: "Chỉ ADMIN được quản lý tài khoản" });
 
   const body = await req.json().catch(() => null);
   if (!body || typeof body.action !== "string") return json(400, { message: "Thiếu action" });
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? null;
   const nhatKy = (action: string, entityId: number, after?: object) =>
-    admin.from("audit_logs").insert({ actorId: actor.id, action, entity: "users", entityId: String(entityId), after: after ?? null, ip });
+    admin.from("nhat_ky_thao_tac").insert({ actorId: actor.id, action, entity: "nguoi_dung", entityId: String(entityId), after: after ?? null, ip });
 
   if (body.action === "tao") {
     const email = String(body.email ?? "").trim().toLowerCase();
@@ -42,9 +42,9 @@ Deno.serve(async (req) => {
     return json(201, { id: u.id, email: u.email, name: u.name, role: u.role, isActive: u.isActive, createdAt: u.createdAt });
   }
 
-  // Các thao tác còn lại nhận id số nguyên của public.users
+  // Các thao tác còn lại nhận id số nguyên của public.nguoi_dung
   const id = Number(body.id);
-  const { data: dich } = Number.isInteger(id) ? await admin.from("users").select("id, authId").eq("id", id).maybeSingle() : { data: null };
+  const { data: dich } = Number.isInteger(id) ? await admin.from("nguoi_dung").select("id, authId").eq("id", id).maybeSingle() : { data: null };
   if (!dich?.authId) return json(404, { message: "Không có tài khoản này" });
   if (dich.id === actor.id) return json(400, { message: body.action === "dat_lai_mat_khau" ? "Dùng trang đổi mật khẩu cho chính mình" : "Không thể tự khóa tài khoản của mình" });
 

@@ -1,57 +1,89 @@
-import { BangBaoDenHan, BangDieuKien } from "@/components/portal/eligibility";
-import { type DangKyThi, tenLoaiKyThi, type Fee, tenLoaiPhi, day, tenTrangThaiHoSo, tenKetQua } from "@/lib/groupa";
-import { layDuLieuXacThuc } from "@/lib/session";
+import Link from "next/link";
+import { BangDieuKien } from "@/components/portal/eligibility";
+import { gearbox } from "@/lib/api";
+import { type DangKyThi, type DieuKienDuThi } from "@/lib/groupa";
+import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { ngayVietNam } from "@/lib/teaching-schedule-requests";
+import { ThoiKhoaBieuLichThi } from "./student-exam-timetable";
 
-export default async function TrangLichThi() {
-  const [rows, fees] = await Promise.all([
+type StudentEligibilityRow = {
+  enrollmentId: number;
+  status: string;
+  licenseClassCode: string;
+  transmission: "MANUAL" | "AUTO";
+  eligibility: DieuKienDuThi;
+};
+
+export default async function TrangLichThi({
+  searchParams,
+}: {
+  searchParams: Promise<{ week?: string }>;
+}) {
+  await yeuCauDangNhap("STUDENT");
+  const [sp, allRows, eligList] = await Promise.all([
+    searchParams,
     layDuLieuXacThuc<DangKyThi[]>("student/exam-registrations"),
-    layDuLieuXacThuc<Fee[]>("student/fees"),
+    layDuLieuXacThuc<StudentEligibilityRow[]>("student/eligibility").catch(() => [] as StudentEligibilityRow[]),
   ]);
-  const unpaid = fees.filter((f) => f.status === "UNPAID");
-  return (
-    <>
-      <h1 className="text-2xl font-extrabold">Lịch thi và điều kiện dự thi</h1>
-      {rows.length ? (
-        <div className="mt-4 space-y-6">
-          {rows.map((r) => (
-            <section key={r.id} aria-labelledby={`k-${r.id}`} className="rounded-lg border border-asphalt/20 bg-white p-4">
-              <h2 id={`k-${r.id}`} className="text-xl font-bold">{tenLoaiKyThi[r.session.kind]}, hạng {r.session.licenseClassCode}</h2>
-              <p>Ngày thi: <strong>{day(r.session.examDate)}</strong>{r.session.location ? `, ${r.session.location}` : ""}</p>
-              <p>Hạn đóng 50% học phí đợt 2: <strong>{day(r.session.tuitionDueDate)}</strong></p>
-              <p>Trạng thái dự thi: <strong>{tenTrangThaiHoSo[r.status]}</strong></p>
-              {r.status === "PENDING" && r.eligibility ? (
-                <div className="mt-2"><BangBaoDenHan dueDate={r.session.tuitionDueDate} debt={r.eligibility.tuition.debt} /></div>
-              ) : null}
-              <h3 className="mt-3 font-semibold">Tiến độ điều kiện dự thi</h3>
-              <BangDieuKien e={r.eligibility} />
-              {r.teacherComment ? <p className="mt-2 text-sm">Nhận xét của giáo viên: {r.teacherComment}</p> : null}
-              <p className="mt-3 font-semibold">
-                Kết quả: {r.result ? <span className={r.result === "PASSED" ? "text-go" : "text-stop"}>{tenKetQua[r.result]}</span> : "Chưa có"}
-              </p>
-              {r.resultNote ? <p className="text-sm">{r.resultNote}</p> : null}
-            </section>
-          ))}
-        </div>
-      ) : (
-        <p className="mt-4">Bạn chưa được xếp vào kỳ thi nào. Trung tâm sẽ thông báo khi có lịch.</p>
-      )}
 
-      <section className="mt-8" aria-labelledby="phi">
-        <h2 id="phi" className="text-xl font-bold">Phí phát sinh</h2>
-        {fees.length ? (
-          <ul className="mt-2 space-y-2">
-            {fees.map((f) => (
-              <li key={f.id} className="rounded-md border border-asphalt/20 bg-white px-4 py-3">
-                <p className="font-semibold">{tenLoaiPhi[f.type]}: {f.amount.toLocaleString("vi-VN")}đ</p>
-                <p className={f.status === "PAID" ? "text-go" : "text-stop"}>{f.status === "PAID" ? "Đã thu" : "Chưa thu"}{f.description ? `, ${f.description}` : ""}</p>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-2">Không có khoản phí phát sinh.</p>
-        )}
-        {unpaid.length ? <p className="mt-2 text-sm">Phí phát sinh nộp trực tiếp tại trung tâm, kế toán sẽ ghi nhận.</p> : null}
+  // Học viên chỉ xem các lịch thi chính thức đã được Admin duyệt
+  const rows = allRows.filter((r) => r.status === "APPROVED");
+  const focusDateYmd = sp.week && /^\d{4}-\d{2}-\d{2}$/.test(sp.week) ? sp.week : null;
+  const initialTodayYmd = ngayVietNam(new Date());
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Lịch thi và điều kiện dự thi</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Theo dõi lịch <strong>Thi tốt nghiệp</strong>, lịch <strong>Thi sát hạch</strong>, nhắc nhở trước ngày thi <strong>1 tuần</strong> và kết quả Đậu / Trượt do <strong>Admin xác nhận</strong> (đạt cả Lý thuyết lẫn Sa hình mới đậu Tốt nghiệp; trượt 1 trong 2 sẽ kết thúc khóa hiện tại, không được thi Sát hạch và xếp thi lại cùng khóa sau).
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/student/schedule"
+            className="inline-flex min-h-10 items-center rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+          >
+            Xem Thời khóa biểu học
+          </Link>
+          <Link
+            href="/student/progress"
+            className="inline-flex min-h-10 items-center rounded-lg bg-[#0279b8] px-4 py-2 text-xs font-bold text-white hover:opacity-95"
+          >
+            Xem tiến độ &amp; DAT
+          </Link>
+        </div>
+      </div>
+
+      {/* Thời khóa biểu Lịch thi 7 ngày x 2 kỳ thi (Thi tốt nghiệp & Thi sát hạch) */}
+      <ThoiKhoaBieuLichThi
+        exams={rows}
+        initialTodayYmd={initialTodayYmd}
+        focusDateYmd={focusDateYmd}
+      />
+
+      {/* Bảng kiểm tra điều kiện dự thi trực tiếp */}
+      <section className="space-y-4" aria-labelledby="kiem-tra-dk">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="kiem-tra-dk" className="text-lg font-bold text-slate-900">
+            Kiểm tra điều kiện dự thi hiện tại
+          </h2>
+          <Link href="/student/progress" className="text-sm font-semibold text-sign underline">
+            Xem biểu đồ tiến độ bản thân →
+          </Link>
+        </div>
+        {eligList.length ? (
+          eligList.map((item) => (
+            <div key={item.enrollmentId} className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
+              <h3 className="mb-3 text-base font-bold text-slate-900">
+                Hạng {item.licenseClassCode}, {gearbox[item.transmission].toLowerCase()}
+              </h3>
+              <BangDieuKien e={item.eligibility} />
+            </div>
+          ))
+        ) : null}
       </section>
-    </>
+    </div>
   );
 }

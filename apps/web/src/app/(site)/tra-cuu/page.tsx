@@ -9,7 +9,7 @@ export default function Page() {
     <>
       <TieuDeTrang
         title="Tra cứu hồ sơ đăng ký"
-        intro="Nhập mã đăng ký và số điện thoại đã dùng khi đăng ký để xem hồ sơ đang ở bước nào."
+        intro="Nhập họ và tên cùng số điện thoại đã dùng khi đăng ký để xem hồ sơ đang ở bước nào."
       />
       <div className={`${wrap} py-10`}>
         <TraCuu />

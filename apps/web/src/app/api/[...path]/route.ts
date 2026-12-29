@@ -27,7 +27,7 @@ async function xuLy(req: NextRequest, { params }: { params: Promise<{ path: stri
     const loi = e instanceof LoiHttp ? e : new LoiHttp(500, "Lỗi máy chủ");
     // Giữ dạng lỗi của API cũ: trình duyệt hiện message cho người dùng, code để phân nhánh
     if (loi.message === "ACCOUNT_PENDING_ACTIVATION")
-      return NextResponse.json({ code: loi.message, message: "Tài khoản đang chờ kích hoạt: hoàn tất học phí Đợt 1 để mở chức năng học tập" }, { status: loi.status });
+      return NextResponse.json({ code: loi.message, message: "Tài khoản đang chờ kích hoạt: vui lòng đóng toàn bộ học phí (2.000đ) để mở chức năng học tập" }, { status: loi.status });
     return NextResponse.json({ message: loi.message }, { status: loi.status });
   }
 }

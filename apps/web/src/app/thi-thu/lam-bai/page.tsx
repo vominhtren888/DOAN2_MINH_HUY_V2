@@ -58,7 +58,7 @@ export default async function LamBaiThu({ searchParams }: { searchParams: Promis
               <div className={`${rong} flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3`}>
                 <Link href="/" className="flex items-center gap-3 leading-tight">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={info.logo_url || "/logo.svg?v=2"} alt="" className="size-12 object-contain" />
+                  <img src={info.logo_url || "/logo.svg?v=2"} alt="" width={48} height={48} decoding="async" className="size-12 object-contain" />
                   <span>
                     <span className="block text-lg font-extrabold">Hệ thống ôn thi</span>
                     <span className="block text-sm">Lái xe Minh Huy</span>

@@ -41,6 +41,8 @@ export type SiteInfo = Partial<
     | "intake_schedule"
     | "duration"
     | "extra_practice_fee"
+    | "extra_practice_fee_b"
+    | "extra_practice_fee_c1"
     | "legal_updated_at"
     | "email"
     | "zalo"

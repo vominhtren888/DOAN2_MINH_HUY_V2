@@ -1,43 +1,223 @@
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { day, type KyThi, tenLoaiKyThi } from "@/lib/groupa";
+import { tinhTrangThaiThi, type ExamRegSummary } from "@/lib/exam-progression";
+import { day, type KetQuaThi, type KyThi, type LoaiKyThi, tenLoaiKyThi, type TrangThaiHoSo } from "@/lib/groupa";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
+import { supabaseServer } from "@/lib/supabase";
 import { FormKyThi } from "./exam-forms";
+import type { StudentExamSquareItem } from "./student-exam-cards";
+
+const LichThiHocVienGrid = dynamic(
+  () => import("./student-exam-cards").then((m) => m.LichThiHocVienGrid),
+  {
+    loading: () => (
+      <div className="h-[360px] animate-pulse rounded-2xl border border-slate-200 bg-white p-6" />
+    ),
+  },
+);
 
 type Row = KyThi & { _count: { registrations: number } };
 
 export default async function TrangKyThi() {
   taiTruoc("admin/exam-sessions");
-  await yeuCauDangNhap("ADMIN");
-  const rows = await layDuLieuXacThuc<Row[]>("admin/exam-sessions");
+  const [, sb] = await Promise.all([yeuCauDangNhap("ADMIN"), supabaseServer()]);
+  const [rows, examRegsRes, coursesRes] = await Promise.all([
+    layDuLieuXacThuc<Row[]>("admin/exam-sessions"),
+    sb
+      .from("dang_ky_du_thi")
+      .select(
+        "id, enrollmentId, status, attended, result, theoryResult, saHinhResult, ky_thi!inner(id, kind, licenseClassCode, examDate, location), ghi_danh!inner(status, ho_so_hoc_vien(nguoi_dung(name, email)), lop_hoc(code))",
+      ),
+    sb
+      .from("lop_hoc")
+      .select("id, code, name, licenseClassCode, transmission, status")
+      .order("startDate", { ascending: false })
+      .order("code", { ascending: true }),
+  ]);
+
+  const courses = (coursesRes.data ?? []).map((c: any) => ({
+    id: Number(c.id),
+    code: String(c.code ?? ""),
+    name: String(c.name ?? ""),
+    licenseClassCode: String(c.licenseClassCode ?? "B"),
+  }));
+
+  const byEnroll = new Map<
+    number,
+    { name: string; classCode: string; licenseClassCode: string; enrollmentStatus: string; regs: ExamRegSummary[] }
+  >();
+  for (const r of (examRegsRes.data ?? []) as any[]) {
+    const ky = Array.isArray(r.ky_thi) ? r.ky_thi[0] : r.ky_thi;
+    const gd = Array.isArray(r.ghi_danh) ? r.ghi_danh[0] : r.ghi_danh;
+    if (!ky || !gd) continue;
+    const hv = Array.isArray(gd.ho_so_hoc_vien) ? gd.ho_so_hoc_vien[0] : gd.ho_so_hoc_vien;
+    const usr = hv ? (Array.isArray(hv.nguoi_dung) ? hv.nguoi_dung[0] : hv.nguoi_dung) : null;
+    const cls = Array.isArray(gd.lop_hoc) ? gd.lop_hoc[0] : gd.lop_hoc;
+    const entry = byEnroll.get(r.enrollmentId) ?? {
+      name: usr?.name ?? `HV #${r.enrollmentId}`,
+      classCode: cls?.code ?? "",
+      licenseClassCode: String(ky.licenseClassCode ?? ""),
+      enrollmentStatus: String(gd.status ?? ""),
+      regs: [] as ExamRegSummary[],
+    };
+    entry.regs.push({
+      id: r.id,
+      kind: ky.kind as LoaiKyThi,
+      examDate: String(ky.examDate ?? ""),
+      status: r.status as TrangThaiHoSo,
+      result: (r.result ?? null) as KetQuaThi | null,
+      theoryResult: (r.theoryResult ?? null) as KetQuaThi | null,
+      saHinhResult: (r.saHinhResult ?? null) as KetQuaThi | null,
+    });
+    byEnroll.set(r.enrollmentId, entry);
+  }
+
+  const waitingGradRetake: { id: number; name: string; classCode: string; licenseClassCode: string; parts: string | null }[] = [];
+  const waitingLicRetake: { id: number; name: string; classCode: string; licenseClassCode: string }[] = [];
+  for (const [id, info] of byEnroll.entries()) {
+    const prog = tinhTrangThaiThi(info.regs, info.enrollmentStatus);
+    if (prog.retakeKind === "GRADUATION") waitingGradRetake.push({ id, ...info, parts: prog.retakePartsLabel });
+    else if (prog.retakeKind === "LICENSING") waitingLicRetake.push({ id, ...info });
+  }
+
+  const passedGradEnrollmentIds = new Set<number>();
+  for (const r of (examRegsRes.data ?? []) as any[]) {
+    const ky = Array.isArray(r.ky_thi) ? r.ky_thi[0] : r.ky_thi;
+    if (ky?.kind === "GRADUATION" && r.result === "PASSED") {
+      passedGradEnrollmentIds.add(Number(r.enrollmentId));
+    }
+  }
+
+  const studentExamItems: StudentExamSquareItem[] = ((examRegsRes.data ?? []) as any[])
+    .map((r) => {
+      const ky = Array.isArray(r.ky_thi) ? r.ky_thi[0] : r.ky_thi;
+      const gd = Array.isArray(r.ghi_danh) ? r.ghi_danh[0] : r.ghi_danh;
+      if (!ky || !gd) return null;
+      const hv = Array.isArray(gd.ho_so_hoc_vien) ? gd.ho_so_hoc_vien[0] : gd.ho_so_hoc_vien;
+      const usr = hv ? (Array.isArray(hv.nguoi_dung) ? hv.nguoi_dung[0] : hv.nguoi_dung) : null;
+      const cls = Array.isArray(gd.lop_hoc) ? gd.lop_hoc[0] : gd.lop_hoc;
+      return {
+        registrationId: Number(r.id),
+        enrollmentId: Number(r.enrollmentId),
+        studentName: String(usr?.name ?? `HV #${r.enrollmentId}`),
+        studentEmail: String(usr?.email ?? ""),
+        classCode: String(cls?.code ?? ""),
+        sessionId: Number(ky.id),
+        kind: ky.kind as LoaiKyThi,
+        licenseClassCode: String(ky.licenseClassCode ?? ""),
+        examDate: `${String(ky.examDate ?? "").slice(0, 10)}T00:00:00.000Z`,
+        location: ky.location ? String(ky.location) : null,
+        status: String(r.status ?? ""),
+        attended: Boolean(r.attended || r.result !== null),
+        result: (r.result ?? null) as KetQuaThi | null,
+        theoryResult: (r.theoryResult ?? null) as KetQuaThi | null,
+        saHinhResult: (r.saHinhResult ?? null) as KetQuaThi | null,
+        hasPassedGraduation: passedGradEnrollmentIds.has(Number(r.enrollmentId)),
+      };
+    })
+    .filter((x): x is StudentExamSquareItem => x !== null)
+    .sort((a, b) => a.examDate.localeCompare(b.examDate));
+
   return (
-    <>
-      <h1 className="text-2xl font-extrabold">Kỳ thi tốt nghiệp và sát hạch</h1>
-      <FormKyThi />
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-extrabold">Quản lý kỳ thi</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Tạo kỳ thi Tốt nghiệp / Sát hạch (Sát hạch cách Tốt nghiệp 14 ngày), xếp thí sinh (kể cả học viên thi lại từ khóa trước — chỉ thi lại phần trượt, không học lại) và nhập kết quả thi.
+        </p>
+      </div>
+
+      {waitingGradRetake.length > 0 || waitingLicRetake.length > 0 ? (
+        <div className="rounded-xl border border-amber-300 bg-amber-50/80 p-4 text-sm text-amber-950 shadow-2xs">
+          <p className="font-extrabold">
+            Học viên chờ xếp lịch thi lại cùng khóa sau (chỉ thi lại phần đã trượt, không cần học lại):
+          </p>
+          <ul className="mt-2 space-y-1 text-xs">
+            {waitingGradRetake.length > 0 ? (
+              <li>
+                <strong>Chờ thi lại Tốt nghiệp ({waitingGradRetake.length}):</strong>{" "}
+                {waitingGradRetake
+                  .map(
+                    (x) =>
+                      `${x.name} (${x.classCode || `Hạng ${x.licenseClassCode}`}${x.parts ? ` · rớt ${x.parts}` : ""})`,
+                  )
+                  .join(", ")}{" "}
+                —{" "}
+                <em>không được dự Thi sát hạch cho đến khi đậu Tốt nghiệp</em>.
+              </li>
+            ) : null}
+            {waitingLicRetake.length > 0 ? (
+              <li>
+                <strong>Chờ thi lại Sát hạch ({waitingLicRetake.length}):</strong>{" "}
+                {waitingLicRetake.map((x) => `${x.name} (${x.classCode || `Hạng ${x.licenseClassCode}`})`).join(", ")} —{" "}
+                <em>vào lịch Thi sát hạch chung với khóa sau</em>.
+              </li>
+            ) : null}
+          </ul>
+          <p className="mt-2 text-xs">
+            Mở kỳ thi tương ứng bên dưới (hoặc tạo kỳ thi khóa sau) để xếp lịch thi lại, hoặc thao tác nhanh tại{" "}
+            <Link href="/admin/students" className="font-bold text-sign underline">
+              Quản lý học viên
+            </Link>
+            .
+          </p>
+        </div>
+      ) : null}
+
+      <FormKyThi courses={courses} />
+
+      <LichThiHocVienGrid items={studentExamItems} />
+
       {rows.length ? (
-        <div className="mt-8 overflow-x-auto">
-          <table className="w-full text-left">
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+          <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b-2 border-navy">
-                {["Kỳ thi", "Hạng", "Ngày thi", "Hạn đóng học phí đợt 2", "Địa điểm", "Học viên"].map((h) => <th key={h} scope="col" className="p-2">{h}</th>)}
+              <tr className="border-b-2 border-navy bg-slate-50 text-xs uppercase text-slate-600">
+                {["Kỳ thi", "Khóa học", "Hạng", "Ngày thi", "Địa điểm", "Số thí sinh", "Thao tác"].map((h) => (
+                  <th key={h} scope="col" className="p-3">{h}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.id} className="border-b border-asphalt/20">
-                  <td className="p-2"><Link href={`/admin/exam-sessions/${r.id}`} className="font-semibold text-sign underline">{tenLoaiKyThi[r.kind]}</Link></td>
-                  <td className="p-2">{r.licenseClassCode}</td>
-                  <td className="p-2">{day(r.examDate)}</td>
-                  <td className="p-2">{day(r.tuitionDueDate)}</td>
-                  <td className="p-2">{r.location ?? "-"}</td>
-                  <td className="p-2">{r._count.registrations}</td>
+                <tr key={r.id} className="border-b border-slate-100 hover:bg-slate-50/70">
+                  <td className="p-3">
+                    <Link href={`/admin/exam-sessions/${r.id}`} className="font-bold text-sign underline">
+                      {tenLoaiKyThi[r.kind]}
+                    </Link>
+                  </td>
+                  <td className="p-3">
+                    {r.course ? (
+                      <div>
+                        <span className="inline-block rounded bg-sky-100 px-2 py-0.5 font-mono text-xs font-bold text-sky-900">
+                          {r.course.code}
+                        </span>
+                        <div className="mt-0.5 text-xs text-slate-500">{r.course.name}</div>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-slate-400">—</span>
+                    )}
+                  </td>
+                  <td className="p-3 font-semibold">{r.licenseClassCode}</td>
+                  <td className="p-3">{day(r.examDate)}</td>
+                  <td className="p-3">{r.location ?? "—"}</td>
+                  <td className="p-3 font-bold">{r._count.registrations}</td>
+                  <td className="p-3">
+                    <Link
+                      href={`/admin/exam-sessions/${r.id}`}
+                      className="inline-block rounded-lg border border-sign px-3 py-1.5 text-xs font-bold text-sign hover:bg-sign hover:text-white"
+                    >
+                      Xếp thí sinh &amp; Nhập kết quả
+                    </Link>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       ) : (
-        <p className="mt-8">Chưa có kỳ thi nào.</p>
+        <p className="text-sm text-slate-500">Chưa có kỳ thi nào.</p>
       )}
-    </>
+    </div>
   );
 }

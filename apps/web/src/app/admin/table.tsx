@@ -21,7 +21,11 @@ export const select = "mt-1 w-full rounded-md border border-asphalt/30 bg-white 
 export const trangThaiGhiDanh: Record<string, string> = {
   ASSIGNED: "Đã xếp lớp",
   STUDYING: "Đang học",
-  COMPLETED: "Hoàn thành",
+  SUSPENDED: "Bảo lưu",
+  EXAMINING: "Đang dự thi",
+  COMPLETED: "Hoàn thành khóa",
+  LICENSED: "Đã có bằng",
+  DROPPED: "Nghỉ học",
   CANCELLED: "Đã hủy",
 };
 export type DongGhiDanh = {

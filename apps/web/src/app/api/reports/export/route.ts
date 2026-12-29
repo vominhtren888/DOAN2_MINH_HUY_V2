@@ -90,7 +90,7 @@ export async function GET(req: Request) {
 }
 
 async function xuatBaoCao(req: Request) {
-  const auth = await xacThucPhienServer(req, ["ADMIN", "ACCOUNTANT", "CONSULTANT", "TEACHER"]);
+  const auth = await xacThucPhienServer(req, ["ADMIN", "TEACHER"]);
   if (!auth.ok) return auth.response;
   const { actor, adminDb } = auth;
 
@@ -103,8 +103,8 @@ async function xuatBaoCao(req: Request) {
   if (requestedType) {
     const allowedByRole: Record<AppRole, string[]> = {
       ADMIN: ["all", "admissions", "finance", "training"],
-      CONSULTANT: ["admissions"],
-      ACCOUNTANT: ["finance"],
+      CONSULTANT: [],
+      ACCOUNTANT: [],
       TEACHER: ["training"],
       STUDENT: [],
     };
@@ -122,12 +122,12 @@ async function xuatBaoCao(req: Request) {
 
   // Tải danh mục gói học và đợt đóng chuẩn để tính công nợ & trạng thái kích hoạt BR27
   const [{ data: coursesData }, { data: installmentsData }, { data: datReqData }] = await Promise.all([
-    adminDb.from("courses").select("id, licenseClassCode, transmission, tuition"),
+    adminDb.from("khoa_hoc").select("id, licenseClassCode, transmission, tuition"),
     adminDb
-      .from("fee_installments")
+      .from("dot_dong_hoc_phi")
       .select("courseId, order, amount")
       .order("order", { ascending: true }),
-    adminDb.from("dat_requirements").select("licenseClassCode, transmission, minKm, minHours, requiresNight"),
+    adminDb.from("dinh_muc_dat").select("licenseClassCode, transmission, minKm, minHours, requiresNight"),
   ]);
 
   const courseById = new Map((coursesData ?? []).map((c) => [c.id, c]));
@@ -148,7 +148,7 @@ async function xuatBaoCao(req: Request) {
       const [regs, consults] = await Promise.all([
         docHet(() =>
           adminDb
-            .from("registrations")
+            .from("ho_so_dang_ky")
             .select(
               "id, code, fullName, birthDate, phone, email, nationalId, courseId, status, leadSource, nextCallbackAt, createdAt",
             )
@@ -157,7 +157,7 @@ async function xuatBaoCao(req: Request) {
         ),
         docHet(() =>
           adminDb
-            .from("consultations")
+            .from("yeu_cau_tu_van")
             .select("id, fullName, phone, licenseClass, message, handled, createdAt")
             .order("createdAt", { ascending: false })
             .order("id", { ascending: false }),
@@ -231,14 +231,14 @@ async function xuatBaoCao(req: Request) {
       const [regs, payments] = await Promise.all([
         docHet(() =>
           adminDb
-            .from("registrations")
+            .from("ho_so_dang_ky")
             .select("id, code, fullName, phone, nationalId, courseId, feeSchedule, status, createdAt")
             .order("createdAt", { ascending: false })
             .order("id", { ascending: false }),
         ),
         docHet(() =>
           adminDb
-            .from("payments")
+            .from("giao_dich_thanh_toan")
             .select("id, registrationId, orderCode, installment, amount, channel, status, transactionRef, paidAt, createdAt")
             .order("id", { ascending: false }),
         ),
@@ -342,7 +342,7 @@ async function xuatBaoCao(req: Request) {
       let allowedEnrollmentIds: number[] | null = null;
       if (actor.role === "TEACHER") {
         const { data: tp } = await adminDb
-          .from("teacher_profiles")
+          .from("ho_so_giao_vien")
           .select("id")
           .eq("userId", actor.id)
           .maybeSingle();
@@ -351,7 +351,7 @@ async function xuatBaoCao(req: Request) {
         } else {
           const assigns = await docHet(() =>
             adminDb
-              .from("teacher_assignments")
+              .from("phan_cong_giao_vien")
               .select("enrollmentId")
               .eq("teacherId", tp.id)
               .is("endedAt", null)
@@ -363,9 +363,9 @@ async function xuatBaoCao(req: Request) {
 
       const enrollmentsQuery = () =>
         adminDb
-          .from("enrollments")
+          .from("ghi_danh")
           .select(
-            "id, status, registrationId, classes(code, name, licenseClassCode), student_profiles!inner(users!inner(name, email))",
+            "id, status, registrationId, classes:lop_hoc(code, name, licenseClassCode), student_profiles:ho_so_hoc_vien!inner(users:nguoi_dung!inner(name, email))",
           )
           .order("id", { ascending: true });
 
@@ -390,7 +390,7 @@ async function xuatBaoCao(req: Request) {
         docTheoId(regIds, (lo) =>
           docHet(() =>
             adminDb
-              .from("registrations")
+              .from("ho_so_dang_ky")
               .select("id, code, phone, nationalId, courseId, feeSchedule, status")
               .in("id", lo)
               .order("id"),
@@ -399,7 +399,7 @@ async function xuatBaoCao(req: Request) {
         docTheoId(regIds, (lo) =>
           docHet(() =>
             adminDb
-              .from("payments")
+              .from("giao_dich_thanh_toan")
               .select("registrationId, amount")
               .eq("status", "PAID")
               .in("registrationId", lo)
@@ -428,7 +428,7 @@ async function xuatBaoCao(req: Request) {
         docTheoId(enrollIds, (lo) =>
           docHet(() =>
             adminDb
-              .from("student_lesson_progress")
+              .from("tien_do_bai_hoc")
               .select("enrollmentId, completedAt")
               .not("completedAt", "is", null)
               .in("enrollmentId", lo)
@@ -439,7 +439,7 @@ async function xuatBaoCao(req: Request) {
         docTheoId(enrollIds, (lo) =>
           docHet(() =>
             adminDb
-              .from("exam_attempts")
+              .from("luot_thi_thu")
               .select("enrollmentId, passed, submittedAt")
               .not("submittedAt", "is", null)
               .in("enrollmentId", lo)
@@ -449,8 +449,8 @@ async function xuatBaoCao(req: Request) {
         docTheoId(enrollIds, (lo) =>
           docHet(() =>
             adminDb
-              .from("practice_schedules")
-              .select("enrollmentId, practice_sessions(attendance)")
+              .from("lich_thuc_hanh")
+              .select("enrollmentId, practice_sessions:buoi_thuc_hanh(attendance)")
               .in("enrollmentId", lo)
               .order("id"),
           ),
@@ -458,7 +458,7 @@ async function xuatBaoCao(req: Request) {
         docTheoId(enrollIds, (lo) =>
           docHet(() =>
             adminDb
-              .from("dat_sessions")
+              .from("phien_chay_dat")
               .select("enrollmentId, source, verification, distanceMeters, durationSeconds, nightSeconds")
               .in("enrollmentId", lo)
               .order("id"),
@@ -562,10 +562,10 @@ async function xuatBaoCao(req: Request) {
 
   if (actor.role === "ADMIN" && (!requestedType || requestedType === "all")) {
     const [regsM, payM, datM] = await Promise.all([
-      docHet(() => adminDb.from("registrations").select("createdAt").gte("createdAt", fromIso).order("id")),
+      docHet(() => adminDb.from("ho_so_dang_ky").select("createdAt").gte("createdAt", fromIso).order("id")),
       docHet(() =>
         adminDb
-          .from("payments")
+          .from("giao_dich_thanh_toan")
           .select("paidAt, channel, amount")
           .eq("status", "PAID")
           .gte("paidAt", fromIso)
@@ -573,7 +573,7 @@ async function xuatBaoCao(req: Request) {
       ),
       docHet(() =>
         adminDb
-          .from("dat_sessions")
+          .from("phien_chay_dat")
           .select("startedAt, source, verification, distanceMeters")
           .neq("verification", "REJECTED")
           .gte("startedAt", fromIso)
@@ -625,7 +625,7 @@ async function xuatBaoCao(req: Request) {
 
   // BR24: ADMIN xuất báo cáo có CCCD đầy đủ bắt buộc ghi audit_logs; lỗi ghi nhật ký thì chặn xuất dữ liệu
   if (actor.role === "ADMIN") {
-    const { error: auditErr } = await adminDb.from("audit_logs").insert({
+    const { error: auditErr } = await adminDb.from("nhat_ky_thao_tac").insert({
       actorId: actor.id,
       action: "EXPORT_REPORT_WITH_NATIONAL_ID",
       entity: "registrations",

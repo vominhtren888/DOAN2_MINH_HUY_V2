@@ -16,7 +16,7 @@ Deno.serve(async (req) => {
     if (error) return loiRpc(error);
     enc = data;
   } else if (role === "CONSULTANT") {
-    enc = (await admin().from("registrations").select("nationalId").eq("id", id).maybeSingle()).data?.nationalId ?? null;
+    enc = (await admin().from("ho_so_dang_ky").select("nationalId").eq("id", id).maybeSingle()).data?.nationalId ?? null;
   } else return json(403, { message: "Không có quyền xem CCCD" });
   if (!enc) return json(404, { message: "Không có hồ sơ này" });
   try {

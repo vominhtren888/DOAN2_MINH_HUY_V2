@@ -21,10 +21,12 @@ export default async function Page({
     gearboxes: c.courses.map((k) => ({
       transmission: k.transmission,
       tuition: money(k.tuition),
-      installments: k.installments.map((i) => ({
-        label: `Đợt ${i.order}: ${money(i.amount)}`,
-        note: i.dueNote,
-      })),
+      installments: [
+        {
+          label: `Đóng toàn bộ một lần: ${money(k.tuition)}`,
+          note: "Hoàn tất học phí ngay khi cấp tài khoản để mở khóa toàn bộ chức năng học tập",
+        },
+      ],
       description: k.description,
     })),
     intakes: intakes

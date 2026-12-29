@@ -71,8 +71,8 @@ function ChonDe({
           {o.papers.map((p) => <option key={p.id} value={p.id}>Bộ đề số {p.number}</option>)}
         </select>
       </label>
-      <p className="rounded-md border-l-4 border-marking bg-mist p-3">
-        {c.questionCount} câu, {c.durationMinutes} phút, đạt từ {c.passScore} câu đúng. Sai câu điểm liệt là không đạt. Hết giờ bài tự nộp.
+      <p className="rounded-md border-l-4 border-marking bg-mist p-3 text-sm">
+        {c.questionCount} câu, {c.durationMinutes} phút, đạt từ {c.passScore} câu đúng. <strong>Câu điểm liệt được đánh dấu rõ trong đề</strong> — sai câu điểm liệt là không đạt. Chỉ đề làm <strong>ĐẠT</strong> mới được cộng vào tiến độ lý thuyết (làm trượt không được cộng).
       </p>
       <p role="alert" className="text-stop empty:hidden">{error}</p>
       <button type="submit" disabled={pending} className={`${button} w-full py-3`}>{pending ? "Đang tạo đề…" : "Vào phòng thi"}</button>
@@ -103,7 +103,12 @@ export function LoTrinhThi({ option, attempts }: { option: Option; attempts: Att
   };
   return (
     <section aria-label={`Lộ trình hạng ${option.licenseClassCode}`} className="mt-4 rounded-lg border border-asphalt/20 bg-white p-4">
-      <h3 className="font-bold">Hạng {option.licenseClassCode}: đạt {passed}/{rows.length} đề, đã làm {rows.filter((r) => r.state !== "Chưa làm").length} đề</h3>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="font-bold">
+          Hạng {option.licenseClassCode}: Đạt {passed}/{rows.length} đề ({rows.length ? Math.round((passed * 100) / rows.length) : 0}% tiến độ lý thuyết)
+        </h3>
+        <span className="text-xs font-medium text-slate-500">Chỉ đề Đạt mới cộng vào tiến độ; đề Chưa đạt cần thi lại</span>
+      </div>
       <ul className="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-10">
         {rows.map((r) => (
           <li key={r.id}>

@@ -17,6 +17,8 @@ export type DatProgress = {
   counted: {
     km: number;
     hours: number;
+    nightHours?: number;
+    minNightHours?: number;
     kmPercent: number | null;
     hoursPercent: number | null;
     night: "DONE" | "MISSING" | "NO_DATA" | null;
@@ -103,9 +105,9 @@ export const importStatusName: Record<DatImportJob["status"], string> = {
 };
 
 export const nightName = {
-  DONE: "Đã có giờ chạy ban đêm",
-  MISSING: "Chưa có giờ chạy ban đêm",
-  NO_DATA: "Nguồn dữ liệu chưa cung cấp giờ ban đêm",
+  DONE: "Đạt (đủ tối thiểu 2 giờ chạy ban đêm)",
+  MISSING: "Chưa đủ 2 giờ chạy ban đêm",
+  NO_DATA: "Chưa có dữ liệu chạy ban đêm",
 } as const;
 
 export const bucketName: Record<keyof DatProgress["totals"], string> = {

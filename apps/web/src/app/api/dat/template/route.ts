@@ -3,7 +3,7 @@ import { xacThucPhienServer } from "../_auth";
 import { buildXlsx } from "../_spreadsheet";
 
 export async function GET(req: Request) {
-  const auth = await xacThucPhienServer(req, ["ADMIN", "TEACHER"]);
+  const auth = await xacThucPhienServer(req, ["ADMIN"]);
   if (!auth.ok) return auth.response;
 
   const buffer = buildXlsx([

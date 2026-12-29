@@ -7,5 +7,5 @@ export const metadata: Metadata = { title: "Khu vực quản trị", robots: { i
 export const instant = false;
 
 export default function Layout({ children }: { children: React.ReactNode }) {
-  return <KhungCong roles={["ADMIN", "CONSULTANT", "ACCOUNTANT"]}>{children}</KhungCong>;
+  return <KhungCong roles={["ADMIN"]}>{children}</KhungCong>;
 }

@@ -10,7 +10,7 @@ export default async function TrangThanhToanHocVien() {
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Học phí</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Theo dõi chi tiết Đợt 1, Đợt 2, thanh toán trực tuyến PayOS và tải hóa đơn PDF.
+          Theo quy định trung tâm, học viên đóng toàn bộ học phí một lần (2.000đ — mức demo) qua VietQR PayOS hoặc tại trung tâm để kích hoạt học tập và tải hóa đơn PDF.
         </p>
       </div>
       {fees.some((f) => !f.activated) ? <BannerChoKichHoat /> : null}

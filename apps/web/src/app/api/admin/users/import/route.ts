@@ -19,8 +19,6 @@ function parseRole(raw: string): AppRole | null {
   if (!n) return "STUDENT";
   if (n === "student" || n.includes("hoc vien") || n === "hv") return "STUDENT";
   if (n === "teacher" || n.includes("giao vien") || n === "gv") return "TEACHER";
-  if (n === "consultant" || n.includes("tu van") || n === "tv") return "CONSULTANT";
-  if (n === "accountant" || n.includes("ke toan") || n === "kt") return "ACCOUNTANT";
   if (n === "admin" || n.includes("quan tri")) return "ADMIN";
   return null;
 }
@@ -68,7 +66,7 @@ export async function POST(req: Request) {
   const startIdx =
     firstRowJoined.includes("email") || firstRowJoined.includes("ho ten") || firstRowJoined.includes("name") ? 1 : 0;
 
-  const { data: existingUsers } = await auth.adminDb.from("users").select("email");
+  const { data: existingUsers } = await auth.adminDb.from("nguoi_dung").select("email");
   const existingEmails = new Set((existingUsers ?? []).map((u) => u.email.toLowerCase()));
 
   const created: { row: number; email: string; name: string; role: AppRole }[] = [];
@@ -127,7 +125,7 @@ export async function POST(req: Request) {
     }
 
     const { data: insertedUser, error: userErr } = await auth.adminDb
-      .from("users")
+      .from("nguoi_dung")
       .insert({
         authId: authData.user.id,
         email,
@@ -147,11 +145,11 @@ export async function POST(req: Request) {
 
     if (role === "STUDENT") {
       await auth.adminDb
-        .from("student_profiles")
+        .from("ho_so_hoc_vien")
         .upsert({ userId: insertedUser.id, updatedAt: now }, { onConflict: "userId", ignoreDuplicates: true });
     } else if (role === "TEACHER") {
       await auth.adminDb
-        .from("teacher_profiles")
+        .from("ho_so_giao_vien")
         .upsert({ userId: insertedUser.id, updatedAt: now }, { onConflict: "userId", ignoreDuplicates: true });
     }
 
@@ -159,7 +157,7 @@ export async function POST(req: Request) {
     created.push({ row: rowNum, email, name, role });
   }
 
-  await auth.adminDb.from("audit_logs").insert({
+  await auth.adminDb.from("nhat_ky_thao_tac").insert({
     actorId: auth.actor.id,
     action: "BULK_IMPORT_USERS",
     entity: "users",

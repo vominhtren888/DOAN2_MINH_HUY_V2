@@ -17,10 +17,9 @@ export const goiCua = (course: FeeSummary["course"]) =>
   `Hạng ${course.licenseClassCode}, ${gearbox[course.transmission].toLowerCase()}`;
 
 export function trangThaiTongThe(fee: FeeSummary): { label: string; className: string } {
-  if (fee.total > 0 && fee.paid >= fee.total) return { label: "Hoàn thành học phí", className: "bg-go/15 text-go border-go/40" };
-  if (fee.activated) return { label: "Đã đóng Đợt 1", className: "bg-sign/15 text-sign border-sign/40" };
-  if (fee.paid > 0) return { label: "Đang đóng Đợt 1", className: "bg-marking/20 text-asphalt border-marking" };
-  return { label: "Chưa đóng", className: "bg-stop/10 text-stop border-stop/40" };
+  if (fee.total > 0 && fee.paid >= fee.total) return { label: "Đã đóng đủ học phí", className: "bg-go/15 text-go border-go/40" };
+  if (fee.paid > 0) return { label: "Đã đóng một phần", className: "bg-marking/20 text-asphalt border-marking" };
+  return { label: "Chưa đóng học phí", className: "bg-stop/10 text-stop border-stop/40" };
 }
 
 export function BannerChoKichHoat() {
@@ -31,14 +30,13 @@ export function BannerChoKichHoat() {
     >
       <AlertTriangle className="mt-0.5 size-5 shrink-0 text-red-600" aria-hidden="true" />
       <p>
-        Tài khoản đang chờ kích hoạt. Vui lòng hoàn tất học phí Đợt 1 qua PayOS bên dưới hoặc đóng trực tiếp tại trung tâm
-        để mở khóa toàn bộ chức năng học tập.
+        Tài khoản đang chờ kích hoạt. Theo quy định trung tâm, học viên cần đóng toàn bộ học phí một lần (2.000đ — mức demo) qua PayOS bên dưới hoặc đóng trực tiếp tại trung tâm để mở khóa toàn bộ chức năng học tập.
       </p>
     </div>
   );
 }
 
-// Tổng học phí, đã đóng, còn nợ và từng đợt
+// Tổng học phí trọn gói, đã đóng, còn phải đóng
 export function TongQuanHocPhi({ fee }: { fee: FeeSummary }) {
   const overall = trangThaiTongThe(fee);
   const stats = [
@@ -72,44 +70,42 @@ export function TongQuanHocPhi({ fee }: { fee: FeeSummary }) {
       {fee.overpaid ? (
         <p className="mt-2 text-sm font-semibold text-stop">Đã đóng thừa {vnd(fee.overpaid)}, trung tâm sẽ liên hệ đối soát.</p>
       ) : null}
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        {fee.items.map((i) => {
-          const matching = fee.payments.filter(
-            (p) => p.status === "PAID" && (p.installment === i.installment || p.installment === null),
-          );
-          const latest = matching[matching.length - 1];
+      <div className="mt-4 max-w-md">
+        {(() => {
+          const isPaidFull = fee.total > 0 && fee.paid >= fee.total;
+          const paidList = fee.payments.filter((p) => p.status === "PAID");
+          const latest = paidList[paidList.length - 1];
           return (
             <div
-              key={i.installment}
               className={`rounded-xl border p-4 ${
-                i.paid ? "border-emerald-200 bg-emerald-50/40" : "border-slate-200 bg-white"
+                isPaidFull ? "border-emerald-200 bg-emerald-50/40" : "border-slate-200 bg-white"
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-bold text-slate-900">Đợt {i.installment}</p>
+                <p className="text-sm font-bold text-slate-900">Học phí trọn gói (đóng toàn bộ 1 lần)</p>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${
-                    i.paid
+                    isPaidFull
                       ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
-                      : i.paidAmount
+                      : fee.paid > 0
                         ? "bg-amber-50 text-amber-700 ring-amber-200"
                         : "bg-slate-100 text-slate-600 ring-slate-200"
                   }`}
                 >
-                  {i.paid ? <CheckCircle2 className="size-3" aria-hidden="true" /> : null}
-                  {i.paid ? "Đã đóng" : i.paidAmount ? "Đóng một phần" : "Chưa đóng"}
+                  {isPaidFull ? <CheckCircle2 className="size-3" aria-hidden="true" /> : null}
+                  {isPaidFull ? "Đã đóng đủ" : fee.paid > 0 ? "Đóng một phần" : "Chưa đóng"}
                 </span>
               </div>
-              <p className="mt-2 text-xl font-extrabold text-slate-900">{vnd(i.amount)}</p>
-              {i.dueNote ? <p className="mt-0.5 text-xs text-slate-500">{i.dueNote}</p> : null}
+              <p className="mt-2 text-xl font-extrabold text-slate-900">{vnd(fee.total)}</p>
+              <p className="mt-0.5 text-xs text-slate-500">Đóng toàn bộ học phí ngay khi cấp tài khoản để kích hoạt học tập</p>
               <p className="mt-2 text-xs text-slate-600">
-                {i.paid && latest
+                {isPaidFull && latest
                   ? `${dateTime.format(new Date(latest.paidAt ?? latest.createdAt))} · ${channelName[latest.channel]}`
-                  : i.paidAmount
-                    ? `Đã đóng ${vnd(i.paidAmount)}, còn ${vnd(i.amount - i.paidAmount)}`
+                  : fee.paid > 0
+                    ? `Đã đóng ${vnd(fee.paid)}, còn ${vnd(fee.debt)}`
                     : "Chưa ghi nhận thanh toán"}
               </p>
-              {i.paid && latest ? (
+              {isPaidFull && latest ? (
                 <a
                   href={`/api/payments/invoice?paymentId=${latest.id}`}
                   className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
@@ -120,7 +116,7 @@ export function TongQuanHocPhi({ fee }: { fee: FeeSummary }) {
               ) : null}
             </div>
           );
-        })}
+        })()}
       </div>
     </>
   );

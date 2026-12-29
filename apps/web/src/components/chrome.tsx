@@ -70,7 +70,7 @@ export async function GoiDauTrang() {
 export async function Logo() {
   const { logo_url } = await getSiteInfo();
   // eslint-disable-next-line @next/next/no-img-element -- logo có thể là link https bất kỳ
-  return <img src={logo_url || "/logo.svg?v=2"} alt="" className="size-12 shrink-0 object-contain" />;
+  return <img src={logo_url || "/logo.svg?v=2"} alt="" width={48} height={48} decoding="async" className="size-12 shrink-0 object-contain" />;
 }
 
 export function Header({ logo, call }: { logo: React.ReactNode; call: React.ReactNode }) {
@@ -166,7 +166,7 @@ export async function Footer() {
         ) : null}
         <div className="space-y-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={info.logo_url || "/logo.svg?v=2"} alt="" className="size-16 object-contain" />
+          <img src={info.logo_url || "/logo.svg?v=2"} alt="" width={64} height={64} decoding="async" loading="lazy" className="size-16 object-contain" />
           <p className="text-lg font-extrabold">{info.center_name}</p>
           {info.address ? <p>{info.address}</p> : null}
           {info.hotline ? (

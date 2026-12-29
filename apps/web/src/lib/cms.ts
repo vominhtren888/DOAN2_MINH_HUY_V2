@@ -22,6 +22,8 @@ export const TRUONG_CAI_DAT = [
   ["email", "Email", "email"],
   ["facebook", "Facebook (link https)", "url"],
   ["logo_url", "Logo (link https tới ảnh)", "url"],
+  ["extra_practice_fee_b", "Giá thuê sân tập sa hình hạng B (đ/giờ)", "text"],
+  ["extra_practice_fee_c1", "Giá thuê sân tập sa hình hạng C1 (đ/giờ)", "text"],
 ] as const;
 export type Settings = Record<(typeof TRUONG_CAI_DAT)[number][0], string>;
 export type MocDat = {

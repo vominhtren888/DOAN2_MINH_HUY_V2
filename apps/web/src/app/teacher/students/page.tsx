@@ -1,10 +1,9 @@
 import Link from "next/link";
-import { ArrowRight, FileSpreadsheet, Users } from "lucide-react";
+import { ArrowRight, Users } from "lucide-react";
 import { tenTrangThai } from "@/components/portal/status";
 import { gearbox } from "@/lib/api";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { percent, type StudentRow } from "@/lib/teacher";
-import { NutTaiFile } from "@/components/portal/tai-file";
 
 const statusBadge = (status: string) => {
   if (status === "GRADUATED") return "bg-emerald-50 text-emerald-700 ring-emerald-200";
@@ -19,20 +18,11 @@ export default async function DanhSachHocVienGiaoVien() {
   const rows = await layDuLieuXacThuc<StudentRow[]>("teacher/students");
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Học viên của tôi</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Danh sách {rows.length} học viên đang được phân công cho bạn (đã kích hoạt Đợt 1).
-          </p>
-        </div>
-        <NutTaiFile
-          href="/api/export/excel?kind=students"
-          className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100"
-        >
-          <FileSpreadsheet className="size-4" aria-hidden="true" />
-          Xuất Excel
-        </NutTaiFile>
+      <div>
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Học viên của tôi</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          Danh sách {rows.length} học viên đang được phân công cho bạn (đã kích hoạt Đợt 1).
+        </p>
       </div>
 
       {rows.length ? (

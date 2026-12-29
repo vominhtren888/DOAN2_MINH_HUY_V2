@@ -1,17 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BangDieuKien } from "@/components/portal/eligibility";
-import { FormSanSang } from "@/components/portal/teacher-groupa";
-import { type DangKyThi, tenLoaiKyThi, day } from "@/lib/groupa";
-import { TheTienDoDat, DanhSachPhienDat } from "@/components/portal/dat";
+import { TheTienDoDat } from "@/components/portal/dat";
+import { BieuDoBonDieuKien } from "@/components/portal/eligibility-donut";
 import { TheLichHoc, ChiTietBuoiHoc } from "@/components/portal/practice";
 import { Bar } from "@/components/portal/progress-bar";
 import { tenTrangThai } from "@/components/portal/status";
 import { date, gearbox } from "@/lib/api";
 import type { DatEnrollmentDetail } from "@/lib/dat";
 import { dateTime, scoreText, verdict } from "@/lib/exam";
+import { type DangKyThi, type DieuKienDuThi, tenLoaiKyThi, day } from "@/lib/groupa";
 import { type Schedule, sapToi } from "@/lib/practice";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
+import { supabaseServer } from "@/lib/supabase";
 import { percent, type StudentDetail } from "@/lib/teacher";
 
 // studentId trong URL là id ghi danh (enrollment): giáo viên được phân công theo từng khóa
@@ -20,14 +20,17 @@ export default async function HocVienCuaGiaoVien({ params }: { params: Promise<{
   if (!/^\d+$/.test(studentId)) notFound();
   taiTruoc(`teacher/students/${studentId}`, "teacher/practice/schedules", `dat/progress/${studentId}`, "teacher/exam-registrations");
   await yeuCauDangNhap("TEACHER");
+  const sb = await supabaseServer();
   // API trả 403 cho ID không thuộc học viên của giáo viên này
-  const [s, schedules, dat, regs] = await Promise.all([
+  const [s, schedules, dat, regs, eligRes] = await Promise.all([
     layDuLieuXacThuc<StudentDetail>(`teacher/students/${studentId}`),
     layDuLieuXacThuc<Schedule[]>("teacher/practice/schedules"),
     layDuLieuXacThuc<DatEnrollmentDetail>(`dat/progress/${studentId}`),
     layDuLieuXacThuc<DangKyThi[]>("teacher/exam-registrations"),
+    sb.rpc("kiem_tra_dieu_kien_enrollment", { p_enrollment: Number(studentId) }),
   ]);
   const exams = regs.filter((r) => String(r.enrollmentId) === studentId);
+  const eligibility = (eligRes.data as unknown as DieuKienDuThi | null) ?? exams[0]?.eligibility ?? null;
   const mine = schedules.filter((x) => x.enrollment.id === s.id);
   const done = mine.filter((x) => x.session);
   const coming = mine.filter((x) => !x.session && sapToi(x)).toReversed();
@@ -42,15 +45,16 @@ export default async function HocVienCuaGiaoVien({ params }: { params: Promise<{
         {s.assignedSince ? <div><dt className="inline font-semibold">Phụ trách từ: </dt><dd className="inline">{date(s.assignedSince)}</dd></div> : null}
         <div><dt className="inline font-semibold">Email: </dt><dd className="inline break-all">{s.student.user.email}</dd></div>
       </dl>
-      <p className="mt-4">
-        <Link href={`/teacher/requests?enrollmentId=${s.id}`} className="inline-block rounded-md border-2 border-sign px-4 py-3 font-semibold text-sign">Gửi yêu cầu điều chỉnh cho Admin</Link>
-      </p>
+
+      {/* Nổi bật nhất: 4 điều kiện dự thi Tốt nghiệp & Sát hạch kèm biểu đồ hình tròn % */}
+      <section className="mt-6" aria-labelledby="bon-dieu-kien">
+        <BieuDoBonDieuKien e={eligibility} />
+      </section>
 
       <section className="mt-8" aria-labelledby="ly-thuyet">
-        <h2 id="ly-thuyet" className="text-xl font-bold">Lý thuyết</h2>
+        <h2 id="ly-thuyet" className="text-xl font-bold">Lý thuyết (20 bộ đề thi thử đạt)</h2>
         <div className="mt-2 space-y-3">
-          <Bar label="Tổng" value={percent(s.theory.done, s.theory.total)} text={`${s.theory.done}/${s.theory.total} bài`} />
-          {s.modules.map((m) => <Bar key={m.id} label={m.title} value={percent(m.done, m.total)} text={`${m.done}/${m.total}`} />)}
+          <Bar label="Tổng bộ đề đạt" value={percent(s.theory.done, s.theory.total)} text={`${s.theory.done}/${s.theory.total} đề đạt`} />
         </div>
       </section>
 
@@ -88,26 +92,27 @@ export default async function HocVienCuaGiaoVien({ params }: { params: Promise<{
         )}
       </section>
 
-      <section className="mt-8" aria-labelledby="du-thi">
-        <h2 id="du-thi" className="text-xl font-bold">Xác nhận đủ tay lái dự thi</h2>
-        {exams.length ? (
-          exams.map((r) => (
-            <div key={r.id} className="mt-3 rounded-lg border border-asphalt/20 bg-white p-4">
-              <p className="font-semibold">{tenLoaiKyThi[r.session.kind]}, ngày thi {day(r.session.examDate)}</p>
-              <BangDieuKien e={r.eligibility} />
-              <FormSanSang reg={r} />
-            </div>
-          ))
-        ) : (
-          <p className="mt-2">Học viên chưa được Admin xếp vào kỳ thi nào.</p>
-        )}
-      </section>
-
       <section className="mt-8" aria-labelledby="dat">
         <h2 id="dat" className="text-xl font-bold">DAT</h2>
         <TheTienDoDat dat={dat.dat} />
-        <h3 className="mt-4 font-semibold">Các phiên DAT</h3>
-        <DanhSachPhienDat sessions={dat.datSessions} />
+      </section>
+
+      <section className="mt-8" aria-labelledby="du-thi">
+        <h2 id="du-thi" className="text-xl font-bold">Kỳ thi đã xếp</h2>
+        {exams.length ? (
+          <ul className="mt-3 space-y-2">
+            {exams.map((r) => (
+              <li key={r.id} className="rounded-lg border border-asphalt/20 bg-white px-4 py-3 text-sm">
+                <p className="font-semibold text-slate-900">
+                  {tenLoaiKyThi[r.session.kind]} — Ngày thi {day(r.session.examDate)}
+                </p>
+                {r.session.location ? <p className="mt-0.5 text-slate-600">Địa điểm: {r.session.location}</p> : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-sm text-slate-600">Học viên chưa được Admin xếp vào kỳ thi nào.</p>
+        )}
       </section>
     </>
   );

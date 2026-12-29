@@ -177,6 +177,27 @@ function excelSerialToIso(serial: number): string {
 
 export function parseCsv(text: string): string[][] {
   const src = text.replace(/^\uFEFF/, "");
+  const firstLine = src.split(/\r?\n/, 1)[0] ?? "";
+  let commaCount = 0;
+  let semiCount = 0;
+  let tabCount = 0;
+  let q = false;
+  for (let i = 0; i < firstLine.length; i++) {
+    const ch = firstLine[i];
+    if (ch === '"') q = !q;
+    else if (!q) {
+      if (ch === ",") commaCount++;
+      else if (ch === ";") semiCount++;
+      else if (ch === "\t") tabCount++;
+    }
+  }
+  const sep =
+    semiCount > commaCount && semiCount >= tabCount
+      ? ";"
+      : tabCount > commaCount && tabCount > semiCount
+        ? "\t"
+        : ",";
+
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -194,7 +215,7 @@ export function parseCsv(text: string): string[][] {
         } else {
           inQuotes = false;
           const next = src[i + 1];
-          if (next !== undefined && next !== "," && next !== "\n" && next !== "\r") {
+          if (next !== undefined && next !== sep && next !== "\n" && next !== "\r") {
             throw new Error(`Dòng ${lineNum}: lỗi dấu ngoặc kép`);
           }
         }
@@ -206,7 +227,7 @@ export function parseCsv(text: string): string[][] {
       if (cell.length > 0) throw new Error(`Dòng ${lineNum}: lỗi dấu ngoặc kép`);
       inQuotes = true;
       quoteLine = lineNum;
-    } else if (ch === ",") {
+    } else if (ch === sep) {
       row.push(cell);
       cell = "";
     } else if (ch === "\r" || ch === "\n") {
@@ -236,13 +257,42 @@ export function parseXlsx(buffer: Buffer): string[][] {
     throw new Error("Không đọc được file Excel");
   }
 
-  const sheetEntry =
-    files.get("xl/worksheets/sheet1.xml") ??
-    [...files.entries()].find(([k]) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(k))?.[1];
+  const filesLower = new Map<string, Buffer>();
+  for (const [k, v] of files.entries()) {
+    filesLower.set(k.replace(/^\/+/, "").toLowerCase(), v);
+  }
+  const getEntry = (p: string) => filesLower.get(p.replace(/^\/+/, "").toLowerCase());
+
+  // Xác định sheet đầu tiên theo xl/workbook.xml + workbook.xml.rels (tránh lệch khi Excel đổi thứ tự sheet)
+  let sheetEntry: Buffer | undefined;
+  const wbXml = getEntry("xl/workbook.xml")?.toString("utf8");
+  const relsXml = getEntry("xl/_rels/workbook.xml.rels")?.toString("utf8");
+  if (wbXml && relsXml) {
+    const firstRid = /<sheet\b[^>]*\br:id="([^"]+)"/.exec(wbXml)?.[1];
+    if (firstRid) {
+      for (const rm of relsXml.matchAll(/<Relationship\b([^>]*)\/?>/g)) {
+        const attrs = rm[1];
+        const id = /\bId="([^"]+)"/.exec(attrs)?.[1];
+        if (id === firstRid) {
+          const target = /\bTarget="([^"]+)"/.exec(attrs)?.[1];
+          if (target) {
+            const clean = target.replace(/^\/+/, "");
+            sheetEntry = getEntry(clean.startsWith("xl/") ? clean : `xl/${clean}`);
+          }
+          break;
+        }
+      }
+    }
+  }
+  if (!sheetEntry) {
+    sheetEntry =
+      getEntry("xl/worksheets/sheet1.xml") ??
+      [...filesLower.entries()].find(([k]) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k))?.[1];
+  }
   if (!sheetEntry) throw new Error("File Excel không có trang tính");
 
   const shared: string[] = [];
-  const sharedXml = files.get("xl/sharedStrings.xml")?.toString("utf8");
+  const sharedXml = getEntry("xl/sharedStrings.xml")?.toString("utf8");
   if (sharedXml) {
     for (const si of sharedXml.matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)) {
       const parts: string[] = [];
@@ -251,7 +301,7 @@ export function parseXlsx(buffer: Buffer): string[][] {
     }
   }
 
-  const dateStyles = parseDateStyles(files.get("xl/styles.xml")?.toString("utf8"));
+  const dateStyles = parseDateStyles(getEntry("xl/styles.xml")?.toString("utf8"));
   const sheetXml = sheetEntry.toString("utf8");
   const table: string[][] = [];
 

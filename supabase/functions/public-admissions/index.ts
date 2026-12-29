@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
     if (hang && !HANG.includes(hang)) return json(400, { message: "Chỉ nhận hạng B và C1" });
     const message = s(body.message).slice(0, 500) || null;
     if (s(body.message).length > 500) return json(400, { message: "Lời nhắn tối đa 500 ký tự" });
-    const { error } = await db.from("consultations").insert({ fullName, phone, licenseClass: hang, message, consentAt: new Date().toISOString() });
+    const { error } = await db.from("yeu_cau_tu_van").insert({ fullName, phone, licenseClass: hang, message, consentAt: new Date().toISOString() });
     return error ? json(500, { message: "Chưa nhận được yêu cầu. Vui lòng gọi trung tâm." }) : json(201, { ok: true });
   }
 
@@ -61,14 +61,14 @@ Deno.serve(async (req) => {
     if (!["MANUAL", "AUTO"].includes(hopSo)) return json(400, { message: "Chọn số sàn hoặc số tự động" });
     const currentLicense = s(body.currentLicense).slice(0, 50) || null;
 
-    const { data: course } = await db.from("courses").select("id, tuition, license_classes:licenseClassCode(minAge)").eq("licenseClassCode", hang).eq("transmission", hopSo).maybeSingle();
+    const { data: course } = await db.from("khoa_hoc").select("id, tuition, license_classes:hang_gplx(minAge)").eq("licenseClassCode", hang).eq("transmission", hopSo).maybeSingle();
     if (!course) return json(400, { message: "Chưa mở khóa học này" });
-    const { data: ins } = await db.from("fee_installments").select("amount").eq("courseId", course.id).order("order");
+    const { data: ins } = await db.from("dot_dong_hoc_phi").select("amount").eq("courseId", course.id).order("order");
     const homNay = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
     let start = homNay;
     const intakeId = body.intakeId ? Number(body.intakeId) : null;
     if (intakeId) {
-      const { data: it } = await db.from("intakes").select("startDate").eq("id", intakeId).eq("status", "OPEN").eq("licenseClassCode", hang).gte("startDate", homNay).maybeSingle();
+      const { data: it } = await db.from("dot_khai_giang").select("startDate").eq("id", intakeId).eq("status", "OPEN").eq("licenseClassCode", hang).gte("startDate", homNay).maybeSingle();
       if (!it) return json(400, { message: "Đợt khai giảng này không còn nhận" });
       start = it.startDate;
     }
@@ -84,7 +84,7 @@ Deno.serve(async (req) => {
       console.error("Thiếu khóa mã hóa CCCD"); // không in khóa hay số CCCD
       return json(503, { message: "Chưa nhận đăng ký trực tuyến được. Vui lòng gọi trung tâm." });
     }
-    const { error } = await db.from("registrations").insert({
+    const { error } = await db.from("ho_so_dang_ky").insert({
       code, fullName, birthDate, phone, email, nationalId: enc, nationalIdHash: hash, address, currentLicense,
       consentAt: new Date().toISOString(), feeSchedule: ins?.length ? ins.map((i) => i.amount) : [course.tuition], courseId: course.id, intakeId, leadSource: "WEB",
     });

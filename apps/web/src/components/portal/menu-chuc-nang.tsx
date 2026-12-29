@@ -2,15 +2,18 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   Activity,
   Award,
   BarChart3,
+  Bell,
   BookOpen,
   Calendar,
+  CalendarCheck,
   CalendarClock,
   Car,
+  ChevronDown,
   ClipboardCheck,
   ClipboardList,
   CreditCard,
@@ -39,13 +42,15 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-export type MenuItem = { href: string; label: string; icon?: string };
-export type MenuGroup = { title: string; items: MenuItem[] };
+export type MenuItem = { href: string; label: string; icon?: string; badge?: number };
+export type MenuGroup = { title: string; icon?: string; defaultOpen?: boolean; items: MenuItem[] };
 
 const ICONS: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard,
+  bell: Bell,
   users: Users,
   calendar: Calendar,
+  calendarCheck: CalendarCheck,
   clipboardCheck: ClipboardCheck,
   route: Route,
   barChart: BarChart3,
@@ -95,52 +100,152 @@ export function MenuChucNang({
 }) {
   const path = usePathname();
   const router = useRouter();
-  const duocPhep = items.some((i) => path === i.href || path.startsWith(`${i.href}/`));
+  const duocPhep =
+    items.some((i) => path === i.href || path.startsWith(`${i.href}/`)) ||
+    path === "/student/notifications" ||
+    path.startsWith("/student/notifications/");
   useEffect(() => {
     if (khoa && !duocPhep && items[0]) router.replace(items[0].href);
   }, [khoa, duocPhep, items, router]);
+
   const dangMo = items
     .filter((i) => path === i.href || path.startsWith(`${i.href}/`))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
-  const displayGroups: MenuGroup[] = groups?.length ? groups : [{ title: "", items }];
+  const displayGroups: MenuGroup[] = groups?.length ? groups : [{ title: "", defaultOpen: true, items }];
+
+  // Nhóm có trang đang mở luôn được bung sẵn; người dùng có thể bấm tiêu đề nhóm để thu gọn/mở rộng
+  const [openMap, setOpenMap] = useState<Record<string, boolean>>(() => {
+    const init: Record<string, boolean> = {};
+    displayGroups.forEach((g, idx) => {
+      const key = g.title || String(idx);
+      const hasActive = g.items.some((i) => i.href === dangMo);
+      init[key] = hasActive || g.defaultOpen !== false;
+    });
+    return init;
+  });
+
+  useEffect(() => {
+    setOpenMap((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      displayGroups.forEach((g, idx) => {
+        const key = g.title || String(idx);
+        if (g.items.some((i) => i.href === dangMo) && !next[key]) {
+          next[key] = true;
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ tự mở nhóm khi đổi đường dẫn đang xem
+  }, [dangMo]);
+
+  const toggleGroup = (key: string) =>
+    setOpenMap((prev) => ({ ...prev, [key]: !prev[key] }));
 
   return (
     <nav aria-label="Chức năng" className="mt-4 min-h-0 flex-1 md:overflow-y-auto md:pr-1">
-      <div className="flex gap-2 overflow-x-auto pb-1 md:block md:space-y-5 md:overflow-visible md:pb-0">
-        {displayGroups.map((group, gIdx) => (
-          <div key={group.title || gIdx} className="flex shrink-0 items-center gap-1 md:block">
-            {group.title ? (
-              <p className="mb-1.5 hidden px-3 text-[11px] font-semibold tracking-wider text-sky-200/60 uppercase md:block">
-                {group.title}
-              </p>
-            ) : null}
-            <ul className="flex gap-1 md:block md:space-y-0.5">
-              {group.items.map((item) => {
-                const mo = item.href === dangMo;
-                return (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      prefetch
-                      onMouseEnter={() => router.prefetch(item.href)}
-                      onFocus={() => router.prefetch(item.href)}
-                      aria-current={mo ? "page" : undefined}
-                      className={`group flex items-center gap-2.5 whitespace-nowrap rounded-lg border-l-[3px] px-3 py-2 text-sm font-medium transition-colors ${
-                        mo
-                          ? "border-marking bg-white font-semibold text-navy shadow-sm"
-                          : "border-transparent text-sky-50/90 hover:bg-white/10 hover:text-white"
-                      }`}
-                    >
-                      {renderIcon(item.icon, mo)}
-                      <span>{item.label}</span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
+      {/* Thanh cuộn ngang gọn cho di động */}
+      <ul className="flex gap-1 overflow-x-auto pb-1 md:hidden">
+        {items.map((item) => {
+          const mo = item.href === dangMo;
+          return (
+            <li key={item.href} className="shrink-0">
+              <Link
+                href={item.href}
+                prefetch
+                aria-current={mo ? "page" : undefined}
+                className={`flex items-center gap-2 whitespace-nowrap rounded-lg border-l-[3px] px-3 py-2 text-sm font-medium transition-colors ${
+                  mo
+                    ? "border-marking bg-white font-semibold text-navy shadow-sm"
+                    : "border-transparent text-sky-50/90 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                {renderIcon(item.icon, mo)}
+                <span>{item.label}</span>
+                {item.badge && item.badge > 0 ? (
+                  <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold text-navy">
+                    {item.badge}
+                  </span>
+                ) : null}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+
+      {/* Danh sách gom nhóm có thể đóng/mở gọn gàng trên màn hình lớn */}
+      <div className="hidden space-y-2 md:block">
+        {displayGroups.map((group, gIdx) => {
+          const key = group.title || String(gIdx);
+          const hasActive = group.items.some((i) => i.href === dangMo);
+          const isOpen = group.title ? Boolean(openMap[key]) : true;
+
+          return (
+            <div key={key} className="rounded-xl bg-white/[0.04] p-1.5 ring-1 ring-white/[0.06]">
+              {group.title ? (
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => toggleGroup(key)}
+                  className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-bold tracking-wider uppercase transition-colors ${
+                    hasActive ? "text-white" : "text-sky-200/80 hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="truncate">{group.title}</span>
+                    <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-sky-100/90">
+                      {group.items.length}
+                    </span>
+                  </span>
+                  <ChevronDown
+                    className={`size-4 shrink-0 text-sky-200/70 transition-transform duration-200 ${
+                      isOpen ? "rotate-180" : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+              ) : null}
+
+              {isOpen ? (
+                <ul className="mt-1 space-y-0.5">
+                  {group.items.map((item) => {
+                    const mo = item.href === dangMo;
+                    return (
+                      <li key={item.href}>
+                        <Link
+                          href={item.href}
+                          prefetch
+                          onMouseEnter={() => router.prefetch(item.href)}
+                          onFocus={() => router.prefetch(item.href)}
+                          aria-current={mo ? "page" : undefined}
+                          className={`group flex items-center gap-2.5 whitespace-nowrap rounded-lg border-l-[3px] px-2.5 py-1.5 text-[13px] font-medium transition-colors ${
+                            mo
+                              ? "border-marking bg-white font-semibold text-navy shadow-sm"
+                              : "border-transparent text-sky-50/90 hover:bg-white/10 hover:text-white"
+                          }`}
+                        >
+                          {renderIcon(item.icon, mo)}
+                          <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                          {item.badge && item.badge > 0 ? (
+                            <span
+                              className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                                mo ? "bg-amber-500 text-white" : "bg-amber-400 text-navy"
+                              }`}
+                            >
+                              {item.badge}
+                            </span>
+                          ) : null}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+            </div>
+          );
+        })}
       </div>
     </nav>
   );

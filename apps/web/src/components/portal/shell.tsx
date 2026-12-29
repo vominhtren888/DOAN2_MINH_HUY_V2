@@ -1,13 +1,19 @@
 import { Suspense } from "react";
 import { Car } from "lucide-react";
 import { trangChuCua, type Role, tenVaiTro } from "@/lib/roles";
-import { yeuCauDangNhap } from "@/lib/session";
+import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { DongBoThoiGianThuc } from "./live-sync";
 import { MenuChucNang, type MenuGroup, type MenuItem } from "./menu-chuc-nang";
 import { NutDangXuat } from "./logout-button";
 import { ChuongThongBao } from "./notifications";
 import { TopbarPortal } from "./topbar";
 
-function menuGroupsFor(role: Role, choKichHoat = false): MenuGroup[] {
+function menuGroupsFor(
+  role: Role,
+  choKichHoat = false,
+  pendingScheduleRequests = 0,
+  pendingExtraPractice = 0,
+): MenuGroup[] {
   const overviewHref = role === "STUDENT" ? "/student/dashboard" : role === "TEACHER" ? "/teacher/dashboard" : trangChuCua(role);
 
   if (role === "TEACHER") {
@@ -17,21 +23,17 @@ function menuGroupsFor(role: Role, choKichHoat = false): MenuGroup[] {
         items: [
           { href: overviewHref, label: "Tổng quan", icon: "dashboard" },
           { href: "/teacher/students", label: "Học viên của tôi", icon: "users" },
-          { href: "/teacher/schedule", label: "Lịch dạy, lịch rảnh", icon: "calendar" },
-          { href: "/teacher/driving-practice", label: "Ghi nhận buổi học", icon: "clipboardCheck" },
+          { href: "/teacher/schedule", label: "Thời khóa biểu", icon: "calendar" },
+          { href: "/teacher/schedule-requests", label: "Đăng ký lịch dạy", icon: "calendarCheck" },
           { href: "/teacher/dat", label: "Tiến độ DAT", icon: "route" },
         ],
       },
       {
-        title: "Quản trị & Báo cáo",
-        items: [
-          { href: "/teacher/reports", label: "Báo cáo", icon: "barChart" },
-          { href: "/teacher/requests", label: "Yêu cầu gửi Admin", icon: "messageSquare" },
-        ],
-      },
-      {
         title: "Tài khoản",
-        items: [{ href: "/account/password", label: "Đổi mật khẩu", icon: "key" }],
+        items: [
+          { href: "/teacher/notifications", label: "Thông báo", icon: "bell" },
+          { href: "/account/password", label: "Đổi mật khẩu", icon: "key" },
+        ],
       },
     ];
   }
@@ -51,70 +53,75 @@ function menuGroupsFor(role: Role, choKichHoat = false): MenuGroup[] {
     }
     return [
       {
-        title: "Học tập",
+        title: "Tổng quan & Lịch trình",
+        defaultOpen: true,
         items: [
           { href: overviewHref, label: "Tổng quan", icon: "dashboard" },
-          { href: "/student/courses", label: "Khóa học", icon: "bookOpen" },
-          { href: "/student/materials", label: "Tài liệu học tập", icon: "fileText" },
-          { href: "/student/theory", label: "Tra cứu câu hỏi", icon: "search" },
-          { href: "/student/practice-questions", label: "Ôn câu hỏi", icon: "helpCircle" },
-          { href: "/student/top-50", label: "Top 50 câu hay sai", icon: "shieldAlert" },
-          { href: "/student/signs", label: "Biển báo", icon: "signpost" },
-          { href: "/student/tips", label: "Mẹo ghi nhớ", icon: "lightbulb" },
-          { href: "/student/exams", label: "Thi thử", icon: "award" },
-          { href: "/student/exam-schedule", label: "Lịch thi", icon: "calendarClock" },
-          { href: "/student/progress", label: "Tiến độ bản thân", icon: "trendingUp" },
+          { href: "/student/courses", label: "Khóa học hiện tại", icon: "bookOpen" },
+          { href: "/student/progress", label: "Tiến độ & Chạy DAT", icon: "trendingUp" },
           { href: "/student/schedule", label: "Lịch học", icon: "calendar" },
-          { href: "/student/driving-practice", label: "Buổi đã tập", icon: "car" },
-          { href: "/student/dat", label: "Tiến độ DAT", icon: "route" },
+          { href: "/student/exam-schedule", label: "Lịch thi", icon: "calendarClock" },
         ],
       },
       {
-        title: "Hồ sơ & Học phí",
+        title: "Thi thử & Thực hành",
+        defaultOpen: true,
+        items: [
+          { href: "/student/exams", label: "Thi thử 20 đề", icon: "award" },
+          { href: "/student/extra-practice", label: "Đăng ký giờ sa hình", icon: "car" },
+        ],
+      },
+      {
+        title: "Học phí & Tài khoản",
+        defaultOpen: true,
         items: [
           { href: "/student/payments", label: "Học phí", icon: "creditCard" },
-          { href: "/student/profile", label: "Hồ sơ", icon: "userCircle" },
+          { href: "/account/password", label: "Đổi mật khẩu", icon: "key" },
         ],
-      },
-      {
-        title: "Tài khoản",
-        items: [{ href: "/account/password", label: "Đổi mật khẩu", icon: "key" }],
       },
     ];
   }
 
-  const adminItems: MenuItem[] = [
-    { href: overviewHref, label: "Tổng quan", icon: "dashboard" },
-    ...(role === "ADMIN" || role === "CONSULTANT"
-      ? [{ href: "/admin/registrations", label: "Hồ sơ đăng ký", icon: "fileText" }]
-      : []),
-    ...(role === "ADMIN"
-      ? [
-          { href: "/admin/users", label: "Tài khoản", icon: "userCheck" },
-          { href: "/admin/students", label: "Học viên", icon: "users" },
-          { href: "/admin/teachers", label: "Giáo viên", icon: "usersRound" },
-          { href: "/admin/assignments", label: "Phân công", icon: "clipboardList" },
-          { href: "/admin/courses", label: "Khóa học", icon: "bookOpen" },
-          { href: "/admin/learning-content", label: "Học liệu", icon: "fileText" },
-          { href: "/admin/theory-schedules", label: "Lịch lý thuyết", icon: "calendar" },
-          { href: "/admin/driving-practice", label: "Lịch thực hành", icon: "car" },
-          { href: "/admin/exam-sessions", label: "Kỳ thi", icon: "calendarClock" },
-          { href: "/admin/vehicles", label: "Xe tập lái", icon: "car" },
-          { href: "/admin/reports", label: "Báo cáo", icon: "barChart" },
-          { href: "/admin/settings", label: "Thiết lập", icon: "settings" },
-          { href: "/admin/audit-logs", label: "Nhật ký thao tác", icon: "scrollText" },
-          { href: "/admin/dat/reports", label: "Báo cáo & Nhập DAT", icon: "route" },
-          { href: "/admin/dat/sessions", label: "Phiên DAT", icon: "activity" },
-        ]
-      : []),
-    ...(role === "ADMIN" || role === "ACCOUNTANT"
-      ? [{ href: "/admin/payments", label: "Học phí", icon: "wallet" }]
-      : []),
-  ];
-
   return [
-    { title: "Quản lý", items: adminItems },
-    { title: "Tài khoản", items: [{ href: "/account/password", label: "Đổi mật khẩu", icon: "key" }] },
+    {
+      title: "Điều hành & Tuyển sinh",
+      items: [
+        { href: overviewHref, label: "Tổng quan", icon: "dashboard" },
+        { href: "/admin/notifications", label: "Thông báo", icon: "bell" },
+        { href: "/admin/registrations", label: "Hồ sơ đăng ký", icon: "fileText" },
+        { href: "/admin/students", label: "Quản lý học viên", icon: "users" },
+        { href: "/admin/teachers", label: "Quản lý giáo viên", icon: "usersRound" },
+        { href: "/admin/assignments", label: "Phân công giáo viên", icon: "clipboardList" },
+        { href: "/admin/courses", label: "Quản lý khóa học", icon: "bookOpen" },
+      ],
+    },
+    {
+      title: "Lịch trình, Kỳ thi & Tài chính",
+      items: [
+        {
+          href: "/admin/schedule-requests",
+          label: "Duyệt đăng ký lịch dạy",
+          icon: "calendarCheck",
+          badge: pendingScheduleRequests,
+        },
+        {
+          href: "/admin/extra-practice-requests",
+          label: "Duyệt tập thêm sa hình",
+          icon: "clipboardCheck",
+          badge: pendingExtraPractice,
+        },
+        { href: "/admin/schedules", label: "Xếp lịch dạy và học", icon: "calendar" },
+        { href: "/admin/exam-sessions", label: "Quản lý kỳ thi", icon: "calendarClock" },
+        { href: "/admin/vehicles", label: "Xe tập lái", icon: "car" },
+        { href: "/admin/payments", label: "Học phí & Hóa đơn", icon: "wallet" },
+      ],
+    },
+    {
+      title: "Tài khoản",
+      items: [
+        { href: "/account/password", label: "Đổi mật khẩu", icon: "key" },
+      ],
+    },
   ];
 }
 
@@ -134,7 +141,19 @@ async function KiemTraQuyen({ roles }: { roles: Role[] }) {
 
 async function ThanhBen({ roles }: { roles: Role[] }) {
   const user = await yeuCauDangNhap(...roles);
-  const groups = menuGroupsFor(user.role, user.daKichHoat === false);
+  const [pendingScheduleRequests, pendingExtraPractice] =
+    user.role === "ADMIN"
+      ? await Promise.all([
+          layDuLieuXacThuc<number>("admin/schedule-requests/pending-count").catch(() => 0),
+          layDuLieuXacThuc<number>("admin/extra-bookings/pending-count").catch(() => 0),
+        ])
+      : [0, 0];
+  const groups = menuGroupsFor(
+    user.role,
+    user.daKichHoat === false,
+    pendingScheduleRequests,
+    pendingExtraPractice,
+  );
   const flat = groups.flatMap((g) => g.items);
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -191,6 +210,7 @@ async function ThanhTren({ roles }: { roles: Role[] }) {
 export function KhungCong({ roles = [], children }: { roles?: Role[]; children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-1 flex-col bg-slate-50 md:flex-row">
+      <DongBoThoiGianThuc />
       <aside className="bg-gradient-to-b from-[#0b3c59] to-[#082f49] p-4 text-white shadow-lg md:sticky md:top-0 md:flex md:h-screen md:w-64 md:shrink-0 md:flex-col md:self-start md:overflow-hidden print:hidden">
         <Suspense fallback={<p className="font-extrabold text-white">Lái xe Minh Huy</p>}>
           <ThanhBen roles={roles} />

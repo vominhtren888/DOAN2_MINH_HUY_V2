@@ -20,8 +20,7 @@ const fmtDateTime = (iso: string | null | undefined) => {
 
 const channelLabel = (ch: string) => (ch === "PAYOS" ? "PayOS (VietQR)" : "Tiền mặt / Chuyển khoản");
 const transmissionLabel = (t: string) => (t === "AUTO" ? "Số tự động" : "Số sàn");
-const contentLabel = (installment: number | null) =>
-  installment === null ? "Học phí trọn gói (đóng đủ 1 lần)" : `Học phí Đợt ${installment}`;
+const contentLabel = (_installment: number | null) => "Học phí trọn gói (đóng toàn bộ 1 lần)";
 
 function resolveFontPaths() {
   const candidates = [
@@ -61,9 +60,9 @@ function buildPdfBuffer(render: (doc: PDFKit.PDFDocument) => void): Promise<Buff
 }
 
 export async function GET(req: Request) {
-  const auth = await xacThucPhienServer(req, ["ADMIN", "ACCOUNTANT", "STUDENT"]);
+  const auth = await xacThucPhienServer(req, ["ADMIN", "STUDENT"]);
   if (!auth.ok) return auth.response;
-  const { actor, userDb: adminDb } = auth;
+  const { actor, userDb, adminDb: serviceDb } = auth;
 
   const url = new URL(req.url);
   const paymentIdParam = Number(url.searchParams.get("paymentId") ?? 0);
@@ -90,8 +89,8 @@ export async function GET(req: Request) {
   let targetPayment: PaymentRow | null = null;
 
   if (paymentIdParam > 0) {
-    const { data: p } = await adminDb
-      .from("payments")
+    const { data: p } = await userDb
+      .from("giao_dich_thanh_toan")
       .select(
         "id, registrationId, orderCode, installment, amount, channel, status, transactionRef, paidAt, createdAt, recordedById",
       )
@@ -107,8 +106,8 @@ export async function GET(req: Request) {
   }
 
   // Tải thông tin hồ sơ học viên
-  const { data: reg } = await adminDb
-    .from("registrations")
+  const { data: reg } = await userDb
+    .from("ho_so_dang_ky")
     .select("id, code, fullName, phone, email, courseId, feeSchedule, status")
     .eq("id", registrationId)
     .maybeSingle();
@@ -119,14 +118,14 @@ export async function GET(req: Request) {
 
   // Kiểm tra quyền truy cập của học viên (chỉ xem được hóa đơn của chính mình)
   if (actor.role === "STUDENT") {
-    const { data: sp } = await adminDb
-      .from("student_profiles")
+    const { data: sp } = await userDb
+      .from("ho_so_hoc_vien")
       .select("id")
       .eq("userId", actor.id)
       .maybeSingle();
     const { data: owned } = sp
-      ? await adminDb
-          .from("enrollments")
+      ? await userDb
+          .from("ghi_danh")
           .select("id")
           .eq("studentId", sp.id)
           .eq("registrationId", reg.id)
@@ -139,21 +138,21 @@ export async function GET(req: Request) {
   }
 
   const [{ data: course }, { data: installments }, { data: allPaid }, { data: settingsRows }] = await Promise.all([
-    adminDb.from("courses").select("licenseClassCode, transmission, tuition").eq("id", reg.courseId).maybeSingle(),
-    adminDb
-      .from("fee_installments")
+    userDb.from("khoa_hoc").select("licenseClassCode, transmission, tuition").eq("id", reg.courseId).maybeSingle(),
+    userDb
+      .from("dot_dong_hoc_phi")
       .select("order, amount")
       .eq("courseId", reg.courseId)
       .order("order", { ascending: true }),
-    adminDb
-      .from("payments")
+    userDb
+      .from("giao_dich_thanh_toan")
       .select(
         "id, registrationId, orderCode, installment, amount, channel, status, transactionRef, paidAt, createdAt, recordedById",
       )
       .eq("registrationId", reg.id)
       .eq("status", "PAID")
       .order("paidAt", { ascending: true }),
-    adminDb.from("settings").select("key, value").in("key", ["center_name", "address", "hotline"]),
+    userDb.from("cau_hinh_he_thong").select("key, value").in("key", ["center_name", "address", "hotline"]),
   ]);
 
   const paidList = allPaid ?? [];
@@ -174,11 +173,45 @@ export async function GET(req: Request) {
   const totalPaid = paidList.reduce((a, p) => a + p.amount, 0);
   const remainingDebt = Math.max(0, totalTuition - totalPaid);
 
-  let recorderName = "Hệ thống PayOS / Trung tâm";
-  const recorderId = targetPayment?.recordedById ?? paidList[paidList.length - 1]?.recordedById ?? null;
+  const recorderId =
+    targetPayment?.recordedById ??
+    [...paidList].reverse().find((p) => p.recordedById !== null)?.recordedById ??
+    null;
+
+  let recorderName: string | null = null;
   if (recorderId) {
-    const { data: u } = await adminDb.from("users").select("name").eq("id", recorderId).maybeSingle();
-    if (u?.name) recorderName = u.name;
+    if (recorderId === actor.id) {
+      recorderName = actor.name;
+    } else {
+      const { data: u } = await serviceDb.from("nguoi_dung").select("name").eq("id", recorderId).maybeSingle();
+      if (u?.name) recorderName = u.name;
+    }
+    if (!recorderName) {
+      type SummaryWithPayments = {
+        id?: number;
+        payments?: { status?: string; recordedBy?: { name?: string } | null }[];
+      };
+      if (targetPayment) {
+        const { data } = await userDb.rpc("thanh_toan_bien_nhan", { p_id: targetPayment.id });
+        const receipt = data as { recordedBy?: { name?: string } | null } | null;
+        if (receipt?.recordedBy?.name) recorderName = receipt.recordedBy.name;
+      } else if (actor.role === "STUDENT") {
+        const { data } = await userDb.rpc("thanh_toan_cua_toi");
+        const summaries = Array.isArray(data) ? (data as SummaryWithPayments[]) : [];
+        const matched = summaries.find((s) => s.id === reg.id);
+        const found = matched?.payments?.find((p) => p.status === "PAID" && p.recordedBy?.name);
+        if (found?.recordedBy?.name) recorderName = found.recordedBy.name;
+      } else {
+        const { data } = await userDb.rpc("thanh_toan_ho_so", { p_reg: reg.id });
+        const summary = data as SummaryWithPayments | null;
+        const found = summary?.payments?.find((p) => p.status === "PAID" && p.recordedBy?.name);
+        if (found?.recordedBy?.name) recorderName = found.recordedBy.name;
+      }
+    }
+  }
+  if (!recorderName) {
+    recorderName =
+      actor.role === "ADMIN" ? actor.name : "Hệ thống PayOS / Trung tâm";
   }
 
   const invoiceCode = targetPayment ? `BN-${targetPayment.orderCode}` : `BL-TH-${reg.code}`;
@@ -255,6 +288,7 @@ export async function GET(req: Request) {
       ["Số tiền còn lại:", remainingDebt > 0 ? vnd(remainingDebt) : "0 đ (Đã hoàn thành học phí)"],
       ["Phương thức thanh toán:", methodText],
       ["Trạng thái thanh toán:", "Đã thanh toán"],
+      ["Thu ngân:", recorderName],
     ];
     if (targetPayment?.paidAt) {
       detailRows.push(["Thời điểm thanh toán:", fmtDateTime(targetPayment.paidAt)]);
@@ -277,10 +311,10 @@ export async function GET(req: Request) {
       y += rowH;
     }
 
-    // Nếu là biên lai tổng hợp, in bảng lịch sử từng đợt đã đóng
+    // Nếu là biên lai tổng hợp, in bảng lịch sử các giao dịch đã đóng
     if (!targetPayment && paidList.length > 0) {
       y += 20;
-      doc.fillColor(navy).font("Bold").fontSize(11).text("III. CHI TIẾT CÁC ĐỢT ĐÃ THU", left, y);
+      doc.fillColor(navy).font("Bold").fontSize(11).text("III. CHI TIẾT GIAO DỊCH ĐÃ THU", left, y);
       y += 18;
       const cols = [90, 145, 95, 110, width - 440];
       const headers = ["Mã GD", "Khoản thu", "Số tiền", "Phương thức", "Ngày thu"];
@@ -311,7 +345,11 @@ export async function GET(req: Request) {
     }
 
     // Phần chữ ký xác nhận
-    const sigY = Math.max(y + 38, doc.page.height - 190);
+    let sigY = Math.max(y + 30, doc.page.height - 190);
+    if (y + 115 > doc.page.height - 54) {
+      doc.addPage();
+      sigY = 60;
+    }
     const colW = width / 2;
     doc.fillColor(navy).font("Bold").fontSize(11).text("NGƯỜI NỘP TIỀN", left, sigY, { width: colW, align: "center" });
     doc
@@ -349,8 +387,8 @@ export async function GET(req: Request) {
       .text(
         "Biên lai được tạo tự động từ hệ thống quản lý đào tạo Trung tâm Đào tạo Lái xe Minh Huy.",
         left,
-        doc.page.height - 54,
-        { width, align: "center" },
+        doc.page.height - 64,
+        { width, align: "center", lineBreak: false },
       );
   });
 

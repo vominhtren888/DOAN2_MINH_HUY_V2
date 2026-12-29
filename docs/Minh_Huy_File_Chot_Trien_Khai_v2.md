@@ -163,7 +163,7 @@ Web dùng thông tin thật của trung tâm do Minh cung cấp ngày 08/12/2026
 | Học phí hạng B | 16.500.000đ trọn gói, đã gồm lệ phí thi, khám sức khỏe và 1 giờ tập sa hình |
 | Học phí hạng C1 | 18.500.000đ, đã gồm lệ phí thi, khám sức khỏe và 1 giờ tập sa hình (chốt, BR06) |
 | Các đợt đóng | Đợt 1: 50% ngay khi đăng ký (B 8.250.000đ, C1 9.250.000đ). Đợt 2: 50% còn lại trước khi thi (B 8.250.000đ, C1 9.250.000đ). Đóng đủ ở đợt 1 thì không có đợt 2. Cả hai đợt thanh toán online được |
-| Phí phát sinh | Giờ tập sa hình thêm (ngoài giờ đã gồm trong gói) 500.000đ/giờ (B và C1), học viên tự thuê, không bắt buộc |
+| Phí phát sinh | Giá thuê sân tập sa hình thêm (ngoài giờ đã gồm trong gói): hạng B 400.000đ/giờ, hạng C1 500.000đ/giờ, học viên tự thuê, không bắt buộc |
 | Lịch khai giảng | Ngày 1–15 hằng tháng |
 | Thời gian học | 2,5–3 tháng |
 | Giáo viên | Lê Trần Gia Huy |

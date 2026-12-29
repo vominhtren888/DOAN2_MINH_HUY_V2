@@ -6,7 +6,9 @@ import { NhapTaiKhoanExcel } from "./import-users-excel";
 export default async function TrangNguoiDung() {
   taiTruoc("users");
   const me = await yeuCauDangNhap("ADMIN");
-  const users = await layDuLieuXacThuc<(User & { isActive: boolean })[]>("users");
+  const users = (await layDuLieuXacThuc<(User & { isActive: boolean })[]>("users")).filter(
+    (u) => u.role === "ADMIN" || u.role === "TEACHER" || u.role === "STUDENT",
+  );
   return (
     <>
       <h1 className="text-2xl font-extrabold">Tài khoản</h1>

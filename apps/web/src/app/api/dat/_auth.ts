@@ -93,7 +93,7 @@ export async function xacThucPhienServer(
   let userErr: { message?: string } | null = null;
 
   const ssrRes = await ssr
-    .from("users")
+    .from("nguoi_dung")
     .select("id, email, name, role, isActive")
     .eq("authId" as never, authUser.id)
     .maybeSingle();
@@ -102,7 +102,7 @@ export async function xacThucPhienServer(
     appUser = ssrRes.data;
   } else if (serviceRoleKey) {
     const adminRes = await adminDb
-      .from("users")
+      .from("nguoi_dung")
       .select("id, email, name, role, isActive")
       .eq("authId" as never, authUser.id)
       .maybeSingle();

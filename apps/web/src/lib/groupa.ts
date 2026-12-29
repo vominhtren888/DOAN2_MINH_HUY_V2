@@ -16,12 +16,13 @@ export type BoGiayTo = { id: number; code: string; documents: Doc[] };
 export const giayToConThieu = (sets: BoGiayTo[]) =>
   sets.flatMap((s) => s.documents).filter((d) => d.status === "MISSING").length;
 
-export type TrangThaiDatLich = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+export type TrangThaiDatLich = "PENDING" | "AWAITING_PAYMENT" | "APPROVED" | "REJECTED" | "CANCELLED";
 export const tenDatLich: Record<TrangThaiDatLich, string> = {
   PENDING: "Chờ duyệt",
-  APPROVED: "Đã duyệt",
+  AWAITING_PAYMENT: "Chờ thanh toán (15 phút)",
+  APPROVED: "Đã thanh toán & Lên lịch",
   REJECTED: "Từ chối",
-  CANCELLED: "Đã hủy",
+  CANCELLED: "Đã hủy / Hết hạn",
 };
 export type Booking = {
   id: number;
@@ -33,6 +34,10 @@ export type Booking = {
   status: TrangThaiDatLich;
   studentNote: string | null;
   reviewNote: string | null;
+  paymentExpiresAt?: string | null;
+  paymentOrderCode?: number | null;
+  paymentCheckoutUrl?: string | null;
+  paidAt?: string | null;
   vehicle: { plate: string } | null;
 };
 export type DatLichQuanTri = Omit<Booking, "vehicle"> & {
@@ -83,16 +88,28 @@ export const tenTrangThaiHoSo: Record<TrangThaiHoSo, string> = {
 };
 export type DieuKienDuThi = {
   theory: { ok: boolean; done: number; total: number; percent: number; mockPassed: boolean };
-  dat: { ok: boolean };
-  simulation: { ok: boolean; score: number | null };
+  dat: {
+    ok: boolean;
+    kmOk?: boolean;
+    km?: number;
+    minKm?: number;
+    kmPercent?: number;
+    nightOk?: boolean;
+    nightHours?: number;
+    minNightHours?: number;
+  };
+  saHinh?: { ok: boolean; hours: number; minHours: number; percent?: number };
+  simulation?: { ok: boolean; score: number | null };
   tuition: { ok: boolean; debt: number };
-  teacherReady: boolean;
+  teacherReady?: boolean;
   allMet: boolean;
 };
 export type KyThi = {
   id: number;
   kind: LoaiKyThi;
   licenseClassCode: string;
+  classId?: number | null;
+  course?: { id: number; code: string; name: string } | null;
   examDate: string;
   tuitionDueDate: string;
   location: string | null;
@@ -106,6 +123,8 @@ export type DangKyThi = {
   teacherComment: string | null;
   simulationScore: number | null;
   result: KetQuaThi | null;
+  theoryResult?: KetQuaThi | null;
+  saHinhResult?: KetQuaThi | null;
   resultNote: string | null;
   session: KyThi;
   enrollment: { student: { user: { name: string } } };

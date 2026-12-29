@@ -29,7 +29,7 @@ Deno.serve(async (req) => {
 
   if (body.registrationId !== undefined) {
     if (!["ADMIN", "CONSULTANT"].includes(vaiTro)) return json(403, { message: "Không có quyền" });
-    const { data: hs } = await db.from("registrations").select("email, fullName, code").eq("id", Number(body.registrationId)).maybeSingle();
+    const { data: hs } = await db.from("ho_so_dang_ky").select("email, fullName, code").eq("id", Number(body.registrationId)).maybeSingle();
     if (!hs) return json(404, { message: "Không có hồ sơ này" });
     if (!hs.email) return json(400, { message: "Hồ sơ không có email" });
     if (!KHOA || !TU) {
@@ -48,8 +48,8 @@ Deno.serve(async (req) => {
 
   if (!["CRON", "ADMIN", "TEACHER"].includes(vaiTro)) return json(403, { message: "Không có quyền" });
   // shortcut: 100 thư mỗi lần gọi, hai lần gọi chồng nhau có thể gửi trùng; thêm trạng thái SENDING + SKIP LOCKED khi lượng thư lớn
-  const { data: rows, error } = await db.from("notification_recipients")
-    .select("notificationId, userId, notifications(title, body), users(email)").eq("emailStatus", "PENDING").limit(100);
+  const { data: rows, error } = await db.from("nguoi_nhan_thong_bao")
+    .select("notificationId, userId, notifications:thong_bao(title, body), users:nguoi_dung(email)").eq("emailStatus", "PENDING").limit(100);
   if (error) return json(500, { message: "Không đọc được hàng chờ email" });
   let sent = 0, failed = 0, skipped = 0;
   for (const x of (rows ?? []) as any[]) {
@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
         failed++;
       }
     }
-    await db.from("notification_recipients").update(patch).eq("notificationId", x.notificationId).eq("userId", x.userId);
+    await db.from("nguoi_nhan_thong_bao").update(patch).eq("notificationId", x.notificationId).eq("userId", x.userId);
   }
   if (skipped) console.log(`[log-only] bỏ qua ${skipped} email vì chưa cấu hình Resend`);
   return json(200, { sent, failed, skipped });

@@ -27,7 +27,7 @@ export async function GET(req: Request) {
         [
           "Vai trò",
           "Không",
-          "STUDENT (Học viên - mặc định), TEACHER (Giáo viên), CONSULTANT (Tư vấn viên), ACCOUNTANT (Kế toán), ADMIN (Quản trị).",
+          "STUDENT (Học viên - mặc định), TEACHER (Giáo viên), ADMIN (Quản trị).",
         ],
         [
           "Mật khẩu",

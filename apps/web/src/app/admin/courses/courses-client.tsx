@@ -1,0 +1,558 @@
+"use client";
+
+import { useDeferredValue, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+
+export type CourseStatus = "UPCOMING" | "OPEN" | "IN_PROGRESS" | "COMPLETED";
+
+export type CourseItem = {
+  id: number;
+  code: string;
+  name: string;
+  licenseClassCode: "B" | "C1";
+  transmission: "AUTO" | "MANUAL";
+  maxSlots: number;
+  regOpenDate: string;
+  regCloseDate: string;
+  startDate: string;
+  endDate: string;
+  status: CourseStatus;
+};
+
+export type CourseStudentItem = {
+  enrollmentId: number;
+  registrationId: number;
+  registrationCode: string;
+  studentName: string;
+  studentEmail: string;
+  studentPhone: string;
+  licenseClassCode: string;
+  transmission: string;
+  classId: number | null;
+  status: "STUDYING" | "SUSPENDED" | "EXAMINING" | "COMPLETED" | "LICENSED" | "DROPPED";
+  paidAmount: number;
+  teacherId: number | null;
+  teacherName: string | null;
+  eligibility: {
+    allMet: boolean;
+    theoryDone: number;
+    theoryTotal: number;
+    theoryOk: boolean;
+    datKm: number;
+    datMinKm: number;
+    datKmOk: boolean;
+    nightHours: number;
+    nightOk: boolean;
+    saHinhHours: number;
+    saHinhOk: boolean;
+    tuitionOk: boolean;
+  };
+};
+
+export type CourseTheorySession = {
+  id: number;
+  classId: number;
+  teacherId: number;
+  teacherName: string;
+  startsAt: string;
+  endsAt: string;
+  room: string | null;
+  meetingUrl: string | null;
+  content: string | null;
+  status: string;
+};
+
+export type CourseTeacherOption = {
+  id: number;
+  name: string;
+  email: string;
+  isActive: boolean;
+};
+
+const STATUS_META: Record<CourseStatus, { label: string; badge: string }> = {
+  UPCOMING: { label: "Sắp mở", badge: "bg-slate-200 text-slate-700" },
+  OPEN: { label: "Đang tuyển sinh", badge: "bg-emerald-100 text-emerald-800" },
+  IN_PROGRESS: { label: "Đã chốt sổ / Đang đào tạo", badge: "bg-sky-100 text-sky-800" },
+  COMPLETED: { label: "Đã kết thúc", badge: "bg-purple-100 text-purple-800" },
+};
+
+const CLASS_COMBO_LABEL = (cls: string, tx: string) => {
+  if (cls === "C1") return "Hạng C1 (Số sàn)";
+  return tx === "AUTO" ? "Hạng B (Tự động)" : "Hạng B (Số sàn)";
+};
+
+const fmtDate = (iso: string | null | undefined) => {
+  if (!iso) return "—";
+  const [y, m, d] = iso.slice(0, 10).split("-");
+  return y && m && d ? `${d}/${m}/${y}` : iso;
+};
+
+const addMonthsIso = (iso: string, months: number) => {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return iso;
+  const dt = new Date(Date.UTC(y, m - 1 + months, d));
+  return dt.toISOString().slice(0, 10);
+};
+
+const defaultMonthDates = (year: number, month: number) => {
+  const ym = `${year}-${String(month).padStart(2, "0")}`;
+  const regOpenDate = `${ym}-01`;
+  const regCloseDate = `${ym}-15`;
+  const startDate = `${ym}-16`;
+  const endDate = addMonthsIso(startDate, 3);
+  return { regOpenDate, regCloseDate, startDate, endDate };
+};
+
+export function QuanLyKhoaHocClient({
+  courses,
+  students,
+}: {
+  courses: CourseItem[];
+  students: CourseStudentItem[];
+  teachers?: CourseTeacherOption[];
+  theorySessions?: CourseTheorySession[];
+}) {
+  const router = useRouter();
+
+  const [bannerMsg, setBannerMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  // Form Tạo / Sửa khóa học
+  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const initDates = defaultMonthDates(2027, 1);
+  const [fCode, setFCode] = useState("");
+  const [fName, setFName] = useState("");
+  const [fCombo, setFCombo] = useState<"B-AUTO" | "B-MANUAL" | "C1-MANUAL">("B-AUTO");
+  const [fMaxSlots, setFMaxSlots] = useState(30);
+  const [fRegOpen, setFRegOpen] = useState(initDates.regOpenDate);
+  const [fRegClose, setFRegClose] = useState(initDates.regCloseDate);
+  const [fStart, setFStart] = useState(initDates.startDate);
+  const [fEnd, setFEnd] = useState(initDates.endDate);
+  const [fStatus, setFStatus] = useState<CourseStatus>("OPEN");
+  const [formPending, setFormPending] = useState(false);
+  const [formErr, setFormErr] = useState("");
+
+  // Tìm kiếm danh sách khóa học
+  const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
+  const [actionPending, setActionPending] = useState(false);
+
+  const studentsByClass = useMemo(() => {
+    const map = new Map<number, CourseStudentItem[]>();
+    for (const s of students) {
+      if (s.classId == null) continue;
+      const list = map.get(s.classId) ?? [];
+      list.push(s);
+      map.set(s.classId, list);
+    }
+    return map;
+  }, [students]);
+
+  const visibleCourses = useMemo(() => {
+    const q = deferredSearch.trim().toLowerCase();
+    if (!q) return courses;
+    return courses.filter((c) => {
+      const combo = CLASS_COMBO_LABEL(c.licenseClassCode, c.transmission).toLowerCase();
+      return (
+        c.code.toLowerCase().includes(q) ||
+        c.name.toLowerCase().includes(q) ||
+        combo.includes(q)
+      );
+    });
+  }, [courses, deferredSearch]);
+
+  const openCreateForm = () => {
+    setEditingId(null);
+    const now = new Date();
+    const yr = now.getFullYear();
+    const mo = now.getMonth() + 1;
+    const d = defaultMonthDates(yr, mo);
+    setFCode(`K${String(yr).slice(-2)}${String(mo).padStart(2, "0")}-B-AUTO`);
+    setFName(`Khóa ${String(mo).padStart(2, "0")}/${yr} - Hạng B Tự động`);
+    setFCombo("B-AUTO");
+    setFMaxSlots(30);
+    setFRegOpen(d.regOpenDate);
+    setFRegClose(d.regCloseDate);
+    setFStart(d.startDate);
+    setFEnd(d.endDate);
+    setFStatus("OPEN");
+    setFormErr("");
+    setShowForm(true);
+  };
+
+  const openEditForm = (c: CourseItem) => {
+    setEditingId(c.id);
+    setFCode(c.code);
+    setFName(c.name);
+    setFCombo(c.licenseClassCode === "C1" ? "C1-MANUAL" : c.transmission === "AUTO" ? "B-AUTO" : "B-MANUAL");
+    setFMaxSlots(c.maxSlots);
+    setFRegOpen(c.regOpenDate.slice(0, 10));
+    setFRegClose(c.regCloseDate.slice(0, 10));
+    setFStart(c.startDate.slice(0, 10));
+    setFEnd(c.endDate.slice(0, 10));
+    setFStatus(c.status);
+    setFormErr("");
+    setShowForm(true);
+  };
+
+  const handleSaveCourse = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormPending(true);
+    setFormErr("");
+    const [licenseClassCode, transmission] = fCombo.split("-") as ["B" | "C1", "AUTO" | "MANUAL"];
+    try {
+      const res = await fetch("/api/admin/courses", {
+        method: editingId ? "PATCH" : "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          ...(editingId ? { id: editingId } : {}),
+          code: fCode.trim().toUpperCase(),
+          name: fName.trim(),
+          licenseClassCode,
+          transmission,
+          maxSlots: Number(fMaxSlots),
+          regOpenDate: fRegOpen,
+          regCloseDate: fRegClose,
+          startDate: fStart,
+          endDate: fEnd,
+          status: fStatus,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFormErr(data.message ?? "Không lưu được khóa học.");
+      } else {
+        setShowForm(false);
+        setBannerMsg({
+          type: "ok",
+          text: editingId ? `Đã cập nhật khóa ${data.code}.` : `Đã tạo mới khóa ${data.code}.`,
+        });
+        router.refresh();
+      }
+    } catch {
+      setFormErr("Không kết nối được máy chủ.");
+    } finally {
+      setFormPending(false);
+    }
+  };
+
+  const handleDeleteCourse = async (course: CourseItem) => {
+    if (!window.confirm(`Xóa khóa ${course.code}? Chỉ xóa được khi khóa chưa có học viên.`)) return;
+    setActionPending(true);
+    setBannerMsg(null);
+    try {
+      const res = await fetch(`/api/admin/courses?id=${course.id}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) {
+        setBannerMsg({ type: "err", text: data.message ?? "Không thể xóa khóa học." });
+      } else {
+        setBannerMsg({ type: "ok", text: `Đã xóa khóa ${course.code}.` });
+        router.refresh();
+      }
+    } finally {
+      setActionPending(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-extrabold">Quản lý khóa học</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Tìm kiếm, thêm, sửa, xóa và theo dõi danh sách khóa học hiện tại.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={openCreateForm}
+          className="cursor-pointer rounded-lg bg-sky-700 px-4 py-2 text-sm font-bold text-white hover:bg-sky-800"
+        >
+          + Tạo khóa học mới
+        </button>
+      </div>
+
+      {bannerMsg ? (
+        <div
+          role="status"
+          className={`rounded-xl border px-4 py-3 text-sm font-semibold ${
+            bannerMsg.type === "ok"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-rose-200 bg-rose-50 text-rose-700"
+          }`}
+        >
+          {bannerMsg.text}
+        </div>
+      ) : null}
+
+      {/* Form Tạo / Cập nhật khóa học */}
+      {showForm ? (
+        <form onSubmit={handleSaveCourse} className="rounded-xl border border-sky-200 bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-extrabold text-slate-900">
+              {editingId ? "Cập nhật thông tin khóa học" : "Tạo khóa học mới (khớp mã trường)"}
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShowForm(false)}
+              className="text-sm font-semibold text-slate-500 hover:text-slate-800"
+            >
+              ✕ Đóng
+            </button>
+          </div>
+
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="block text-sm font-semibold">
+              Mã khóa (khớp trường) *
+              <input
+                required
+                value={fCode}
+                onChange={(e) => setFCode(e.target.value.toUpperCase())}
+                placeholder="VD: K237-B-AUTO"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono uppercase"
+              />
+            </label>
+            <label className="block text-sm font-semibold sm:col-span-2">
+              Tên khóa học *
+              <input
+                required
+                value={fName}
+                onChange={(e) => setFName(e.target.value)}
+                placeholder="VD: Khóa 01/2027 - Hạng B Tự động"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block text-sm font-semibold">
+              Hạng bằng &amp; Hộp số *
+              <select
+                value={fCombo}
+                onChange={(e) => setFCombo(e.target.value as "B-AUTO" | "B-MANUAL" | "C1-MANUAL")}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                <option value="B-AUTO">Hạng B — Số tự động</option>
+                <option value="B-MANUAL">Hạng B — Số sàn</option>
+                <option value="C1-MANUAL">Hạng C1 — Số sàn</option>
+              </select>
+            </label>
+
+            <label className="block text-sm font-semibold">
+              Mốc 1: Mở đăng ký *
+              <input
+                type="date"
+                required
+                value={fRegOpen}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setFRegOpen(v);
+                  if (v.length === 10) {
+                    const ym = v.slice(0, 7);
+                    setFRegClose(`${ym}-15`);
+                    setFStart(`${ym}-16`);
+                    setFEnd(addMonthsIso(`${ym}-16`, 3));
+                  }
+                }}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block text-sm font-semibold">
+              Mốc 2: Chốt hồ sơ (ngày 15) *
+              <input
+                type="date"
+                required
+                value={fRegClose}
+                onChange={(e) => setFRegClose(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block text-sm font-semibold">
+              Mốc 3: Khai giảng *
+              <input
+                type="date"
+                required
+                value={fStart}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setFStart(v);
+                  if (v.length === 10) setFEnd(addMonthsIso(v, 3));
+                }}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block text-sm font-semibold">
+              Mốc 4: Kết thúc (+3 tháng) *
+              <input
+                type="date"
+                required
+                value={fEnd}
+                onChange={(e) => setFEnd(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </label>
+
+            <label className="block text-sm font-semibold">
+              Chỉ tiêu tối đa (slot) *
+              <input
+                type="number"
+                required
+                min={1}
+                max={500}
+                value={fMaxSlots}
+                onChange={(e) => setFMaxSlots(Number(e.target.value))}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block text-sm font-semibold">
+              Trạng thái khóa *
+              <select
+                value={fStatus}
+                onChange={(e) => setFStatus(e.target.value as CourseStatus)}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                <option value="UPCOMING">Sắp mở</option>
+                <option value="OPEN">Đang tuyển sinh</option>
+                <option value="IN_PROGRESS">Đã chốt sổ / Đang đào tạo</option>
+                <option value="COMPLETED">Đã kết thúc</option>
+              </select>
+            </label>
+          </div>
+
+          {formErr ? <p className="mt-3 text-sm font-semibold text-rose-700">{formErr}</p> : null}
+
+          <div className="mt-4 flex gap-2">
+            <button
+              type="submit"
+              disabled={formPending}
+              className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-50"
+            >
+              {formPending ? "Đang lưu..." : editingId ? "Lưu thay đổi" : "Tạo khóa học"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowForm(false)}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Hủy
+            </button>
+          </div>
+        </form>
+      ) : null}
+
+      {/* Danh sách khóa hiện tại & Tìm kiếm */}
+      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-extrabold text-slate-900">
+              Danh sách khóa hiện tại ({visibleCourses.length})
+            </h2>
+            <p className="text-xs text-slate-500">
+              Quản lý mã khóa, mốc thời gian, chỉ tiêu tuyển sinh và trạng thái từng khóa học.
+            </p>
+          </div>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Tìm mã khóa, tên khóa, hạng bằng..."
+            aria-label="Tìm kiếm khóa học"
+            className="w-full max-w-xs rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+          />
+        </div>
+
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full min-w-[960px] border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-600">
+                <th className="p-2.5">Mã &amp; Tên khóa</th>
+                <th className="p-2.5">Hạng bằng</th>
+                <th className="p-2.5">Đợt ĐK (01→15)</th>
+                <th className="p-2.5">Đào tạo (3 tháng)</th>
+                <th className="p-2.5">Chỉ tiêu</th>
+                <th className="p-2.5">Trạng thái tiến độ</th>
+                <th className="p-2.5">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleCourses.map((c) => {
+                const list = studentsByClass.get(c.id) ?? [];
+                const cnt = list.filter((s) => s.status !== "DROPPED").length;
+                const full = cnt >= c.maxSlots;
+                const pct = Math.min(100, Math.round((cnt / Math.max(1, c.maxSlots)) * 100));
+                return (
+                  <tr key={c.id} className="border-b border-slate-100 align-middle transition hover:bg-slate-50">
+                    <td className="p-2.5">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-extrabold text-sky-800">{c.code}</span>
+                      </div>
+                      <div className="text-xs text-slate-600">{c.name}</div>
+                    </td>
+                    <td className="p-2.5 text-xs font-semibold text-slate-700">
+                      {CLASS_COMBO_LABEL(c.licenseClassCode, c.transmission)}
+                    </td>
+                    <td className="p-2.5 text-xs text-slate-700">
+                      {fmtDate(c.regOpenDate)} → {fmtDate(c.regCloseDate)}
+                    </td>
+                    <td className="p-2.5 text-xs text-slate-700">
+                      {fmtDate(c.startDate)} → {fmtDate(c.endDate)}
+                    </td>
+                    <td className="p-2.5">
+                      <div className="flex items-center gap-2 text-xs font-bold">
+                        <span className={full ? "text-rose-700" : "text-slate-900"}>
+                          {cnt} / {c.maxSlots}
+                        </span>
+                        {full ? (
+                          <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] text-rose-700">Đủ slot</span>
+                        ) : null}
+                      </div>
+                      <div className="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-slate-200">
+                        <div
+                          className={`h-full ${full ? "bg-rose-500" : "bg-emerald-500"}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </td>
+                    <td className="p-2.5">
+                      <span
+                        className={`inline-block rounded-full px-2.5 py-1 text-xs font-bold ${STATUS_META[c.status].badge}`}
+                      >
+                        {STATUS_META[c.status].label}
+                      </span>
+                    </td>
+                    <td className="p-2.5">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditForm(c)}
+                          className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          Sửa
+                        </button>
+                        {cnt === 0 ? (
+                          <button
+                            type="button"
+                            disabled={actionPending}
+                            onClick={() => handleDeleteCourse(c)}
+                            className="rounded border border-rose-300 bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                          >
+                            Xóa
+                          </button>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {visibleCourses.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="p-6 text-center text-slate-500">
+                    Không tìm thấy khóa học nào phù hợp.
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}

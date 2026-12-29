@@ -1,4 +1,6 @@
-import { NhanNguon, NhanXacMinh } from "@/components/portal/dat";
+import { NhanNguon, NhanXacMinh, tenGoi } from "@/components/portal/dat";
+import { FormTeacherNhapDat } from "@/app/teacher/dat/form-nhap-dat";
+import { gearbox } from "@/lib/api";
 import {
   type AdminDatSession,
   type DatEnrollment,
@@ -9,9 +11,9 @@ import {
   sourceName,
   verificationName,
 } from "@/lib/dat";
-import { slot, type Vehicle } from "@/lib/practice";
+import { slot } from "@/lib/practice";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
-import { FormHieuChinh, FormNhapTay } from "../dat-forms";
+import { FormHieuChinh } from "../dat-forms";
 
 type Search = Promise<{ source?: string; verification?: string }>;
 // Cùng kiểu với `input` ở components/portal/form (file client, không import chuỗi sang server được)
@@ -24,20 +26,49 @@ export default async function TrangPhienDat({ searchParams }: { searchParams: Se
     ...(source && source in sourceName ? { source } : {}),
     ...(verification && verification in verificationName ? { verification } : {}),
   });
-  taiTruoc(`admin/dat/sessions?${query}`, "dat/progress", "vehicles");
+  taiTruoc(`admin/dat/sessions?${query}`, "dat/progress");
   await yeuCauDangNhap("ADMIN");
-  const [sessions, enrollments, vehicles] = await Promise.all([
+  const [sessions, enrollments] = await Promise.all([
     layDuLieuXacThuc<AdminDatSession[]>(`admin/dat/sessions?${query}`),
     layDuLieuXacThuc<DatEnrollment[]>("dat/progress"),
-    layDuLieuXacThuc<Vehicle[]>("vehicles"),
   ]);
+  const cumulativeOptions = enrollments.map((e) => {
+    const verifiedDurSec = (["syncedVerified", "manualVerified"] as const).reduce(
+      (acc, k) => acc + (e.dat.totals[k]?.durationSeconds ?? 0),
+      0,
+    );
+    const verifiedNightSec = (["syncedVerified", "manualVerified"] as const).reduce(
+      (acc, k) => acc + (e.dat.totals[k]?.nightSeconds ?? 0),
+      0,
+    );
+    const course = e.registration.course;
+    const tx = course.transmission as "AUTO" | "MANUAL";
+    return {
+      id: e.id,
+      label: `${e.student.user.name} — ${tenGoi(e)} (HV${String(e.id).padStart(4, "0")})`,
+      studentName: e.student.user.name,
+      studentCode: `HV${String(e.id).padStart(4, "0")}`,
+      licenseClassCode: course.licenseClassCode,
+      transmission: tx,
+      packageLabel: `Hạng ${course.licenseClassCode} - ${gearbox[tx]}`,
+      km: Number(e.dat.counted.km.toFixed(1)),
+      minKm: e.dat.requirement?.minKm ?? null,
+      totalMinutes: Math.round(verifiedDurSec / 60),
+      minHours: e.dat.requirement?.minHours ?? null,
+      nightTotalMinutes: Math.round(verifiedNightSec / 60),
+      minNightHours: e.dat.counted.minNightHours ?? (e.dat.requirement?.requiresNight ? 2 : 0),
+      requiresNight: e.dat.requirement?.requiresNight ?? false,
+      done: e.dat.counted.done,
+      sessionCount: 0,
+    };
+  });
   return (
     <>
       <h1 className="text-2xl font-extrabold">Phiên DAT</h1>
       <p className="mt-2">
         Điều chỉnh chỉ sửa số liệu đã xử lý và ghi lại lý do, người sửa; dữ liệu gốc khi nhập được giữ nguyên.
       </p>
-      <FormNhapTay enrollments={enrollments.map((e) => ({ id: e.id, name: e.student.user.name }))} vehicles={vehicles} />
+      <FormTeacherNhapDat enrollments={cumulativeOptions} />
       <form method="get" className="mt-6 flex flex-wrap items-end gap-4">
         <label className="block font-semibold">
           Nguồn

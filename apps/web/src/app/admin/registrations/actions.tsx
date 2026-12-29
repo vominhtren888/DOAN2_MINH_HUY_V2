@@ -22,40 +22,74 @@ function useSubmit() {
   };
 }
 
-export function NutDaXuLy({ id, handled }: { id: number; handled: boolean }) {
+export function FormTrangThai({
+  id,
+  next,
+  docsComplete = true,
+  missingDocLabels = [],
+}: {
+  id: number;
+  next: Status[];
+  docsComplete?: boolean;
+  missingDocLabels?: string[];
+}) {
   const submit = useSubmit();
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <div>
-      <button
-        type="button"
-        className={handled ? "rounded-md border border-sign px-4 py-2 text-sign" : button}
-        onClick={async () =>
-          setError(await submit(send(`admissions/consultations/${id}`, { handled: !handled }, "PATCH")))
-        }
-      >
-        {handled ? "Đã gọi, đánh dấu lại là chưa" : "Đánh dấu đã gọi"}
-      </button>
-      <p role="alert" className="text-stop empty:hidden">{error}</p>
-    </div>
-  );
-}
+  const defaultStatus: Status =
+    docsComplete && next.includes("APPROVED")
+      ? "APPROVED"
+      : next.find((s) => s !== "APPROVED") ?? next[0];
+  const [selected, setSelected] = useState<Status>(defaultStatus);
+  const blockedApprove = selected === "APPROVED" && !docsComplete;
 
-export function FormTrangThai({ id, next }: { id: number; next: Status[] }) {
-  const submit = useSubmit();
   return (
     <section>
       <h2 className={heading}>Chuyển trạng thái</h2>
+      {next.includes("APPROVED") ? (
+        docsComplete ? (
+          <p className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
+            ✓ Đã nộp đủ 3/3 loại giấy tờ — Đủ điều kiện chuyển sang <strong>Đã duyệt</strong>.
+          </p>
+        ) : (
+          <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+            Điều kiện chuyển sang <strong>Đã duyệt</strong>: cần nộp đủ cả 3 loại giấy tờ. Hiện còn thiếu:{" "}
+            <strong>{missingDocLabels.join(", ")}</strong>.
+          </p>
+        )
+      ) : null}
       <div className="mt-3">
-        <Form submit="Chuyển" onSubmit={(data, form) => submit(send(api(id, "status"), data, "PATCH"), form)}>
+        <Form
+          submit={selected === "APPROVED" ? "Phê duyệt hồ sơ" : "Chuyển"}
+          onSubmit={(data, form) => {
+            if (data.status === "APPROVED" && !docsComplete) {
+              return Promise.resolve(
+                `Chưa thể duyệt hồ sơ: cần nộp đủ cả 3 loại giấy tờ. Còn thiếu: ${missingDocLabels.join(", ")}.`,
+              );
+            }
+            return submit(send(api(id, "status"), data, "PATCH"), form);
+          }}
+        >
           <label className="block font-semibold">
             Trạng thái mới
-            <select name="status" required className={`${input} font-normal`}>
+            <select
+              name="status"
+              required
+              value={selected}
+              onChange={(e) => setSelected(e.target.value as Status)}
+              className={`${input} font-normal`}
+            >
               {next.map((s) => (
-                <option key={s} value={s}>{tenTrangThai[s]}</option>
+                <option key={s} value={s}>
+                  {tenTrangThai[s]}
+                  {s === "APPROVED" && !docsComplete ? " (cần đủ 3 giấy tờ)" : ""}
+                </option>
               ))}
             </select>
           </label>
+          {blockedApprove ? (
+            <p role="alert" className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+              Vui lòng xác minh đủ 3 loại giấy tờ ở mục phía trên trước khi chuyển sang Đã duyệt.
+            </p>
+          ) : null}
           <Field label="Lý do (nếu cần)" name="note" maxLength={500} required={false} />
         </Form>
       </div>
@@ -77,22 +111,6 @@ export function FormGhiChu({ id }: { id: number }) {
         </Form>
       </div>
     </section>
-  );
-}
-
-export function NutGuiMail({ id }: { id: number }) {
-  const [message, setMessage] = useState("");
-  return (
-    <div className="mt-3">
-      <button
-        type="button"
-        className={button}
-        onClick={async () => setMessage((await send(api(id, "email"))) ?? "Đã gửi email xác nhận.")}
-      >
-        Gửi lại email xác nhận
-      </button>
-      <p role="status">{message}</p>
-    </div>
   );
 }
 

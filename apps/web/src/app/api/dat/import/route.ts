@@ -219,7 +219,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "Nguồn DAT không có hoặc đã ngừng" }, { status: 400 });
     }
     const { data: provider } = await adminDb
-      .from("dat_providers")
+      .from("nha_cung_cap_dat")
       .select("id, isActive")
       .eq("id", parsedId)
       .maybeSingle();
@@ -229,7 +229,7 @@ export async function POST(req: Request) {
     providerId = provider.id;
   } else {
     const { data: firstActive } = await adminDb
-      .from("dat_providers")
+      .from("nha_cung_cap_dat")
       .select("id")
       .eq("isActive", true)
       .order("id", { ascending: true })
@@ -272,8 +272,8 @@ export async function POST(req: Request) {
 
   if (wantedEnrollmentIds.length > 0) {
     const { data: byIds } = await adminDb
-      .from("enrollments")
-      .select("id, student_profiles!inner(users!inner(email, name))")
+      .from("ghi_danh")
+      .select("id, student_profiles:ho_so_hoc_vien!inner(users:nguoi_dung!inner(email, name))")
       .in("id", wantedEnrollmentIds);
     for (const row of (byIds ?? []) as unknown as {
       id: number;
@@ -289,8 +289,8 @@ export async function POST(req: Request) {
 
   if (wantedEmails.length > 0) {
     const { data: byEmails } = await adminDb
-      .from("enrollments")
-      .select("id, student_profiles!inner(users!inner(email, name))")
+      .from("ghi_danh")
+      .select("id, student_profiles:ho_so_hoc_vien!inner(users:nguoi_dung!inner(email, name))")
       .in("student_profiles.users.email", wantedEmails);
     for (const row of (byEmails ?? []) as unknown as {
       id: number;
@@ -307,14 +307,14 @@ export async function POST(req: Request) {
   const allEnrollments = [...enrollmentMap.values()];
 
   const { data: vehiclesData } = wantedPlates.length
-    ? await adminDb.from("vehicles").select("id, plate").in("plate", wantedPlates)
+    ? await adminDb.from("xe_tap_lai").select("id, plate").in("plate", wantedPlates)
     : { data: [] as { id: number; plate: string }[] };
   const vehicles = vehiclesData ?? [];
 
   const { data: devicesData } =
     wantedDeviceCodes.length && providerId !== null
       ? await adminDb
-          .from("dat_devices")
+          .from("thiet_bi_dat")
           .select("id, code")
           .eq("providerId", providerId)
           .in("code", wantedDeviceCodes)
@@ -375,9 +375,9 @@ export async function POST(req: Request) {
 
   if (dedupKeys.length > 0) {
     const { data: existingRaws } = await adminDb
-      .from("dat_raw_records")
+      .from("du_lieu_dat_tho")
       .select(
-        "dedupKey, payload, dat_sessions(enrollmentId, startedAt, endedAt, distanceMeters, durationSeconds, nightSeconds)",
+        "dedupKey, payload, dat_sessions:phien_chay_dat(enrollmentId, startedAt, endedAt, distanceMeters, durationSeconds, nightSeconds)",
       )
       .in("dedupKey", dedupKeys);
 
@@ -491,7 +491,7 @@ export async function POST(req: Request) {
   const fileName = uploaded.name.slice(0, 200);
 
   const { data: job, error: jobCreateErr } = await adminDb
-    .from("dat_import_jobs")
+    .from("phien_nhap_dat")
     .insert({
       source: "FILE",
       providerId,
@@ -513,7 +513,7 @@ export async function POST(req: Request) {
   let insertedRaws: { id: number; dedupKey: string }[] = [];
   if (fresh.length > 0) {
     const { data: rawsData, error: rawErr } = await adminDb
-      .from("dat_raw_records")
+      .from("du_lieu_dat_tho")
       .upsert(
         fresh.map((m) => ({
           importJobId: job.id,
@@ -527,7 +527,7 @@ export async function POST(req: Request) {
 
     if (rawErr) {
       await adminDb
-        .from("dat_import_jobs")
+        .from("phien_nhap_dat")
         .update({
           status: "FAILED",
           errorRows: errors.length + fresh.length,
@@ -558,10 +558,10 @@ export async function POST(req: Request) {
     }));
 
   if (sessionsToInsert.length > 0) {
-    const { error: sessErr } = await adminDb.from("dat_sessions").insert(sessionsToInsert);
+    const { error: sessErr } = await adminDb.from("phien_chay_dat").insert(sessionsToInsert);
     if (sessErr) {
       await adminDb
-        .from("dat_import_jobs")
+        .from("phien_nhap_dat")
         .update({
           status: "FAILED",
           errorRows: errors.length + sessionsToInsert.length,
@@ -579,7 +579,7 @@ export async function POST(req: Request) {
   const status = !errorRows ? "COMPLETED" : importedRows > 0 ? "PARTIAL" : "FAILED";
 
   const { data: savedJob, error: updateErr } = await adminDb
-    .from("dat_import_jobs")
+    .from("phien_nhap_dat")
     .update({
       status,
       importedRows,
@@ -596,7 +596,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ message: "Không cập nhật được kết quả job DAT." }, { status: 500 });
   }
 
-  await adminDb.from("audit_logs").insert({
+  await adminDb.from("nhat_ky_thao_tac").insert({
     actorId: actor.id,
     action: "IMPORT_DAT_FILE",
     entity: "DatImportJob",

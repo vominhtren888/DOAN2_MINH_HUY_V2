@@ -17,11 +17,12 @@ export type ClassOverview = {
   criticalCount: number;
 };
 
-// Khi làm bài: chỉ có nội dung câu và đáp án, không có đáp án đúng
+// Khi làm bài: chỉ có nội dung câu, cờ điểm liệt và đáp án, không có đáp án đúng
 export type TakingQuestion = {
   id: number;
   content: string;
   imageUrl: string | null;
+  isCritical?: boolean;
   answers: { id: number; content: string }[];
 };
 
@@ -81,21 +82,25 @@ export function verdict(row: Pick<AttemptRow, "submittedAt" | "passed" | "failed
   return row.failedCritical ? "Không đạt (sai câu điểm liệt)" : "Không đạt";
 }
 
-/** Tính tiến độ hoàn thành bộ đề thi thử theo hạng (dùng chung cho Dashboard và Tiến độ học). */
+/** Tính tiến độ hoàn thành bộ đề thi thử theo hạng (chỉ tính đề làm ĐẠT vào tiến độ; làm trượt không cộng). */
 export function tienDoBoDe(
   overview: ClassOverview[],
   attempts: AttemptRow[],
   licenseClassCode: string,
-): { done: number; passed: number; total: number } {
+): { done: number; passed: number; submitted: number; failed: number; total: number } {
   const papers = overview.find((x) => x.licenseClassCode === licenseClassCode)?.papers ?? [];
   const doneAttempts = attempts.filter(
     (a) => a.submittedAt && a.paper && a.examConfig.licenseClassCode === licenseClassCode,
   );
   const submittedNumbers = new Set(doneAttempts.map((a) => a.paper!.number));
   const passedNumbers = new Set(doneAttempts.filter((a) => a.passed).map((a) => a.paper!.number));
+  const passed = papers.filter((p) => passedNumbers.has(p.number)).length;
+  const submitted = papers.filter((p) => submittedNumbers.has(p.number)).length;
   return {
-    done: papers.filter((p) => submittedNumbers.has(p.number)).length,
-    passed: papers.filter((p) => passedNumbers.has(p.number)).length,
+    done: passed,
+    passed,
+    submitted,
+    failed: Math.max(0, submitted - passed),
     total: papers.length,
   };
 }

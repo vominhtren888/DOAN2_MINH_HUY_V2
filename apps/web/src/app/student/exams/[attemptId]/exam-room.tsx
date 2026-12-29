@@ -143,7 +143,19 @@ export function PhongThi({ storageKey: key, deadline, config, questions, name, o
 
       <div className="flex flex-1 flex-col gap-4 p-3 sm:p-4 lg:min-h-0 lg:flex-row">
         <div className={`${the} order-2 flex min-w-0 flex-1 flex-col p-4 sm:p-6 lg:order-none lg:overflow-y-auto`}>
-          <p className="mb-3 text-lg font-extrabold text-sign tabular-nums">Câu {String(i + 1).padStart(2, "0")}/{questions.length}</p>
+          <div className="mb-3 flex flex-wrap items-center gap-2.5">
+            <p className="text-lg font-extrabold text-sign tabular-nums">
+              Câu {String(i + 1).padStart(2, "0")}/{questions.length}
+            </p>
+            {q.isCritical ? (
+              <span
+                role="note"
+                className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-red-50 px-3 py-0.5 text-xs font-extrabold text-red-700"
+              >
+                ⚠ Câu điểm liệt (sai câu này sẽ trượt ngay)
+              </span>
+            ) : null}
+          </div>
           <NoiDungCauHoi content={q.content} imageUrl={q.imageUrl} />
           <ul className="mt-4 space-y-3">
             {q.answers.map((a, n) => {
@@ -180,15 +192,31 @@ export function PhongThi({ storageKey: key, deadline, config, questions, name, o
               <ul className="grid grid-cols-6 gap-2">
                 {questions.map((x, n) => {
                   const daLam = Boolean(picks[x.id]);
+                  const diemLiet = Boolean(x.isCritical);
                   return (
                     <li key={x.id}>
                       <button
                         type="button"
-                        aria-label={`Câu ${n + 1}${daLam ? ", đã chọn" : ", chưa chọn"}`}
+                        aria-label={`Câu ${n + 1}${diemLiet ? ", câu điểm liệt" : ""}${daLam ? ", đã chọn" : ", chưa chọn"}`}
                         aria-current={n === i}
+                        title={diemLiet ? `Câu ${n + 1} — Câu điểm liệt` : `Câu ${n + 1}`}
                         onClick={() => setI(n)}
-                        className={`flex h-14 w-full cursor-pointer flex-col items-center justify-center rounded-lg border font-bold leading-tight ${n === i ? "border-sign bg-sign text-white outline-2 outline-offset-1 outline-sign" : daLam ? "border-go bg-go text-white" : "border-slate-400 bg-white"}`}
+                        className={`relative flex h-14 w-full cursor-pointer flex-col items-center justify-center rounded-lg border font-bold leading-tight ${
+                          n === i
+                            ? "border-sign bg-sign text-white outline-2 outline-offset-1 outline-sign"
+                            : daLam
+                              ? "border-go bg-go text-white"
+                              : diemLiet
+                                ? "border-red-400 bg-red-50 text-red-800"
+                                : "border-slate-400 bg-white"
+                        }`}
                       >
+                        {diemLiet ? (
+                          <span
+                            aria-hidden="true"
+                            className="absolute top-1 right-1 size-2 rounded-full bg-red-600 ring-1 ring-white"
+                          />
+                        ) : null}
                         <span>{n + 1}</span>
                         <span aria-hidden="true">{daLam ? "✓" : n === i ? "●" : "–"}</span>
                       </button>
@@ -197,7 +225,9 @@ export function PhongThi({ storageKey: key, deadline, config, questions, name, o
                 })}
               </ul>
             </nav>
-            <p className="mt-3 text-sm">Ô xanh dương: đang chọn. Ô xanh lá ✓: đã trả lời. Ô trắng: chưa làm.</p>
+            <p className="mt-3 text-sm">
+              Ô xanh dương: đang chọn. Ô xanh lá ✓: đã trả lời. Chấm đỏ góc trên: <strong className="text-red-700">câu điểm liệt</strong>.
+            </p>
 
             <div className="mt-auto pt-4">
               <p role="alert" className="mb-2 text-stop empty:hidden">{error}</p>

@@ -7,7 +7,7 @@ import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 export default async function TrangBienNhanQuanTri({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   taiTruoc(`payments/receipts/${Number(id) || 0}`);
-  await yeuCauDangNhap("ADMIN", "ACCOUNTANT");
+  await yeuCauDangNhap("ADMIN");
   const receipt = await layDuLieuXacThuc<Receipt>(`payments/receipts/${Number(id) || 0}`);
   return (
     <>

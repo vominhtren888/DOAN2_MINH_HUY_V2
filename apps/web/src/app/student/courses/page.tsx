@@ -1,31 +1,90 @@
+import Link from "next/link";
 import { tenTrangThai } from "@/components/student/status";
 import { date, gearbox } from "@/lib/api";
+import { tinhTrangThaiThi } from "@/lib/exam-progression";
+import type { DangKyThi } from "@/lib/groupa";
 import { layDuLieuXacThuc } from "@/lib/session";
 import type { Overview } from "@/lib/student";
 
 export default async function KhoaHocHocVien() {
-  const rows = await layDuLieuXacThuc<Overview[]>("student/overview");
+  const [rows, examRegs] = await Promise.all([
+    layDuLieuXacThuc<Overview[]>("student/overview"),
+    layDuLieuXacThuc<DangKyThi[]>("student/exam-registrations").catch(() => [] as DangKyThi[]),
+  ]);
   return (
-    <>
-      <h1 className="text-2xl font-extrabold">Khóa học của tôi</h1>
+    <div className="space-y-4">
+      <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Khóa học hiện tại</h1>
       {rows.length ? (
-        <ul className="mt-4 space-y-3">
-          {rows.map((r) => (
-            <li key={r.id} className="rounded-lg border border-asphalt/20 bg-white p-4">
-              <p className="text-lg font-bold">
-                Hạng {r.registration.course.licenseClassCode}, {gearbox[r.registration.course.transmission].toLowerCase()}
-              </p>
-              <p>{tenTrangThai[r.status] ?? r.status}</p>
-              <p>Lớp: {r.class ? `${r.class.name} (${r.class.code})` : "Chưa xếp lớp"}</p>
-              {r.class ? <p>Khai giảng {date(r.class.startDate)}{r.class.endDate ? `, kết thúc ${date(r.class.endDate)}` : ""}</p> : null}
-              <p>Giáo viên: {r.teacher ?? "Chưa phân công"}</p>
-              <p>Ghi danh ngày {date(r.enrolledAt)}</p>
-            </li>
-          ))}
+        <ul className="space-y-3">
+          {rows.map((r) => {
+            const prog = tinhTrangThaiThi(
+              examRegs
+                .filter((x) => x.enrollmentId === r.id)
+                .map((x) => ({
+                  id: x.id,
+                  kind: x.session.kind,
+                  examDate: x.session.examDate,
+                  status: x.status,
+                  result: x.result,
+                  theoryResult: x.theoryResult ?? null,
+                  saHinhResult: x.saHinhResult ?? null,
+                })),
+              r.status,
+            );
+            return (
+              <li key={r.id} className="space-y-1.5 rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-lg font-bold text-slate-900">
+                    Hạng {r.registration.course.licenseClassCode}, {gearbox[r.registration.course.transmission].toLowerCase()}
+                  </p>
+                  <span className="rounded-full bg-sky-50 px-3 py-0.5 text-xs font-semibold text-sky-700 ring-1 ring-sky-200">
+                    {tenTrangThai[r.status] ?? r.status}
+                  </span>
+                </div>
+                <p className="text-sm text-slate-700">
+                  <strong>Lớp:</strong> {r.class ? `${r.class.name} (${r.class.code})` : "Chưa xếp lớp"}
+                </p>
+                <p className="text-sm text-slate-700">
+                  <strong>Ngày đăng ký:</strong> {date(r.enrolledAt)}
+                </p>
+                {r.class ? (
+                  <p className="text-sm text-slate-700">
+                    <strong>Thời gian khóa học:</strong> Khai giảng {date(r.class.startDate)}
+                    {r.class.endDate ? ` — Kết thúc ${date(r.class.endDate)}` : ""}
+                  </p>
+                ) : null}
+                <p className="text-sm text-slate-700">
+                  <strong>Giáo viên phụ trách:</strong> {r.teacher ?? "Chưa phân công"}
+                </p>
+                {prog.stage !== "NONE" ? (
+                  <div
+                    className={`mt-2 rounded-lg border px-3 py-2 text-xs font-medium ${
+                      prog.tone === "emerald"
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                        : prog.tone === "red"
+                          ? "border-red-200 bg-red-50 text-red-900"
+                          : prog.tone === "amber"
+                            ? "border-amber-200 bg-amber-50 text-amber-900"
+                            : "border-sky-200 bg-sky-50 text-sky-900"
+                    }`}
+                  >
+                    <p>
+                      <strong>Tiến trình thi:</strong> {prog.badgeLabel} — {prog.detail}{" "}
+                      <Link href="/student/exam-schedule" className="font-bold underline">
+                        Xem lịch thi
+                      </Link>
+                    </p>
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       ) : (
-        <p className="mt-4">Tài khoản này chưa được ghi danh vào khóa học nào.</p>
+        <p className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+          Tài khoản này chưa được đăng ký vào khóa học nào.
+        </p>
       )}
-    </>
+    </div>
   );
 }

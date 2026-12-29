@@ -1,3 +1,4 @@
+import { Car, Flag } from "lucide-react";
 import { gearbox } from "@/lib/format";
 import {
   bucketName,
@@ -39,7 +40,7 @@ export function NhanXacMinh({ verification }: { verification: DatVerification })
 export const tenGoi = (e: DatEnrollment) =>
   `Hạng ${e.registration.course.licenseClassCode}, ${gearbox[e.registration.course.transmission].toLowerCase()}`;
 
-const segments = (dat: DatProgress, field: "distanceMeters" | "durationSeconds") => {
+const segments = (dat: DatProgress, field: "distanceMeters" | "durationSeconds" | "nightSeconds") => {
   const t = dat.totals;
   return [
     { label: "Đã xác minh (đồng bộ/file)", value: t.syncedVerified[field], className: "bg-go" },
@@ -48,7 +49,7 @@ const segments = (dat: DatProgress, field: "distanceMeters" | "durationSeconds")
   ];
 };
 
-// Ba đoạn màu cạnh nhau, tỉ lệ theo mốc (cùng đơn vị với value); quá mốc thì cắt để không tràn
+// Ba đoạn màu cạnh nhau kèm đường chạy, icon chiếc xe di chuyển theo % tiến độ hướng về cờ đích
 function Bar({
   label,
   done,
@@ -56,6 +57,7 @@ function Bar({
   goalValue,
   percent,
   parts,
+  night = false,
 }: {
   label: string;
   done: string;
@@ -63,31 +65,76 @@ function Bar({
   goalValue: number;
   percent: number;
   parts: { label: string; value: number; className: string }[];
+  night?: boolean;
 }) {
   // Mỗi đoạn chỉ lấp phần còn lại của 100%
   const widths = parts.reduce<number[]>(
     (acc, p) => [...acc, Math.min(100 - acc.reduce((a, b) => a + b, 0), (p.value * 100) / goalValue)],
     [],
   );
+  const clampedPct = Math.min(100, Math.max(0, percent));
   return (
     <div>
-      <p className="flex flex-wrap justify-between gap-2 font-semibold">
+      <p className="flex flex-wrap justify-between gap-2 font-semibold text-slate-800">
         <span>{label}</span>
         <span>
-          {done} / {goal} ({percent}%)
+          {done} / {goal} ({clampedPct}%)
         </span>
       </p>
-      <div
-        role="progressbar"
-        aria-label={`${label}, chỉ tính phần đã xác minh`}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percent}
-        className="mt-1 flex h-5 overflow-hidden rounded-full bg-mist"
-      >
-        {parts.map((p, i) =>
-          widths[i] > 0 ? <div key={p.label} className={`h-full ${p.className}`} style={{ width: `${widths[i]}%` }} /> : null,
-        )}
+      <div className="relative mt-4 mb-1 pt-4">
+        {/* Icon chiếc xe chạy dọc theo thanh tiến độ về đích */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 z-10 flex -translate-x-1/2 items-center transition-all duration-500"
+          style={{ left: `clamp(16px, ${clampedPct}%, calc(100% - 16px))` }}
+        >
+          <span
+            className={`inline-flex size-8 items-center justify-center rounded-full border-2 shadow-sm ${
+              clampedPct >= 100
+                ? "border-emerald-600 bg-emerald-500 text-white"
+                : night
+                  ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                  : "border-sky-600 bg-white text-sky-700"
+            }`}
+          >
+            <Car className="size-4" strokeWidth={2.25} />
+          </span>
+        </div>
+
+        {/* Cờ đích ở mốc 100% */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 right-0 z-0 flex items-center"
+        >
+          <span
+            className={`inline-flex size-7 items-center justify-center rounded-full ${
+              clampedPct >= 100 ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-400"
+            }`}
+          >
+            <Flag className="size-3.5" strokeWidth={2.25} />
+          </span>
+        </div>
+
+        {/* Thanh đường chạy */}
+        <div
+          role="progressbar"
+          aria-label={`${label}, chỉ tính phần đã xác minh`}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={clampedPct}
+          className="relative mt-2 flex h-4 overflow-hidden rounded-full bg-slate-200/90"
+        >
+          {/* Vạch kẻ đường mờ */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-2 top-1/2 h-0 -translate-y-1/2 border-t-2 border-dashed border-white/60"
+          />
+          {parts.map((p, i) =>
+            widths[i] > 0 ? (
+              <div key={p.label} className={`relative z-[1] h-full ${p.className}`} style={{ width: `${widths[i]}%` }} />
+            ) : null,
+          )}
+        </div>
       </div>
     </div>
   );
@@ -116,9 +163,25 @@ export function TheTienDoDat({ dat }: { dat: DatProgress }) {
         percent={c.hoursPercent ?? 0}
         parts={segments(dat, "durationSeconds")}
       />
+      {req.requiresNight ? (() => {
+        const minNight = c.minNightHours && c.minNightHours > 0 ? c.minNightHours : 2;
+        const nightHours = c.nightHours ?? 0;
+        const nightPct = Math.min(100, Math.round((nightHours * 100) / minNight));
+        return (
+          <Bar
+            label="Giờ chạy ban đêm"
+            done={hours(nightHours * 3600)}
+            goal={`${minNight} giờ`}
+            goalValue={minNight * 3600}
+            percent={nightPct}
+            parts={segments(dat, "nightSeconds")}
+            night
+          />
+        );
+      })() : null}
       {c.night ? (
-        <p className={`font-semibold ${c.night === "DONE" ? "text-go" : c.night === "MISSING" ? "text-stop" : ""}`}>
-          Ban đêm: {nightName[c.night]}
+        <p className={`text-sm font-semibold ${c.night === "DONE" ? "text-go" : c.night === "MISSING" ? "text-stop" : "text-slate-600"}`}>
+          Trạng thái chạy ban đêm: {nightName[c.night]}
         </p>
       ) : null}
       <ul className="flex flex-wrap gap-4 text-sm" aria-label="Chú thích màu">
@@ -194,18 +257,33 @@ export function DanhSachPhienDat({ sessions }: { sessions: DatSessionRow[] }) {
 const nightShort = { DONE: "Có", MISSING: "Chưa có", NO_DATA: "Chưa có dữ liệu" } as const;
 
 // Bảng tiến độ cho giáo viên (học viên phụ trách) và Admin (toàn trung tâm)
-export function BangTienDoDat({ rows }: { rows: DatEnrollment[] }) {
+export function BangTienDoDat({
+  rows,
+  onSelectDetail,
+}: {
+  rows: DatEnrollment[];
+  onSelectDetail?: (enrollmentId: number) => void;
+}) {
   if (!rows.length) return <p className="mt-6">Chưa có học viên nào.</p>;
+  const headers = [
+    "Học viên",
+    "Gói học",
+    "Km đã xác minh",
+    "Giờ đã xác minh",
+    "Ban đêm",
+    "Chưa xác minh",
+    "Nhập tay",
+    "Kết quả",
+    ...(onSelectDetail ? ["Chi tiết"] : []),
+  ];
   return (
     <div className="mt-6 overflow-x-auto">
       <table className="w-full min-w-[780px] text-left text-sm">
         <thead>
           <tr className="border-b-2 border-navy">
-            {["Học viên", "Gói học", "Km đã xác minh", "Giờ đã xác minh", "Ban đêm", "Chưa xác minh", "Nhập tay", "Kết quả"].map(
-              (h) => (
-                <th key={h} scope="col" className="whitespace-nowrap p-2">{h}</th>
-              ),
-            )}
+            {headers.map((h) => (
+              <th key={h} scope="col" className="whitespace-nowrap p-2">{h}</th>
+            ))}
           </tr>
         </thead>
         <tbody>
@@ -213,8 +291,20 @@ export function BangTienDoDat({ rows }: { rows: DatEnrollment[] }) {
             const { counted: c, requirement: req, totals: t } = r.dat;
             const manual = t.manualVerified.distanceMeters + t.manualUnverified.distanceMeters;
             return (
-              <tr key={r.id} className="border-b border-asphalt/20 align-top">
-                <td className="p-2 font-semibold">{r.student.user.name}</td>
+              <tr key={r.id} className="border-b border-asphalt/20 align-middle hover:bg-slate-50/70">
+                <td className="p-2 font-semibold">
+                  {onSelectDetail ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectDetail(r.id)}
+                      className="cursor-pointer text-left text-slate-900 underline-offset-2 hover:text-[#0279b8] hover:underline"
+                    >
+                      {r.student.user.name}
+                    </button>
+                  ) : (
+                    r.student.user.name
+                  )}
+                </td>
                 <td className="p-2">{tenGoi(r)}</td>
                 <td className="whitespace-nowrap p-2 tabular-nums">
                   {km(c.km * 1000)}
@@ -236,6 +326,17 @@ export function BangTienDoDat({ rows }: { rows: DatEnrollment[] }) {
                   {manual ? <span className={`${badge} ${sourceStyle.MANUAL}`}>{km(manual)}</span> : "-"}
                 </td>
                 <td className={`whitespace-nowrap p-2 font-semibold ${c.done ? "text-go" : ""}`}>{c.done ? "Đủ mốc" : "Chưa đủ"}</td>
+                {onSelectDetail ? (
+                  <td className="whitespace-nowrap p-2">
+                    <button
+                      type="button"
+                      onClick={() => onSelectDetail(r.id)}
+                      className="cursor-pointer rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-bold text-[#0279b8] hover:bg-sky-100"
+                    >
+                      Xem chi tiết
+                    </button>
+                  </td>
+                ) : null}
               </tr>
             );
           })}

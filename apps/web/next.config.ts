@@ -11,6 +11,7 @@ const nextConfig: NextConfig = {
   partialPrefetching: process.env.NODE_ENV !== "production",
   // Các trang cố ý chờ dữ liệu lúc có người xem (build không cần API), nên chỉ kiểm tra "instant" ở trang tự khai báo.
   experimental: {
+    turbopackPluginRuntimeStrategy: "forceWorkerThreads",
     instantInsights: { validationLevel: "manual-warning" },
     // Chỉ nạp phần dùng của recharts và lucide-react; giữ trang đã mở 30 giây (động) / 180 giây (đã tải trước)
     optimizePackageImports: ["recharts", "lucide-react"],

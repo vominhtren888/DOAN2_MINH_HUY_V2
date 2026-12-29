@@ -11,7 +11,7 @@ export default function BienBao() {
             {g.signs.map((b, i) => (
               <li key={`${b.code}-${i}`} className="flex gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element -- ảnh tĩnh nhỏ trong public/bien-bao */}
-                <img src={`/bien-bao/${encodeURIComponent(b.img)}`} alt={`Biển ${b.code}`} width={72} loading="lazy" className="h-auto w-[72px] shrink-0 self-start" />
+                <img src={`/bien-bao/${encodeURIComponent(b.img)}`} alt={`Biển ${b.code}`} width={72} height={72} decoding="async" loading="lazy" className="h-auto w-[72px] shrink-0 self-start" />
                 <div>
                   <p className="font-semibold">{b.code}. {b.name}</p>
                   <p className="text-sm">{b.desc}</p>

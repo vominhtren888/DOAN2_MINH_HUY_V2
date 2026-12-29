@@ -95,10 +95,8 @@ export default async function Page() {
               <h3 className="font-extrabold">Thêm cho học viên (cần đăng nhập)</h3>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 {[
-                  ["/student/exams", "Thi theo lộ trình", "Đi hết từng bộ đề, biết đề nào đã đạt", "border-blue-200 bg-blue-50"],
-                  ["/student/practice-questions?tab=wrong", "Câu hay làm sai", "Ôn lại những câu bạn từng sai", "border-amber-200 bg-amber-50"],
+                  ["/student/exams", "Thi theo lộ trình", "Đi hết 20 bộ đề, biết đề nào đã đạt", "border-blue-200 bg-blue-50"],
                   ["/student/exams", "Lịch sử thi thử", "Xem lại từng bài đã nộp", "border-violet-200 bg-violet-50"],
-                  ["/student/practice-questions", "Ôn theo chương", "600 câu, có đáp án và câu điểm liệt", "border-emerald-200 bg-emerald-50"],
                 ].map(([href, ten, mo, mau]) => (
                   <Link key={ten} href={href} className={`${O} ${mau} text-navy`}>
                     <span className="block text-lg font-extrabold">{ten}</span>

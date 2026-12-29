@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { ThongBaoKeToan } from "@/components/portal/accountant-notices";
 import { vnd } from "@/lib/payments";
 import { type Dashboard, tenTrangThaiDangKy } from "@/lib/reports";
 import { tenVaiTro } from "@/lib/roles";
@@ -22,9 +21,11 @@ function Cards({ title, cards }: { title: string; cards: Card[] }) {
           return (
             <li key={c.label}>
               {c.href ? (
-                <Link href={c.href} className="block rounded-md border border-asphalt/20 p-4 hover:border-sign">{body}</Link>
+                <Link href={c.href} className="block rounded-md border border-asphalt/20 bg-white p-4 hover:border-sign">
+                  {body}
+                </Link>
               ) : (
-                <div className="rounded-md border border-asphalt/20 p-4">{body}</div>
+                <div className="rounded-md border border-asphalt/20 bg-white p-4">{body}</div>
               )}
             </li>
           );
@@ -34,51 +35,49 @@ function Cards({ title, cards }: { title: string; cards: Card[] }) {
   );
 }
 
-// API trả đúng phần theo vai trò: tư vấn = tuyển sinh, kế toán = thu chi, Admin = tất cả
 export default async function TrangChuQuanTri() {
   taiTruoc("reports/dashboard");
-  const user = await yeuCauDangNhap("ADMIN", "CONSULTANT", "ACCOUNTANT");
+  const user = await yeuCauDangNhap("ADMIN");
   const d = await layDuLieuXacThuc<Dashboard>("reports/dashboard");
   const a = d.admissions;
   const f = d.finance;
   const t = d.training;
   return (
     <>
-      <h1 className="text-2xl font-extrabold">Tổng quan</h1>
+      <h1 className="text-2xl font-extrabold">Tổng quan điều hành</h1>
       <p className="mt-2">Xin chào {user.name} ({tenVaiTro[user.role]}).</p>
-      {user.role === "ACCOUNTANT" ? <ThongBaoKeToan /> : null}
       {a ? (
         <Cards
-          title="Tuyển sinh"
+          title="Tuyển sinh & Hồ sơ đăng ký"
           cards={[
-            { label: "Hồ sơ mới trong tháng", value: a.newThisMonth },
-            { label: "Yêu cầu tư vấn chưa xử lý", value: a.openConsultations, alert: a.openConsultations > 0 },
+            { label: "Hồ sơ mới trong tháng", value: a.newThisMonth, href: "/admin/registrations" },
             ...["NEW", "DOCUMENTS_PENDING", "APPROVED"].map((s) => ({
               label: tenTrangThaiDangKy[s],
               value: a.byStatus[s] ?? 0,
+              href: "/admin/registrations",
             })),
           ]}
         />
       ) : null}
       {f ? (
         <Cards
-          title="Học phí"
+          title="Học phí & Hóa đơn"
           cards={[
-            { label: "Đã thu tháng này (PayOS)", value: vnd(f.revenueThisMonth.PAYOS ?? 0), href: "/admin/payments?tab=reconcile" },
-            { label: "Đã thu tháng này (tiền mặt)", value: vnd(f.revenueThisMonth.CASH ?? 0), href: "/admin/payments?tab=reconcile" },
-            { label: `Còn phải thu (${f.debtors} hồ sơ)`, value: vnd(f.debt), href: "/admin/payments?tab=debts&only=debt" },
-            { label: "Giao dịch PayOS đang chờ", value: f.pendingPayos },
+            { label: "Đã thu tháng này (PayOS)", value: vnd(f.revenueThisMonth.PAYOS ?? 0), href: "/admin/payments" },
+            { label: "Đã thu tháng này (tiền mặt/CK)", value: vnd(f.revenueThisMonth.CASH ?? 0), href: "/admin/payments" },
+            { label: `Chưa đóng học phí (${f.debtors} hồ sơ)`, value: vnd(f.debt), href: "/admin/payments" },
+            { label: "Giao dịch PayOS đang chờ", value: f.pendingPayos, href: "/admin/payments" },
           ]}
         />
       ) : null}
       {t ? (
         <Cards
-          title="Đào tạo"
+          title="Đào tạo & Lịch giảng dạy"
           cards={[
-            { label: "Học viên đang học", value: t.students },
-            { label: "Giáo viên đang hoạt động", value: t.teachers },
-            { label: "Buổi thực hành tháng này", value: t.practiceThisMonth, href: "/admin/reports" },
-            { label: "Phiên DAT chưa xác minh", value: t.datUnverified, href: "/admin/dat/sessions?verification=UNVERIFIED", alert: t.datUnverified > 0 },
+            { label: "Học viên đang học", value: t.students, href: "/admin/students" },
+            { label: "Giáo viên đang hoạt động", value: t.teachers, href: "/admin/teachers" },
+            { label: "Buổi thực hành tháng này", value: t.practiceThisMonth, href: "/admin/schedules" },
+            { label: "Bảng xếp lịch dạy và học", value: "Mở bảng →", href: "/admin/schedules" },
           ]}
         />
       ) : null}

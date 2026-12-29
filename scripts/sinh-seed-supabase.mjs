@@ -58,10 +58,12 @@ const settings = {
   teacher: 'Lê Trần Gia Huy',
   intake_schedule: 'Ngày 1–15 hằng tháng',
   duration: '2,5–3 tháng',
-  extra_practice_fee: '500000',
+  extra_practice_fee: '400000',
+  extra_practice_fee_b: '400000',
+  extra_practice_fee_c1: '500000',
   legal_updated_at: '2026-12-08',
 };
-add('-- 4. Thiết lập hệ thống (extra_practice_fee: đ/giờ sa hình thêm, không bắt buộc)');
+add('-- 4. Thiết lập hệ thống (extra_practice_fee_b: 400.000đ/giờ hạng B, extra_practice_fee_c1: 500.000đ/giờ hạng C1, không bắt buộc)');
 add('INSERT INTO settings (key, value) VALUES\n' + Object.entries(settings).map(([k, v]) => ` (${q(k)}, ${q(v)})`).join(',\n') + '\nON CONFLICT (key) DO NOTHING;\n');
 
 add('-- 5. Bộ 600 câu hỏi (id 1001..1600), 6 chương (id 101..106), đáp án và liên kết hạng B/C1');

@@ -64,18 +64,18 @@ export function HanhDongNguoiDung({ id, name, isActive }: { id: number; name: st
         <summary className="cursor-pointer">Đặt lại mật khẩu</summary>
         <div className="mt-2 min-w-56">
           <Form
-            submit="Lưu"
-            onSubmit={async (data, form) => {
+            submit="Đặt lại về MinhHuy@2026"
+            onSubmit={async (_data, form) => {
               setMessage("");
-              const error = await send(`users/${id}/reset-password`, data);
+              const error = await send(`users/${id}/reset-password`, { password: "MinhHuy@2026" });
               if (!error) {
                 form.reset();
-                setMessage("Đã đặt lại mật khẩu.");
+                setMessage("Đã đặt lại mật khẩu về mặc định: MinhHuy@2026.");
               }
               return error;
             }}
           >
-            <Field label={`Mật khẩu mới cho ${name}`} name="password" minLength={8} autoComplete="off" />
+            <Field label={`Mật khẩu mặc định cho ${name}`} name="password" defaultValue="MinhHuy@2026" readOnly autoComplete="off" />
           </Form>
         </div>
       </details>

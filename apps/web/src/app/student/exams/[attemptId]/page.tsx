@@ -8,8 +8,10 @@ import { Review } from "./review";
 export default async function TrangLuotThi({ params }: { params: Promise<{ attemptId: string }> }) {
   const { attemptId } = await params;
   if (!/^\d+$/.test(attemptId)) notFound();
-  const a = await layDuLieuXacThuc<AttemptView>(`student/exams/${attemptId}`);
-  const user = a.submittedAt ? null : await layDuLieuXacThuc<{ name: string }>("auth/me");
+  const [a, user] = await Promise.all([
+    layDuLieuXacThuc<AttemptView>(`student/exams/${attemptId}`),
+    layDuLieuXacThuc<{ name: string }>("auth/me"),
+  ]);
   return a.submittedAt ? (
     <>
       <p><Link href="/student/exams" className="text-sign underline">Về trang thi thử</Link></p>

@@ -1,4 +1,3 @@
-import { NhapDatHangLoat } from "@/components/portal/dat-bulk-import";
 import { XuatExcelDat, type DatCohortOption } from "@/components/portal/dat-export-picker";
 import { TienDoDatCoTimKiem } from "@/components/portal/dat-search";
 import {
@@ -33,7 +32,7 @@ export default async function TrangBaoCaoDat() {
   const [rows, jobs, enrsRes] = await Promise.all([
     layDuLieuXacThuc<DatEnrollment[]>("dat/progress"),
     layDuLieuXacThuc<DatImportJob[]>("admin/dat/imports"),
-    sb.from("enrollments").select("id, classes(code, name)"),
+    sb.from("ghi_danh").select("id, classes:lop_hoc(code, name)"),
   ]);
 
   const cohortMap = new Map<string, DatCohortOption>();
@@ -62,18 +61,13 @@ export default async function TrangBaoCaoDat() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold">Báo cáo &amp; Nhập dữ liệu DAT</h1>
+          <h1 className="text-2xl font-extrabold">Theo dõi tiến độ DAT</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Báo cáo nội bộ của trung tâm, không phải báo cáo DAT chính thức. Mốc tối thiểu theo Thông tư 17/2026/TT-BXD.
+            Chỉ giáo viên phụ trách mới được nhập phiên DAT cho học viên. Quản trị chỉ theo dõi tổng hợp và xuất danh sách.
           </p>
         </div>
         <XuatExcelDat cohorts={cohorts} />
       </div>
-
-      <section className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
-        <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Nhập dữ liệu DAT</h2>
-        <NhapDatHangLoat />
-      </section>
 
       <dl className="grid grid-cols-2 gap-4 sm:grid-cols-5">
         {stats.map(([label, value]) => (

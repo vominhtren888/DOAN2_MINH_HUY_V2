@@ -7,7 +7,7 @@ export function NoiDungCauHoi({ content, imageUrl }: { content: string; imageUrl
       <p className="text-lg font-semibold leading-snug">{content}</p>
       {ok ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={imageUrl} alt="Hình minh họa của câu hỏi" className="mt-3 max-h-64 w-full rounded-md object-contain" />
+        <img src={imageUrl} alt="Hình minh họa của câu hỏi" width={640} height={360} decoding="async" loading="lazy" className="mt-3 max-h-64 w-full rounded-md object-contain" />
       ) : null}
     </>
   );

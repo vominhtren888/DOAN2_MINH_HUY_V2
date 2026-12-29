@@ -2,9 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { type Course, courseName, dateTime, type Status, tenTrangThai } from "@/lib/admissions";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
-import { type Doc, type NguonKhach } from "@/lib/groupa";
-import { FormNguonKhach, DuyetGiayTo } from "../lead";
-import { BangTaiKhoan, NutGuiMail, BangGhiDanh, FormGhiChu, FormTrangThai } from "../actions";
+import { type Doc, type LoaiGiayTo, tenGiayTo } from "@/lib/groupa";
+import { DuyetGiayTo } from "../lead";
+import { BangTaiKhoan, BangGhiDanh, FormGhiChu, FormTrangThai } from "../actions";
 
 type Detail = {
   id: number;
@@ -25,8 +25,6 @@ type Detail = {
   account: { name: string; email: string } | null;
   duplicates: { code: string; status: Status }[];
   classes: { id: number; code: string; name: string }[];
-  leadSource: NguonKhach | null;
-  nextCallbackAt: string | null;
   next: Status[];
   logs: { id: number; oldStatus: Status; newStatus: Status; note: string | null; createdAt: string; changedBy: { name: string } | null }[];
 };
@@ -38,7 +36,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const { id } = await params;
   if (!/^\d{1,9}$/.test(id)) notFound();
   taiTruoc(`admissions/registrations/${id}`, `admissions/registrations/${id}/documents`);
-  const user = await yeuCauDangNhap("ADMIN", "CONSULTANT");
+  const user = await yeuCauDangNhap("ADMIN");
   const [r, docs] = await Promise.all([
     layDuLieuXacThuc<Detail>(`admissions/registrations/${id}`),
     layDuLieuXacThuc<Doc[]>(`admissions/registrations/${id}/documents`),
@@ -56,6 +54,18 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     ["Ghi chú mới nhất", r.note ?? "Chưa có"],
   ];
   const isAdmin = user.role === "ADMIN";
+  const REQUIRED_DOC_TYPES: LoaiGiayTo[] = ["HEALTH_CERT", "PHOTO_3X4", "NATIONAL_ID_COPY"];
+  const docStatusMap = new Map(docs.map((d) => [d.type, d.status]));
+  const missingDocLabels = REQUIRED_DOC_TYPES.filter((t) => {
+    const st = docStatusMap.get(t);
+    return st !== "SUBMITTED" && st !== "VERIFIED";
+  }).map((t) => tenGiayTo[t]);
+  const docsComplete = missingDocLabels.length === 0;
+  const canApproveFromStatus = ["NEW", "CONSULTED", "DOCUMENTS_PENDING", "DOCUMENTS_RECEIVED"].includes(r.status);
+  const nextOptions: Status[] =
+    isAdmin && canApproveFromStatus && !r.next.includes("APPROVED")
+      ? ["APPROVED", ...r.next]
+      : r.next;
   return (
     <>
       <Link href="/admin/registrations" className="text-sign underline">Về danh sách</Link>
@@ -79,8 +89,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               </div>
             ))}
           </dl>
-          {r.email ? <NutGuiMail id={r.id} /> : null}
-          <h2 className="mt-8 text-xl font-extrabold">Lịch sử</h2>
+          <h2 className="mt-8 text-xl font-extrabold">Lịch sử xử lý hồ sơ</h2>
           {r.logs.length ? (
             <ol className="mt-3 space-y-3 border-l-4 border-sign pl-4">
               {r.logs.map((log) => (
@@ -100,10 +109,17 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           )}
         </div>
         <div className="max-w-md space-y-8">
-          {r.next.length ? <FormTrangThai key={r.status} id={r.id} next={r.next} /> : null}
-          <FormGhiChu id={r.id} />
-          <FormNguonKhach id={r.id} source={r.leadSource} callbackAt={r.nextCallbackAt} />
           <DuyetGiayTo id={r.id} docs={docs} />
+          {nextOptions.length ? (
+            <FormTrangThai
+              key={`${r.status}-${docsComplete ? "ok" : "missing"}`}
+              id={r.id}
+              next={nextOptions}
+              docsComplete={docsComplete}
+              missingDocLabels={missingDocLabels}
+            />
+          ) : null}
+          <FormGhiChu id={r.id} />
           {isAdmin && r.status === "APPROVED" ? (
             <>
               <BangTaiKhoan id={r.id} email={r.email} account={r.account} />

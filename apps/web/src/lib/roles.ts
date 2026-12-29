@@ -1,11 +1,9 @@
-export type Role = "ADMIN" | "CONSULTANT" | "ACCOUNTANT" | "TEACHER" | "STUDENT";
+export type Role = "ADMIN" | "TEACHER" | "STUDENT";
 // daKichHoat chỉ có ở học viên: false = chờ đóng đủ học phí đợt 1
 export type User = { id: number; email: string; name: string; role: Role; daKichHoat?: boolean };
 
 export const tenVaiTro: Record<Role, string> = {
   ADMIN: "Quản trị",
-  CONSULTANT: "Tư vấn viên",
-  ACCOUNTANT: "Kế toán",
   TEACHER: "Giáo viên",
   STUDENT: "Học viên",
 };

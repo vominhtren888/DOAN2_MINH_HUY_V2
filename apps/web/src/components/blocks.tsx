@@ -39,7 +39,7 @@ export function TheKhoaHoc({ classes, info }: { classes: LicenseClass[]; info: S
               {[
                 c.vehicles,
                 c.courses[0]?.description,
-                c.courses[0]?.installments.length > 1 ? `Đóng một lần hoặc chia ${c.courses[0].installments.length} đợt` : null,
+                "Đóng toàn bộ học phí một lần khi cấp tài khoản để mở khóa học tập",
               ]
                 .filter(Boolean)
                 .map((dong, i) => (
@@ -105,23 +105,14 @@ const cell = "border border-slate-200 px-4 py-4 align-top";
 
 export function BangHocPhi({ classes }: { classes: LicenseClass[] }) {
   const rows = classes.flatMap((c) => c.courses.map((k) => ({ code: c.code, ...k })));
-  const installments = rows.reduce<LicenseClass["courses"][number]["installments"]>(
-    (longest, r) => (r.installments.length > longest.length ? r.installments : longest),
-    [],
-  );
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-xl border-collapse bg-white text-left">
         <thead className="bg-navy text-white">
           <tr>
             <th scope="col" className={cell}>Gói học</th>
-            <th scope="col" className={cell}>Đóng đủ một lần</th>
-            {installments.map((i) => (
-              <th scope="col" key={i.order} className={cell}>
-                Đợt {i.order}
-                <span className="block text-sm font-normal">{i.dueNote}</span>
-              </th>
-            ))}
+            <th scope="col" className={cell}>Học phí trọn gói (đóng 1 lần)</th>
+            <th scope="col" className={cell}>Quy định thanh toán</th>
           </tr>
         </thead>
         <tbody>
@@ -131,12 +122,7 @@ export function BangHocPhi({ classes }: { classes: LicenseClass[] }) {
                 Hạng {r.code}, {gearbox[r.transmission].toLowerCase()}
               </th>
               <td className={`${cell} font-extrabold text-sign`}>{money(r.tuition)}</td>
-              {installments.map((i) => {
-                const own = r.installments.find((x) => x.order === i.order);
-                return (
-                  <td key={i.order} className={cell}>{own ? money(own.amount) : ""}</td>
-                );
-              })}
+              <td className={cell}>Đóng toàn bộ một lần khi cấp tài khoản để kích hoạt học tập</td>
             </tr>
           ))}
         </tbody>

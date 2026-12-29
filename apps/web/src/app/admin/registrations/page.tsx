@@ -1,134 +1,107 @@
 import Link from "next/link";
 import { type Course, courseName, dateTime, type Status, tenTrangThai } from "@/lib/admissions";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
-import { denHanGoiLai, tenNguonKhach, type NguonKhach, when } from "@/lib/groupa";
-import { NutDaXuLy } from "./actions";
 
 type List = {
-  items: { id: number; code: string; fullName: string; phone: string; status: Status; createdAt: string; course: Course; leadSource: NguonKhach | null; nextCallbackAt: string | null }[];
+  items: {
+    id: number;
+    code: string;
+    fullName: string;
+    phone: string;
+    status: Status;
+    createdAt: string;
+    course: Course;
+  }[];
   counts: Partial<Record<Status, number>>;
 };
-type Consultation = {
-  id: number;
-  fullName: string;
-  phone: string;
-  licenseClassCode: string | null;
-  message: string | null;
-  handled: boolean;
-  createdAt: string;
-};
 
-const chip = "rounded-full border border-sign px-3 py-1 text-sm aria-[current=page]:bg-sign aria-[current=page]:text-white";
+export default async function TrangHoSoDangKy() {
+  taiTruoc("admissions/registrations");
+  await yeuCauDangNhap("ADMIN");
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ status?: string; source?: string; callback?: string }> }) {
-  const { status, source, callback } = await searchParams;
-  const src = source && source in tenNguonKhach ? (source as NguonKhach) : undefined;
-  const today = callback === "today";
-  // Giá trị lạ trên URL thì coi như không lọc
-  const filter = status && status in tenTrangThai ? (status as Status) : undefined;
-  const regPath = `admissions/registrations?${new URLSearchParams({ ...(filter ? { status: filter } : {}), ...(src ? { leadSource: src } : {}), ...(today ? { callbackDue: "true" } : {}) })}`;
-  taiTruoc(regPath, "admissions/consultations");
-  await yeuCauDangNhap("ADMIN", "CONSULTANT");
-  const [{ items, counts }, consultations] = await Promise.all([
-    layDuLieuXacThuc<List>(regPath),
-    layDuLieuXacThuc<Consultation[]>("admissions/consultations"),
-  ]);
-  const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+  const { items, counts } = await layDuLieuXacThuc<List>("admissions/registrations");
+  const pendingCount = (counts.NEW ?? 0) + (counts.DOCUMENTS_PENDING ?? 0);
+
   return (
-    <>
-      <h1 className="text-2xl font-extrabold">Hồ sơ đăng ký</h1>
-      <nav aria-label="Lọc theo trạng thái" className="mt-4 flex flex-wrap gap-2">
-        <Link href="/admin/registrations" aria-current={filter ? undefined : "page"} className={chip}>
-          Tất cả ({total})
-        </Link>
-        {Object.entries(tenTrangThai).map(([value, label]) => (
-          <Link
-            key={value}
-            href={`/admin/registrations?status=${value}`}
-            aria-current={filter === value ? "page" : undefined}
-            className={chip}
-          >
-            {label} ({counts[value as Status] ?? 0})
-          </Link>
-        ))}
-      </nav>
-      <form method="get" className="mt-4 flex flex-wrap items-end gap-4">
-        {filter ? <input type="hidden" name="status" value={filter} /> : null}
-        <label className="block font-semibold">
-          Nguồn khách
-          <select name="source" defaultValue={src ?? ""} className="mt-1 rounded-md border border-asphalt/30 bg-white px-3 py-2 font-normal">
-            <option value="">Tất cả</option>
-            {(Object.keys(tenNguonKhach) as NguonKhach[]).map((k) => <option key={k} value={k}>{tenNguonKhach[k]}</option>)}
-          </select>
-        </label>
-        <label className="flex items-center gap-2 font-semibold">
-          <input type="checkbox" name="callback" value="today" defaultChecked={today} className="size-5" />
-          Chỉ khách cần gọi hôm nay
-        </label>
-        <button type="submit" className="rounded-md bg-sign px-4 py-2 font-semibold text-white">Lọc</button>
-      </form>
-      {items.length ? (
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="border-b-2 border-navy">
-                {["Mã", "Họ tên", "Điện thoại", "Khóa", "Trạng thái", "Nguồn khách", "Lịch hẹn gọi lại", "Gửi lúc"].map((h) => (
-                  <th key={h} scope="col" className="p-2">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((r) => (
-                <tr key={r.id} className="border-b border-asphalt/20">
-                  <td className="p-2">
-                    <Link href={`/admin/registrations/${r.id}`} className="font-semibold text-sign underline">{r.code}</Link>
-                  </td>
-                  <td className="p-2">{r.fullName}</td>
-                  <td className="p-2">{r.phone}</td>
-                  <td className="p-2">{courseName(r.course)}</td>
-                  <td className="p-2">{tenTrangThai[r.status]}</td>
-                  <td className="p-2">{r.leadSource ? tenNguonKhach[r.leadSource] : "-"}</td>
-                  <td className="p-2">
-                    {r.nextCallbackAt ? (
-                      denHanGoiLai(r.nextCallbackAt) ? (
-                        <span className="rounded-md bg-marking px-2 py-1 font-bold text-navy">Gọi hôm nay: {when(r.nextCallbackAt)}</span>
-                      ) : (
-                        when(r.nextCallbackAt)
-                      )
-                    ) : (
-                      "-"
-                    )}
-                  </td>
-                  <td className="p-2">{dateTime(r.createdAt)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Hồ sơ đăng ký</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Xử lý hồ sơ đăng ký học lái xe, kiểm tra trùng CCCD, xác minh 3 loại giấy tờ, phê duyệt hồ sơ và cấp tài khoản/ghi danh khóa học.
+          </p>
         </div>
-      ) : (
-        <p className="mt-4">Không có hồ sơ nào ở mục này.</p>
-      )}
+        <Link
+          href="/admin/students"
+          className="rounded-lg bg-[#0b3c59] px-4 py-2 text-xs font-bold text-white hover:opacity-95"
+        >
+          Tạo học viên trực tiếp →
+        </Link>
+      </div>
 
-      <h2 className="mt-10 text-xl font-extrabold">Yêu cầu tư vấn</h2>
-      {consultations.length ? (
-        <ul className="mt-3 divide-y divide-asphalt/20">
-          {consultations.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
-              <div>
-                <p className="font-semibold">
-                  {c.fullName}, {c.phone}
-                  {c.licenseClassCode ? `, hạng ${c.licenseClassCode}` : ""}
-                </p>
-                {c.message ? <p className="whitespace-pre-line">{c.message}</p> : null}
-                <p className="text-sm">{dateTime(c.createdAt)}</p>
-              </div>
-              <NutDaXuLy id={c.id} handled={c.handled} />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-3">Chưa có yêu cầu tư vấn.</p>
-      )}
-    </>
+      {/* Tổng quan trạng thái hồ sơ */}
+      <div className="grid gap-3 sm:grid-cols-4">
+        <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-4">
+          <p className="text-xs font-bold uppercase text-sky-800">Tổng hồ sơ</p>
+          <p className="mt-1 text-2xl font-extrabold text-sky-900">{items.length}</p>
+        </div>
+        <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
+          <p className="text-xs font-bold uppercase text-amber-800">Mới / Chờ giấy tờ</p>
+          <p className="mt-1 text-2xl font-extrabold text-amber-900">{pendingCount}</p>
+        </div>
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+          <p className="text-xs font-bold uppercase text-emerald-800">Đã duyệt</p>
+          <p className="mt-1 text-2xl font-extrabold text-emerald-900">{counts.APPROVED ?? 0}</p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <p className="text-xs font-bold uppercase text-slate-600">Đã xếp lớp</p>
+          <p className="mt-1 text-2xl font-extrabold text-slate-900">{counts.ASSIGNED ?? 0}</p>
+        </div>
+      </div>
+
+      {/* Danh sách hồ sơ đăng ký */}
+      <section className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
+        <h2 className="text-base font-extrabold text-slate-900">
+          Danh sách hồ sơ đăng ký ({items.length})
+        </h2>
+        <p className="mt-0.5 text-xs text-slate-500">
+          Bấm vào mã hồ sơ để giải mã CCCD, kiểm tra trùng, xác minh 3 loại giấy tờ, duyệt và cấp tài khoản/xếp khóa.
+        </p>
+        {items.length ? (
+          <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200">
+            <table className="w-full min-w-[680px] text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase text-slate-600">
+                <tr>
+                  <th scope="col" className="px-3.5 py-2.5">Mã hồ sơ</th>
+                  <th scope="col" className="px-3.5 py-2.5">Họ tên</th>
+                  <th scope="col" className="px-3.5 py-2.5">Số điện thoại</th>
+                  <th scope="col" className="px-3.5 py-2.5">Khóa quan tâm</th>
+                  <th scope="col" className="px-3.5 py-2.5">Trạng thái</th>
+                  <th scope="col" className="px-3.5 py-2.5">Ngày gửi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 bg-white">
+                {items.map((r) => (
+                  <tr key={r.id} className="hover:bg-slate-50/70">
+                    <td className="px-3.5 py-2.5">
+                      <Link href={`/admin/registrations/${r.id}`} className="font-bold text-[#0279b8] underline">
+                        {r.code}
+                      </Link>
+                    </td>
+                    <td className="px-3.5 py-2.5 font-semibold text-slate-900">{r.fullName}</td>
+                    <td className="px-3.5 py-2.5 text-slate-700">{r.phone}</td>
+                    <td className="px-3.5 py-2.5 text-xs text-slate-700">{courseName(r.course)}</td>
+                    <td className="px-3.5 py-2.5 text-xs font-semibold text-slate-700">{tenTrangThai[r.status]}</td>
+                    <td className="px-3.5 py-2.5 text-xs text-slate-500">{dateTime(r.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-slate-500">Chưa có hồ sơ đăng ký nào.</p>
+        )}
+      </section>
+    </div>
   );
 }

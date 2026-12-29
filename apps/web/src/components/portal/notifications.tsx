@@ -3,14 +3,14 @@ import Link from "next/link";
 import { Bell, Inbox as InboxIcon } from "lucide-react";
 import type { Inbox, DongDaGui } from "@/lib/cms";
 import { dateTime } from "@/lib/payments";
-import { type Role, tenVaiTro } from "@/lib/roles";
+import { type Role, tenVaiTro, type User } from "@/lib/roles";
 import { layDuLieuXacThuc } from "@/lib/session";
-import { DanhDauDaDoc } from "./notification-actions";
+import { DanhDauDaDoc, MucThongBaoBamDuoc, NoiDungThongBao } from "./notification-actions";
 
 export const duongDanHopThu = (role: Role) =>
   role === "STUDENT" ? "/student/notifications" : role === "TEACHER" ? "/teacher/notifications" : "/admin/notifications";
 
-const PANEL = 5;
+const PANEL = 6;
 const canOpenInbox = (role: Role) => role === "STUDENT" || role === "TEACHER" || role === "ADMIN";
 
 async function BellCount({ role, light = false }: { role: Role; light?: boolean }) {
@@ -42,15 +42,25 @@ async function BellCount({ role, light = false }: { role: Role; light?: boolean 
         {inbox.rows.length ? (
           <ul className="mt-2 max-h-80 space-y-2 overflow-y-auto">
             {inbox.rows.slice(0, PANEL).map((r) => (
-              <li
-                key={r.notification.id}
-                className={`rounded-lg border p-2.5 text-xs ${
-                  r.readAt ? "border-slate-100 bg-slate-50/50" : "border-sky-200 bg-sky-50/60"
-                }`}
-              >
-                <p className="font-semibold text-slate-900">{r.notification.title}</p>
-                <p className="mt-0.5 line-clamp-2 text-slate-600">{r.notification.body}</p>
-                <p className="mt-1 text-[11px] text-slate-400">{dateTime.format(new Date(r.createdAt))}</p>
+              <li key={r.notification.id}>
+                <MucThongBaoBamDuoc
+                  id={r.notification.id}
+                  role={role}
+                  title={r.notification.title}
+                  body={r.notification.body}
+                  isRead={Boolean(r.readAt)}
+                  className={`rounded-lg border p-2.5 text-xs ${
+                    r.readAt
+                      ? "border-slate-100 bg-slate-50/50 hover:border-sky-200 hover:bg-sky-50/40"
+                      : "border-sky-200 bg-sky-50/70 hover:border-sky-300 hover:bg-sky-100/60"
+                  }`}
+                >
+                  <p className="font-semibold text-slate-900">{r.notification.title}</p>
+                  <p className="mt-0.5 line-clamp-3 whitespace-pre-line text-slate-600">
+                    <NoiDungThongBao body={r.notification.body} compact />
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-400">{dateTime.format(new Date(r.createdAt))}</p>
+                </MucThongBaoBamDuoc>
               </li>
             ))}
           </ul>
@@ -72,9 +82,13 @@ async function BellCount({ role, light = false }: { role: Role; light?: boolean 
   );
 }
 
-// Khung thông báo thanh lịch: nền trắng/vàng rất nhạt, viền mảnh hổ phách
+// Khung thông báo trên Dashboard: mỗi dòng bấm được và nhảy thẳng tới chỗ vừa cập nhật
 async function Notices({ title, limit, children }: { title: string; limit: number; children?: React.ReactNode }) {
-  const inbox = await layDuLieuXacThuc<Inbox>("notifications/me").catch(() => null);
+  const [inbox, me] = await Promise.all([
+    layDuLieuXacThuc<Inbox>("notifications/me").catch(() => null),
+    layDuLieuXacThuc<User>("auth/me").catch(() => null),
+  ]);
+  const role: Role = me?.role ?? "STUDENT";
   const rows = inbox?.rows.slice(0, limit) ?? [];
   return (
     <section
@@ -100,22 +114,32 @@ async function Notices({ title, limit, children }: { title: string; limit: numbe
       ) : rows.length ? (
         <ul className="mt-3 space-y-2">
           {rows.map((r) => (
-            <li
-              key={r.notification.id}
-              className={`rounded-lg border p-3 text-sm ${
-                r.readAt ? "border-slate-200/80 bg-white" : "border-amber-200 bg-white ring-1 ring-amber-200/60"
-              }`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <p className="font-semibold text-slate-900">{r.notification.title}</p>
-                {!r.readAt ? (
-                  <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                    Mới
-                  </span>
-                ) : null}
-              </div>
-              <p className="mt-1 text-slate-600">{r.notification.body}</p>
-              <p className="mt-1 text-xs text-slate-400">{dateTime.format(new Date(r.createdAt))}</p>
+            <li key={r.notification.id}>
+              <MucThongBaoBamDuoc
+                id={r.notification.id}
+                role={role}
+                title={r.notification.title}
+                body={r.notification.body}
+                isRead={Boolean(r.readAt)}
+                className={`rounded-lg border p-3 text-sm ${
+                  r.readAt
+                    ? "border-slate-200/80 bg-white hover:border-sky-300 hover:bg-sky-50/30"
+                    : "border-amber-200 bg-white ring-1 ring-amber-200/60 hover:border-sky-300 hover:ring-sky-200"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-semibold text-slate-900">{r.notification.title}</p>
+                  {!r.readAt ? (
+                    <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                      Mới
+                    </span>
+                  ) : null}
+                </div>
+                <p className="mt-1 whitespace-pre-line text-slate-600">
+                  <NoiDungThongBao body={r.notification.body} />
+                </p>
+                <p className="mt-1 text-xs text-slate-400">{dateTime.format(new Date(r.createdAt))}</p>
+              </MucThongBaoBamDuoc>
             </li>
           ))}
         </ul>
@@ -145,7 +169,7 @@ export function ChuongThongBao({ role, light = false }: { role: Role; light?: bo
   );
 }
 
-export function DanhSachHopThu({ inbox }: { inbox: Inbox }) {
+export function DanhSachHopThu({ inbox, role = "STUDENT" }: { inbox: Inbox; role?: Role }) {
   if (!inbox.rows.length) {
     return (
       <div className="mt-4 flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-500">
@@ -164,24 +188,34 @@ export function DanhSachHopThu({ inbox }: { inbox: Inbox }) {
         {inbox.rows.map((r) => (
           <li
             key={r.notification.id}
-            className={`rounded-xl border bg-white p-4 shadow-sm ${
+            className={`rounded-xl border bg-white p-4 shadow-sm transition-colors hover:border-sky-300 ${
               r.readAt ? "border-slate-200/80" : "border-sky-300 ring-1 ring-sky-100"
             }`}
           >
-            <div className="flex flex-wrap items-center gap-2">
-              {r.readAt ? null : (
-                <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-700">Mới</span>
-              )}
-              <p className="font-semibold text-slate-900">{r.notification.title}</p>
-            </div>
-            <p className="mt-1 text-xs text-slate-500">
-              {dateTime.format(new Date(r.createdAt))}
-              {r.notification.createdBy
-                ? ` · ${r.notification.createdBy.name} (${tenVaiTro[r.notification.createdBy.role]})`
-                : " · Hệ thống"}
-            </p>
-            <p className="mt-2 whitespace-pre-line text-sm text-slate-700">{r.notification.body}</p>
-            {r.readAt ? null : <div className="mt-3"><DanhDauDaDoc id={r.notification.id} /></div>}
+            <MucThongBaoBamDuoc
+              id={r.notification.id}
+              role={role}
+              title={r.notification.title}
+              body={r.notification.body}
+              isRead={Boolean(r.readAt)}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                {r.readAt ? null : (
+                  <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-700">Mới</span>
+                )}
+                <p className="font-semibold text-slate-900">{r.notification.title}</p>
+              </div>
+              <p className="mt-1 text-xs text-slate-500">
+                {dateTime.format(new Date(r.createdAt))}
+                {r.notification.createdBy
+                  ? ` · ${r.notification.createdBy.name} (${tenVaiTro[r.notification.createdBy.role]})`
+                  : " · Hệ thống"}
+              </p>
+              <p className="mt-2 whitespace-pre-line text-sm text-slate-700">
+                <NoiDungThongBao body={r.notification.body} />
+              </p>
+            </MucThongBaoBamDuoc>
+            {r.readAt ? null : <div className="mt-3 border-t border-slate-100 pt-2"><DanhDauDaDoc id={r.notification.id} /></div>}
           </li>
         ))}
       </ul>

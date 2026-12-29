@@ -1,12 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { type FeeSummary, vnd } from "@/lib/payments";
 import { call, send } from "@/lib/send";
 import { button, Field, Form, input } from "./form";
 
-type Option = "FULL" | "INSTALLMENT";
+type Option = "FULL";
 type Link = { orderCode: number; amount: number; checkoutUrl: string };
 
 export function NutIn() {
@@ -17,14 +17,10 @@ export function NutIn() {
   );
 }
 
-// Lựa chọn hợp lệ theo các đợt đã đóng; số tiền thật do backend tính lại
+// Quy định trung tâm: đóng toàn bộ học phí một lần duy nhất (không chia đợt)
 const choices = (fee: FeeSummary) => {
-  const next = fee.items.find((i) => !i.paid);
-  if (!next) return [];
-  return [
-    ...(fee.canPayFull ? [{ option: "FULL" as const, label: `Đóng đủ ${vnd(fee.total)}` }] : []),
-    { option: "INSTALLMENT" as const, label: `Đóng đợt ${next.installment}: ${vnd(next.amount)}` },
-  ];
+  if (fee.debt <= 0) return [];
+  return [{ option: "FULL" as const, label: `Thanh toán toàn bộ học phí: ${vnd(fee.debt)}` }];
 };
 
 // Học viên: tạo link PayOS rồi chuyển sang trang thanh toán VietQR của PayOS
@@ -61,19 +57,18 @@ export function NutThanhToan({ fee }: { fee: FeeSummary }) {
   );
 }
 
-// Kế toán, Admin: ghi nhận tiền thực nhận tại trung tâm (đóng lẻ được) hoặc tạo link PayOS để gửi học viên
+// Admin: ghi nhận thu toàn bộ học phí tại trung tâm hoặc tạo link PayOS gửi học viên
 export function HanhDongThuTien({ fee }: { fee: FeeSummary }) {
   const router = useRouter();
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [open, setOpen] = useState(false);
-  const next = fee.items.find((i) => !i.paid);
-  if (!next) return <span className="text-go">Đã đóng đủ</span>;
+  if (fee.debt <= 0) return <span className="text-go">Đã đóng đủ</span>;
 
   const payos = async () => {
     setPending(true);
-    const { data, error } = await call<Link>("admin/payments/payos", { registrationId: fee.id, option: "INSTALLMENT" });
+    const { data, error } = await call<Link>("admin/payments/payos", { registrationId: fee.id, option: "FULL" });
     setLink(data?.checkoutUrl ?? null);
     setMessage(error ? { text: error, error: true } : null);
     setPending(false);
@@ -82,11 +77,11 @@ export function HanhDongThuTien({ fee }: { fee: FeeSummary }) {
   return (
     <div className="space-y-2">
       <p className={`text-sm font-semibold ${fee.activated ? "text-go" : "text-stop"}`}>
-        {fee.activated ? "Đã kích hoạt" : `Chờ kích hoạt: cần đóng đủ đợt 1 (còn ${vnd(fee.items[0].amount - fee.items[0].paidAmount)})`}
+        {fee.activated ? "Đã kích hoạt" : `Chờ kích hoạt: cần đóng toàn bộ học phí (còn ${vnd(fee.debt)})`}
       </p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} onClick={() => setOpen(!open)} aria-expanded={open}>
-          Ghi nhận thu tiền
+          Ghi nhận thu học phí
         </button>
         <button
           type="button"
@@ -94,7 +89,7 @@ export function HanhDongThuTien({ fee }: { fee: FeeSummary }) {
           disabled={pending}
           onClick={payos}
         >
-          Tạo link PayOS đợt {next.installment}
+          Tạo link PayOS ({vnd(fee.debt)})
         </button>
       </div>
       {open ? (
@@ -105,7 +100,7 @@ export function HanhDongThuTien({ fee }: { fee: FeeSummary }) {
             if (!window.confirm(`Ghi nhận ${fee.fullName} đã đóng ${vnd(amount)}?`)) return null;
             const error = await send("admin/payments/cash", {
               registrationId: fee.id,
-              option: d.option ?? "INSTALLMENT",
+              option: "FULL",
               amount,
               method: d.method,
               ...(d.receiptCode ? { receiptCode: d.receiptCode } : {}),
@@ -120,15 +115,8 @@ export function HanhDongThuTien({ fee }: { fee: FeeSummary }) {
             return error;
           }}
         >
-          <p className="text-sm">Còn nợ {vnd(fee.debt)}. Nhập đúng số tiền thực nhận, đóng thiếu vẫn lưu và giữ công nợ.</p>
-          <label className="block font-semibold">
-            Đợt thanh toán
-            <select name="option" className={`${input} font-normal`} defaultValue="INSTALLMENT">
-              <option value="INSTALLMENT">Đợt {next.installment} ({vnd(next.amount - next.paidAmount)})</option>
-              {fee.canPayFull ? <option value="FULL">Đóng đủ 1 lần ({vnd(fee.debt)})</option> : null}
-            </select>
-          </label>
-          <Field label="Số tiền (đ)" name="amount" type="number" min={1000} max={fee.debt} step={1000} defaultValue={next.amount - next.paidAmount} />
+          <p className="text-sm">Cần đóng toàn bộ học phí: <strong>{vnd(fee.debt)}</strong>.</p>
+          <Field label="Số tiền (đ)" name="amount" type="number" min={1000} max={fee.debt} step={1000} defaultValue={fee.debt} />
           <label className="block font-semibold">
             Phương thức
             <select name="method" className={`${input} font-normal`} defaultValue="TIEN_MAT">
@@ -195,9 +183,23 @@ export function NutDoiSoat({ orderCode, tuDong = false }: { orderCode: number; t
   const router = useRouter();
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
   const [pending, setPending] = useState(false);
-  const check = useCallback(async () => {
-    setPending(true);
-    const { data, error } = await call<{ status: string }>(`payments/payos/sync/${orderCode}`);
+  const mountedRef = useRef(true);
+  const inFlightRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const check = useCallback(async (signal?: AbortSignal) => {
+    if (inFlightRef.current) return false;
+    inFlightRef.current = true;
+    if (mountedRef.current) setPending(true);
+    const { data, error } = await call<{ status: string }>(`payments/payos/sync/${orderCode}`, undefined, "POST", signal);
+    inFlightRef.current = false;
+    if (!mountedRef.current || signal?.aborted) return false;
     setPending(false);
     if (!data) {
       setMessage({ text: error ?? "Không kiểm tra được.", error: true });
@@ -211,24 +213,36 @@ export function NutDoiSoat({ orderCode, tuDong = false }: { orderCode: number; t
     setMessage({ text: "PayOS chưa ghi nhận thanh toán cho giao dịch này.", error: false });
     return false;
   }, [orderCode, router]);
+
   useEffect(() => {
     if (!tuDong) return;
     let stop = false;
     let count = 0;
+    let timerId: number | null = null;
+    const controller = new AbortController();
+
     const loop = async () => {
-      while (!stop && count++ < 24) {
-        if (await check()) return;
-        await new Promise((r) => setTimeout(r, 5000));
+      while (!stop && mountedRef.current && count++ < 24) {
+        if (await check(controller.signal)) return;
+        if (stop || !mountedRef.current) return;
+        await new Promise<void>((resolve) => {
+          timerId = window.setTimeout(() => {
+            timerId = null;
+            resolve();
+          }, 5000);
+        });
       }
     };
     void loop();
     return () => {
       stop = true;
+      controller.abort();
+      if (timerId !== null) window.clearTimeout(timerId);
     };
   }, [tuDong, check]);
   return (
     <div className="mt-4">
-      <button type="button" className={button} disabled={pending} onClick={check}>
+      <button type="button" className={button} disabled={pending} onClick={() => void check()}>
         {pending ? "Đang kiểm tra..." : "Kiểm tra / Cập nhật thanh toán"}
       </button>
       <p role="status" className={`mt-2 text-sm empty:hidden ${message?.error ? "text-stop" : ""}`}>{message?.text}</p>

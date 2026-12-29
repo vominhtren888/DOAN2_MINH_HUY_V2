@@ -5,7 +5,7 @@ import { Field, Form } from "@/components/portal/form";
 import { type Course, courseName, dateTime, type Status, tenTrangThai } from "@/lib/admissions";
 import { send } from "@/lib/send";
 
-type Result = { code: string; status: Status; createdAt: string; course: Course };
+type Result = { code: string; fullName?: string; status: Status; createdAt: string; course: Course };
 
 const STAGES = ["Đã nhận đăng ký", "Tư vấn", "Hồ sơ", "Duyệt hồ sơ", "Xếp lớp"];
 // Chặng đã tới trên đường; từ chối và hủy không nằm trên đường
@@ -31,7 +31,7 @@ export function TraCuu() {
             return send<Result>("public/lookup", data, "POST", setResult);
           }}
         >
-          <Field label="Mã đăng ký" name="code" placeholder="MH…" autoComplete="off" maxLength={10} />
+          <Field label="Họ và tên" name="fullName" placeholder="Nguyễn Văn A" autoComplete="name" maxLength={120} />
           <Field label="Số điện thoại" name="phone" type="tel" autoComplete="tel" inputMode="numeric" pattern="0\d{9}" title="10 chữ số, bắt đầu bằng 0" />
         </Form>
       </div>
@@ -40,7 +40,8 @@ export function TraCuu() {
         <section aria-live="polite" className="mt-10">
           <h2 className="text-2xl font-extrabold">{tenTrangThai[result.status]}</h2>
           <p className="mt-1">
-            Hồ sơ {result.code}, {courseName(result.course).toLowerCase()}, gửi lúc{" "}
+            Hồ sơ {result.code}
+            {result.fullName ? ` (${result.fullName})` : ""}, {courseName(result.course).toLowerCase()}, gửi lúc{" "}
             {dateTime(result.createdAt)}.
           </p>
           {at === undefined ? (

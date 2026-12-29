@@ -1,37 +1,147 @@
-import { FileSpreadsheet } from "lucide-react";
-import { NutTaiFile } from "@/components/portal/tai-file";
+import dynamic from "next/dynamic";
+import type { OpenCourseOption } from "@/components/portal/tao-hoc-vien-panel";
+import { tinhTrangThaiThi, type ExamRegSummary } from "@/lib/exam-progression";
 import { gearbox } from "@/lib/format";
-import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
-import { type DongGhiDanh, trangThaiGhiDanh } from "../table";
-import { DanhSachHocVienTheoKhoa, type StudentListRow } from "./student-list-client";
+import type { KetQuaThi, LoaiKyThi, TrangThaiHoSo } from "@/lib/groupa";
+import { yeuCauDangNhap } from "@/lib/session";
+import { supabaseServer } from "@/lib/supabase";
+import { trangThaiGhiDanh } from "../table";
+import type { PendingPasswordReset, RetakeExamSessionOption, StudentListRow } from "./student-list-client";
 
-function extractCohort(e: DongGhiDanh): { key: string; label: string } {
-  if (e.class?.name) {
-    const m = e.class.name.match(/^(Khóa\s+\d+)/i);
-    if (m) return { key: `khoa-${m[1].replace(/\D+/g, "")}`, label: m[1] };
-    return { key: `class-${e.class.code}`, label: e.class.name };
+const DanhSachHocVienTheoKhoa = dynamic(
+  () => import("./student-list-client").then((m) => m.DanhSachHocVienTheoKhoa),
+  {
+    loading: () => (
+      <div className="mt-4 h-[480px] animate-pulse rounded-2xl border border-slate-200 bg-white p-6" />
+    ),
+  },
+);
+
+function extractCohort(cls: { code: string; name: string } | null): { key: string; label: string } {
+  if (cls?.name) {
+    return { key: `class-${cls.code}`, label: `${cls.code} — ${cls.name}` };
   }
   return { key: "chua-xep-khoa", label: "Chưa xếp khóa" };
 }
 
-// AD03: học viên toàn trung tâm theo ghi danh. API không trả CCCD, ngày sinh, SĐT.
-export default async function Page() {
-  taiTruoc("enrollments");
-  await yeuCauDangNhap("ADMIN");
-  const list = await layDuLieuXacThuc<DongGhiDanh[]>("enrollments");
+export default async function TrangQuanLyHocVien() {
+  const [, sb] = await Promise.all([yeuCauDangNhap("ADMIN"), supabaseServer()]);
 
-  const rows: StudentListRow[] = list.map((e) => {
-    const cohort = extractCohort(e);
+  const [enrRes, classesRes, coursesRes, examRegsRes, sessionsRes, resetReqRes, paidRes] = await Promise.all([
+    sb
+      .from("ghi_danh")
+      .select(
+        "id, status, classId, registrationId, ho_so_hoc_vien(userId, nguoi_dung(id, name, email, isActive)), ho_so_dang_ky(id, phone, courseId), lop_hoc(id, code, name, status)",
+      )
+      .order("id", { ascending: false }),
+    sb.from("lop_hoc").select("id, code, name, licenseClassCode, transmission, maxSlots, status").order("startDate", { ascending: false }),
+    sb.from("khoa_hoc").select("id, licenseClassCode, transmission"),
+    sb
+      .from("dang_ky_du_thi")
+      .select("id, enrollmentId, status, result, theoryResult, saHinhResult, ky_thi!inner(id, kind, examDate)"),
+    sb
+      .from("ky_thi")
+      .select("id, kind, licenseClassCode, examDate, location")
+      .order("examDate", { ascending: true }),
+    sb
+      .from("yeu_cau_cap_lai_mat_khau" as never)
+      .select("id, userId, note, createdAt")
+      .eq("status", "PENDING")
+      .order("createdAt", { ascending: false }),
+    sb.from("giao_dich_thanh_toan").select("registrationId").eq("status", "PAID"),
+  ]);
+
+  const paidRegIds = new Set<number>(
+    ((paidRes.data ?? []) as { registrationId: number }[]).map((p) => Number(p.registrationId)),
+  );
+
+  const pendingResetRequests: PendingPasswordReset[] = ((resetReqRes.data ?? []) as unknown as PendingPasswordReset[]);
+
+  const regsByEnroll = new Map<number, ExamRegSummary[]>();
+  for (const r of (examRegsRes.data ?? []) as any[]) {
+    const ky = Array.isArray(r.ky_thi) ? r.ky_thi[0] : r.ky_thi;
+    if (!ky) continue;
+    const item: ExamRegSummary = {
+      id: r.id,
+      kind: ky.kind as LoaiKyThi,
+      examDate: String(ky.examDate ?? ""),
+      status: r.status as TrangThaiHoSo,
+      result: (r.result ?? null) as KetQuaThi | null,
+      theoryResult: (r.theoryResult ?? null) as KetQuaThi | null,
+      saHinhResult: (r.saHinhResult ?? null) as KetQuaThi | null,
+    };
+    const list = regsByEnroll.get(r.enrollmentId);
+    if (list) list.push(item);
+    else regsByEnroll.set(r.enrollmentId, [item]);
+  }
+
+  const examSessions: RetakeExamSessionOption[] = ((sessionsRes.data ?? []) as any[]).map((s) => ({
+    id: s.id,
+    kind: s.kind as LoaiKyThi,
+    licenseClassCode: String(s.licenseClassCode ?? ""),
+    examDate: String(s.examDate ?? "").slice(0, 10),
+    location: s.location ?? null,
+  }));
+
+  const courseById = new Map((coursesRes.data ?? []).map((c) => [c.id, c]));
+  const countByClass = new Map<number, number>();
+  for (const e of enrRes.data ?? []) {
+    if (e.classId && e.status !== "DROPPED") {
+      countByClass.set(e.classId, (countByClass.get(e.classId) ?? 0) + 1);
+    }
+  }
+
+  const courses: OpenCourseOption[] = (classesRes.data ?? []).map((c) => ({
+    id: c.id,
+    code: c.code,
+    name: c.name,
+    licenseClassCode: c.licenseClassCode,
+    transmission: (c.transmission as "AUTO" | "MANUAL") ?? "MANUAL",
+    maxSlots: c.maxSlots ?? 30,
+    enrolledCount: countByClass.get(c.id) ?? 0,
+    status: c.status ?? "OPEN",
+  }));
+
+  const rows: StudentListRow[] = (enrRes.data ?? []).map((e) => {
+    const sp = Array.isArray(e.ho_so_hoc_vien) ? e.ho_so_hoc_vien[0] : e.ho_so_hoc_vien;
+    const usr = sp ? (Array.isArray(sp.nguoi_dung) ? sp.nguoi_dung[0] : sp.nguoi_dung) : null;
+    const reg = Array.isArray(e.ho_so_dang_ky) ? e.ho_so_dang_ky[0] : e.ho_so_dang_ky;
+    const cls = Array.isArray(e.lop_hoc) ? e.lop_hoc[0] : e.lop_hoc;
+    const course = reg ? courseById.get(reg.courseId) : null;
+    const cohort = extractCohort(cls ? { code: cls.code, name: cls.name } : null);
+    const exam = tinhTrangThaiThi(regsByEnroll.get(e.id) ?? [], e.status);
+    const hasPaid = paidRegIds.has(Number(e.registrationId));
+    const isCompleted =
+      e.status === "COMPLETED" ||
+      e.status === "LICENSED" ||
+      e.status === "DROPPED" ||
+      cls?.status === "COMPLETED";
+    const category: "STUDYING" | "COMPLETED" | "NEW_UNSTARTED" = isCompleted
+      ? "COMPLETED"
+      : !hasPaid || !e.classId
+        ? "NEW_UNSTARTED"
+        : "STUDYING";
+
     return {
       id: e.id,
-      name: e.student.user.name,
-      classCode: e.class?.code ?? "",
-      className: e.class?.name ?? "",
+      userId: usr?.id ?? 0,
+      registrationId: e.registrationId,
+      name: usr?.name ?? "Học viên",
+      email: usr?.email ?? "",
+      phone: reg?.phone ?? "",
+      classId: e.classId ?? null,
+      classCode: cls?.code ?? "",
+      className: cls?.name ?? "",
       cohortKey: cohort.key,
       cohortLabel: cohort.label,
-      licenseClassCode: e.registration.course.licenseClassCode,
-      transmissionLabel: gearbox[e.registration.course.transmission],
+      licenseClassCode: course?.licenseClassCode ?? "",
+      transmissionLabel: course ? gearbox[course.transmission as "AUTO" | "MANUAL"] : "",
+      status: e.status,
       statusLabel: trangThaiGhiDanh[e.status] ?? e.status,
+      hasPaid,
+      category,
+      isActive: usr?.isActive ?? true,
+      exam,
     };
   });
 
@@ -39,24 +149,18 @@ export default async function Page() {
     <>
       <div className="flex flex-wrap items-start justify-between gap-3 print:hidden">
         <div>
-          <h1 className="text-2xl font-extrabold">Học viên</h1>
+          <h1 className="text-2xl font-extrabold">Quản lý học viên</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Hồ sơ cá nhân (CCCD, ngày sinh) xem ở mục Hồ sơ đăng ký, mỗi lần xem được ghi nhật ký.
+            Quản lý hồ sơ học viên theo khóa, theo dõi kết quả Thi tốt nghiệp / Thi sát hạch và xếp lịch thi lại cùng khóa sau (chỉ thi lại phần trượt, không học lại).
           </p>
         </div>
-        <NutTaiFile
-          href="/api/export/excel?kind=students"
-          className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100"
-        >
-          <FileSpreadsheet className="size-4" aria-hidden="true" />
-          Xuất Excel học viên
-        </NutTaiFile>
       </div>
-      {rows.length ? (
-        <DanhSachHocVienTheoKhoa rows={rows} />
-      ) : (
-        <p className="mt-8">Chưa có học viên nào.</p>
-      )}
+      <DanhSachHocVienTheoKhoa
+        rows={rows}
+        courses={courses}
+        examSessions={examSessions}
+        pendingResetRequests={pendingResetRequests}
+      />
     </>
   );
 }

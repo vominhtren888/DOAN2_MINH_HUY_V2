@@ -39,6 +39,12 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const kind = (url.searchParams.get("kind") ?? "students").toLowerCase() === "dat" ? "dat" : "students";
+  if (actor.role === "TEACHER" && kind === "students") {
+    return NextResponse.json(
+      { message: "Chỉ Quản trị viên mới có quyền xuất Excel danh sách học viên." },
+      { status: 403 },
+    );
+  }
   const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
   const statusFilter = (url.searchParams.get("status") ?? "").trim().toUpperCase();
   const licenseFilter = (url.searchParams.get("license") ?? "").trim().toUpperCase();
@@ -48,7 +54,7 @@ export async function GET(req: Request) {
   let teacherEnrollmentIds: Set<number> | null = null;
   if (actor.role === "TEACHER") {
     const { data: tp } = await db
-      .from("teacher_profiles")
+      .from("ho_so_giao_vien")
       .select("id")
       .eq("userId", actor.id)
       .maybeSingle();
@@ -56,7 +62,7 @@ export async function GET(req: Request) {
       return NextResponse.json({ message: "Không tìm thấy hồ sơ giáo viên." }, { status: 403 });
     }
     const { data: myAssigns } = await db
-      .from("teacher_assignments")
+      .from("phan_cong_giao_vien")
       .select("enrollmentId")
       .eq("teacherId", tp.id)
       .is("endedAt", null);
@@ -66,14 +72,14 @@ export async function GET(req: Request) {
   const [{ data: enrollData, error: enrollErr }, { data: coursesData }, { data: installmentsData }, { data: datReqData }] =
     await Promise.all([
       db
-        .from("enrollments")
+        .from("ghi_danh")
         .select(
-          "id, status, registrationId, classId, classes(code, name), student_profiles(users(name, email)), registrations(id, code, fullName, phone, email, courseId, feeSchedule, status)",
+          "id, status, registrationId, classId, classes:lop_hoc(code, name), student_profiles:ho_so_hoc_vien(users:nguoi_dung(name, email)), registrations:ho_so_dang_ky(id, code, fullName, phone, email, courseId, feeSchedule, status)",
         )
         .order("id", { ascending: false }),
-      db.from("courses").select("id, licenseClassCode, transmission, tuition"),
-      db.from("fee_installments").select("courseId, order, amount").order("order", { ascending: true }),
-      db.from("dat_requirements").select("licenseClassCode, transmission, minKm, minHours, requiresNight"),
+      db.from("khoa_hoc").select("id, licenseClassCode, transmission, tuition"),
+      db.from("dot_dong_hoc_phi").select("courseId, order, amount").order("order", { ascending: true }),
+      db.from("dinh_muc_dat").select("licenseClassCode, transmission, minKm, minHours, requiresNight"),
     ]);
 
   if (enrollErr) {
@@ -159,8 +165,8 @@ export async function GET(req: Request) {
   if (enrollIds.length > 0) {
     for (let i = 0; i < enrollIds.length; i += 200) {
       const { data: assigns } = await db
-        .from("teacher_assignments")
-        .select("enrollmentId, teacher_profiles(users(name))")
+        .from("phan_cong_giao_vien")
+        .select("enrollmentId, teacher_profiles:ho_so_giao_vien(users:nguoi_dung(name))")
         .is("endedAt", null)
         .in("enrollmentId", enrollIds.slice(i, i + 200));
       for (const a of assigns ?? []) {
@@ -178,7 +184,7 @@ export async function GET(req: Request) {
     const paidByReg = new Map<number, number>();
     for (let i = 0; i < regIds.length; i += 200) {
       const { data: pays } = await db
-        .from("payments")
+        .from("giao_dich_thanh_toan")
         .select("registrationId, amount")
         .eq("status", "PAID")
         .in("registrationId", regIds.slice(i, i + 200));
@@ -253,7 +259,7 @@ export async function GET(req: Request) {
   const datStats = new Map<number, { meters: number; totalSec: number; nightSec: number }>();
   for (let i = 0; i < enrollIds.length; i += 200) {
     const { data: sessions } = await db
-      .from("dat_sessions")
+      .from("phien_chay_dat")
       .select("enrollmentId, source, verification, distanceMeters, durationSeconds, nightSeconds")
       .eq("verification", "VERIFIED")
       .neq("source", "MANUAL")

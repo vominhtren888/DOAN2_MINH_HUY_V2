@@ -11,7 +11,7 @@ type Code = "B" | "C1";
 export async function TrangKhoaHoc({ code }: { code: Code }) {
   const [course, info] = await Promise.all([getClass(code), getSiteInfo()]);
   const isB = code === "B";
-  const extra = Number(info.extra_practice_fee);
+  const extra = Number((isB ? info.extra_practice_fee_b : info.extra_practice_fee_c1) || info.extra_practice_fee);
   const first = course.courses[0];
   const xe = isB ? "ô tô hạng B" : "xe tải hạng C1";
   const nhanh: [string, string][] = [
@@ -39,7 +39,7 @@ export async function TrangKhoaHoc({ code }: { code: Code }) {
   const hoiDap: [string, string][] = [
     [`Học ${xe} cần bao nhiêu tuổi?`, `Từ đủ ${course.minAge} tuổi.`],
     ["Học phí đã gồm những gì?", first?.description ?? "Liên hệ trung tâm để được tư vấn."],
-    ["Có được chia đợt đóng không?", "Được. Đợt 1 đóng ngay khi đăng ký, đợt 2 đóng trước khi thi."],
+    ["Hình thức đóng học phí như thế nào?", "Học viên đóng toàn bộ học phí một lần ngay khi cấp tài khoản để kích hoạt đầy đủ chức năng học tập (mức demo: 2.000đ)."],
     ["Thời gian học bao lâu?", info.duration ? `Khoảng ${info.duration}.` : "Liên hệ trung tâm để được tư vấn."],
   ];
 
@@ -100,14 +100,14 @@ export async function TrangKhoaHoc({ code }: { code: Code }) {
         </div>
         <div className="mx-auto mt-6 grid max-w-4xl gap-6 md:grid-cols-2">
           <Hop title="Đã bao gồm" dong={["Lệ phí thi", "Khám sức khỏe", "1 giờ tập sa hình"]}>
-            {extra ? <p className="mt-4"><strong>Phát sinh khi cần:</strong> tập thêm sa hình {money(extra)}/giờ, không bắt buộc.</p> : null}
+            {extra ? <p className="mt-4"><strong>Phát sinh khi cần:</strong> thuê sân tập sa hình thêm {money(extra)}/giờ, không bắt buộc.</p> : null}
           </Hop>
           <Hop
             title="Thanh toán"
             dong={[
-              ...(first?.installments.map((i) => `Đợt ${i.order}: ${money(i.amount)}, ${i.dueNote.toLowerCase()}`) ?? []),
-              "Đóng đủ ngay đợt đầu thì không có đợt sau",
-              "Đóng online qua PayOS trong cổng học viên hoặc nộp tại trung tâm",
+              "Đóng toàn bộ học phí một lần ngay khi cấp tài khoản để kích hoạt học tập",
+              "Đóng online qua VietQR PayOS trong cổng học viên hoặc nộp trực tiếp tại trung tâm",
+              "Tự động mở khóa học tập và xuất hóa đơn PDF ngay sau khi hoàn tất",
             ]}
           >
             <p className="mt-4"><Link href="/hoc-phi" className="font-extrabold text-sign underline">So sánh học phí hai hạng</Link></p>
@@ -184,7 +184,7 @@ function GoiHoc({ code, goi, course, info }: { code: Code; goi: LicenseClass["co
   const rows = [
     ["Lái đường trường (DAT)", dat ? `${dat.minKm.toLocaleString("vi-VN")} km, ${dat.minHours} giờ` : null],
     ["Thời gian học", info.duration],
-    ["Đóng theo đợt", goi.installments.length > 1 ? `${goi.installments.length} đợt` : null],
+    ["Thanh toán", "Đóng toàn bộ một lần khi nhập học"],
   ].filter(([, v]) => v);
   return (
     <article className="w-full max-w-md overflow-hidden rounded-2xl border-2 border-navy bg-white">
