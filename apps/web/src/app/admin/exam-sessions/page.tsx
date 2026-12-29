@@ -35,18 +35,51 @@ export default async function TrangKyThi() {
       .order("code", { ascending: true }),
   ]);
 
-  const courses = (coursesRes.data ?? []).map((c: any) => ({
+  type CourseOptRow = { id: number; code: string | null; name: string | null; licenseClassCode: string | null };
+  const courses = ((coursesRes.data ?? []) as CourseOptRow[]).map((c) => ({
     id: Number(c.id),
     code: String(c.code ?? ""),
     name: String(c.name ?? ""),
     licenseClassCode: String(c.licenseClassCode ?? "B"),
   }));
 
+  type ExamRegRawRow = {
+    id: number;
+    enrollmentId: number;
+    status: string;
+    attended?: boolean | null;
+    result: string | null;
+    theoryResult: string | null;
+    saHinhResult: string | null;
+    ky_thi:
+      | { id: number; kind: string; licenseClassCode: string | null; examDate: string | null; location?: string | null }
+      | { id: number; kind: string; licenseClassCode: string | null; examDate: string | null; location?: string | null }[]
+      | null;
+    ghi_danh:
+      | {
+          status: string | null;
+          ho_so_hoc_vien:
+            | { nguoi_dung: { name: string | null; email: string | null } | { name: string | null; email: string | null }[] | null }
+            | { nguoi_dung: { name: string | null; email: string | null } | { name: string | null; email: string | null }[] | null }[]
+            | null;
+          lop_hoc: { code: string | null } | { code: string | null }[] | null;
+        }
+      | {
+          status: string | null;
+          ho_so_hoc_vien:
+            | { nguoi_dung: { name: string | null; email: string | null } | { name: string | null; email: string | null }[] | null }
+            | { nguoi_dung: { name: string | null; email: string | null } | { name: string | null; email: string | null }[] | null }[]
+            | null;
+          lop_hoc: { code: string | null } | { code: string | null }[] | null;
+        }[]
+      | null;
+  };
+  const examRegRows = (examRegsRes.data ?? []) as unknown as ExamRegRawRow[];
   const byEnroll = new Map<
     number,
     { name: string; classCode: string; licenseClassCode: string; enrollmentStatus: string; regs: ExamRegSummary[] }
   >();
-  for (const r of (examRegsRes.data ?? []) as any[]) {
+  for (const r of examRegRows) {
     const ky = Array.isArray(r.ky_thi) ? r.ky_thi[0] : r.ky_thi;
     const gd = Array.isArray(r.ghi_danh) ? r.ghi_danh[0] : r.ghi_danh;
     if (!ky || !gd) continue;
@@ -81,14 +114,14 @@ export default async function TrangKyThi() {
   }
 
   const passedGradEnrollmentIds = new Set<number>();
-  for (const r of (examRegsRes.data ?? []) as any[]) {
+  for (const r of examRegRows) {
     const ky = Array.isArray(r.ky_thi) ? r.ky_thi[0] : r.ky_thi;
     if (ky?.kind === "GRADUATION" && r.result === "PASSED") {
       passedGradEnrollmentIds.add(Number(r.enrollmentId));
     }
   }
 
-  const studentExamItems: StudentExamSquareItem[] = ((examRegsRes.data ?? []) as any[])
+  const studentExamItems: StudentExamSquareItem[] = examRegRows
     .map((r) => {
       const ky = Array.isArray(r.ky_thi) ? r.ky_thi[0] : r.ky_thi;
       const gd = Array.isArray(r.ghi_danh) ? r.ghi_danh[0] : r.ghi_danh;

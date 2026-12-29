@@ -20,7 +20,10 @@ const fmtDateTime = (iso: string | null | undefined) => {
 
 const channelLabel = (ch: string) => (ch === "PAYOS" ? "PayOS (VietQR)" : "Tiền mặt / Chuyển khoản");
 const transmissionLabel = (t: string) => (t === "AUTO" ? "Số tự động" : "Số sàn");
-const contentLabel = (_installment: number | null) => "Học phí trọn gói (đóng toàn bộ 1 lần)";
+const contentLabel = (installment: number | null) => {
+  void installment;
+  return "Học phí trọn gói (đóng toàn bộ 1 lần)";
+};
 
 function resolveFontPaths() {
   const candidates = [

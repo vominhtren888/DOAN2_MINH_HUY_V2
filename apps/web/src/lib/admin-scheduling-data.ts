@@ -55,7 +55,17 @@ export async function taiDuLieuXepLichBanTuDong(): Promise<{
     sb.from("giao_dich_thanh_toan").select("registrationId, amount").eq("status", "PAID"),
   ]);
 
-  const allCourses = (coursesRes.data ?? []) as any[];
+  type RawCourse = {
+    id: number;
+    code: string;
+    name: string;
+    licenseClassCode: string;
+    transmission: string | null;
+    status: string;
+    startDate: string | null;
+    endDate: string | null;
+  };
+  const allCourses = (coursesRes.data ?? []) as unknown as RawCourse[];
   const activeCourses: ActiveCourseOption[] = allCourses
     .filter((c) => c.status === "OPEN" || c.status === "IN_PROGRESS")
     .map((c) => ({
@@ -71,26 +81,52 @@ export async function taiDuLieuXepLichBanTuDong(): Promise<{
   const inactiveCourseCount = allCourses.length - activeCourses.length;
   const activeCourseById = new Map(activeCourses.map((c) => [c.id, c]));
 
+  type RawPaid = { registrationId: number; amount: number | null };
   const paidByReg = new Map<number, number>();
-  for (const p of (paidRes.data ?? []) as any[]) {
+  for (const p of (paidRes.data ?? []) as unknown as RawPaid[]) {
     paidByReg.set(p.registrationId, (paidByReg.get(p.registrationId) ?? 0) + Number(p.amount ?? 0));
   }
 
+  type RawAssign = {
+    enrollmentId: number;
+    teacherId: number;
+    ho_so_giao_vien:
+      | { nguoi_dung: { name: string | null } | { name: string | null }[] | null }
+      | { nguoi_dung: { name: string | null } | { name: string | null }[] | null }[]
+      | null;
+  };
   const assignByEnroll = new Map<number, { id: number; name: string }>();
-  for (const a of (assignsRes.data ?? []) as any[]) {
+  for (const a of (assignsRes.data ?? []) as unknown as RawAssign[]) {
     const gv = Array.isArray(a.ho_so_giao_vien) ? a.ho_so_giao_vien[0] : a.ho_so_giao_vien;
     const u = gv ? (Array.isArray(gv.nguoi_dung) ? gv.nguoi_dung[0] : gv.nguoi_dung) : null;
     if (u?.name) assignByEnroll.set(a.enrollmentId, { id: a.teacherId, name: u.name });
   }
 
+  type RawCourseJoin = { licenseClassCode?: string | null; transmission?: string | null };
+  type RawRegJoin = {
+    feeSchedule?: number[] | null;
+    fullName?: string | null;
+    phone?: string | null;
+    code?: string | null;
+    khoa_hoc?: RawCourseJoin | RawCourseJoin[] | null;
+  };
+  type RawEnroll = {
+    id: number;
+    classId: number | null;
+    registrationId: number;
+    ho_so_dang_ky: RawRegJoin | RawRegJoin[] | null;
+    ho_so_hoc_vien?: { nguoi_dung?: { name?: string | null } | { name?: string | null }[] | null } | { nguoi_dung?: { name?: string | null } | { name?: string | null }[] | null }[] | null;
+  };
   // Chỉ lấy học viên thuộc Khóa đang hoạt động VÀ đã kích hoạt học phí (BR-27)
-  const eligibleRaw = ((enrollRes.data ?? []) as any[]).filter((e) => {
-    if (!e.classId || !activeCourseById.has(e.classId)) return false;
-    const reg = Array.isArray(e.ho_so_dang_ky) ? e.ho_so_dang_ky[0] : e.ho_so_dang_ky;
-    const fee1 = Number(Array.isArray(reg?.feeSchedule) ? reg.feeSchedule[0] ?? 2000 : 2000);
-    const paid = paidByReg.get(e.registrationId) ?? 0;
-    return paid >= fee1;
-  });
+  const eligibleRaw = ((enrollRes.data ?? []) as unknown as RawEnroll[]).filter(
+    (e): e is RawEnroll & { classId: number } => {
+      if (e.classId == null || !activeCourseById.has(e.classId)) return false;
+      const reg = Array.isArray(e.ho_so_dang_ky) ? e.ho_so_dang_ky[0] : e.ho_so_dang_ky;
+      const fee1 = Number(Array.isArray(reg?.feeSchedule) ? reg.feeSchedule[0] ?? 2000 : 2000);
+      const paid = paidByReg.get(e.registrationId) ?? 0;
+      return paid >= fee1;
+    },
+  );
 
   const eligibleIds = eligibleRaw.map((e) => Number(e.id));
   if (eligibleIds.length === 0) {

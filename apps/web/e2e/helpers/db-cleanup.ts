@@ -81,10 +81,22 @@ export async function loginAs(
   password: string = DEMO_PW,
 ): Promise<void> {
   await page.context().clearCookies();
-  await page.goto("/login");
+  try {
+    await page.goto("/login", { waitUntil: "domcontentloaded" });
+  } catch {
+    await page.goto("/login", { waitUntil: "domcontentloaded" });
+  }
   await page.locator('input[type="email"], input[name="email"]').first().fill(email);
   await page.locator('input[type="password"], input[name="password"]').first().fill(password);
+  const loginResPromise = page.waitForResponse(
+    (res) => res.url().includes("/api/auth/login") && res.request().method() === "POST",
+    { timeout: 15_000 },
+  ).catch(() => null);
   await page.getByRole("button", { name: /đăng nhập/i }).click();
+  const res = await loginResPromise;
+  if (res && res.status() >= 200 && res.status() < 300) {
+    await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 15_000 }).catch(() => {});
+  }
 }
 
 export async function restorePassword(email: string, password: string = DEMO_PW): Promise<void> {

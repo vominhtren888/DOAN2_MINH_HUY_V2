@@ -163,7 +163,6 @@ function DemNguoc15Phut({ expiresAt }: { expiresAt: string }) {
 
   useEffect(() => {
     const calc = () => Math.max(0, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
-    setRemainSec(calc());
     const id = window.setInterval(() => {
       const next = calc();
       setRemainSec(next);
@@ -335,22 +334,24 @@ function NutThanhToanTapThem({
 
 export function DoiSoatTapThem({ orderCode, cancelled }: { orderCode?: string; cancelled?: boolean }) {
   const router = useRouter();
-  const [state, setState] = useState<"idle" | "checking" | "paid" | "cancelled" | "pending" | "error">("idle");
-  const [msg, setMsg] = useState("");
+  const code = Number(orderCode);
+  const validCode = Number.isSafeInteger(code) && code > 0;
+  const [state, setState] = useState<"idle" | "checking" | "paid" | "cancelled" | "pending" | "error">(() => {
+    if (!validCode) return "idle";
+    return cancelled ? "cancelled" : "checking";
+  });
+  const [msg, setMsg] = useState(() => {
+    if (!validCode) return "";
+    if (cancelled) {
+      return "Bạn chưa hoàn tất thanh toán PayOS. Đơn tập thêm vẫn giữ trong thời gian đếm ngược 15 phút — bạn có thể bấm Thanh toán PayOS lại bên dưới.";
+    }
+    return "Đang xác nhận giao dịch PayOS và cập nhật Thời khóa biểu...";
+  });
 
   useEffect(() => {
-    const code = Number(orderCode);
-    if (!Number.isSafeInteger(code) || code <= 0) return;
-
-    if (cancelled) {
-      setState("cancelled");
-      setMsg("Bạn chưa hoàn tất thanh toán PayOS. Đơn tập thêm vẫn giữ trong thời gian đếm ngược 15 phút — bạn có thể bấm Thanh toán PayOS lại bên dưới.");
-      return;
-    }
+    if (!validCode || cancelled) return;
 
     let alive = true;
-    setState("checking");
-    setMsg("Đang xác nhận giao dịch PayOS và cập nhật Thời khóa biểu...");
 
     (async () => {
       const res = await call<{ status: string }>(`payments/payos/sync/${code}`, {});
@@ -373,7 +374,7 @@ export function DoiSoatTapThem({ orderCode, cancelled }: { orderCode?: string; c
     return () => {
       alive = false;
     };
-  }, [orderCode, cancelled, router]);
+  }, [code, validCode, cancelled, router]);
 
   if (!orderCode || state === "idle") return null;
 

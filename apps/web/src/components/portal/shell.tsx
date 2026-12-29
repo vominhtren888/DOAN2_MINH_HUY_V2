@@ -3,7 +3,7 @@ import { Car } from "lucide-react";
 import { trangChuCua, type Role, tenVaiTro } from "@/lib/roles";
 import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
 import { DongBoThoiGianThuc } from "./live-sync";
-import { MenuChucNang, type MenuGroup, type MenuItem } from "./menu-chuc-nang";
+import { MenuChucNang, type MenuGroup } from "./menu-chuc-nang";
 import { NutDangXuat } from "./logout-button";
 import { ChuongThongBao } from "./notifications";
 import { TopbarPortal } from "./topbar";

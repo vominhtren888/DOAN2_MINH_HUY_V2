@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   BellRing,
   Calendar,
@@ -141,12 +141,13 @@ export function ThoiKhoaBieuLichThi({
   const [weekMonday, setWeekMonday] = useState<string>(() =>
     focusDateYmd ? getMondayYmd(focusDateYmd) : defaultMonday,
   );
-
-  useEffect(() => {
+  const [prevFocusDateYmd, setPrevFocusDateYmd] = useState(focusDateYmd);
+  if (focusDateYmd !== prevFocusDateYmd) {
+    setPrevFocusDateYmd(focusDateYmd);
     if (focusDateYmd) {
       setWeekMonday(getMondayYmd(focusDateYmd));
     }
-  }, [focusDateYmd]);
+  }
 
   const weekDays = useMemo(
     () =>

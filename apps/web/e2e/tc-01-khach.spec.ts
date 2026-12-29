@@ -64,25 +64,40 @@ test.describe("Nhóm 1: Khách vãng lai (TC-01 -> TC-12)", () => {
     expect(badFmt.status(), "TC-04: Sai định dạng phải bị chặn 400/422").toBeGreaterThanOrEqual(400);
     expect(badFmt.status()).toBeLessThan(500);
 
-    // TC-06: Gửi thiếu/sai token Turnstile (nếu bật Turnstile) hoặc kiểm tra phản hồi API
     const coursesRes = await request.get("/api/public/courses");
     expect(coursesRes.status()).toBe(200);
-    const classes = await coursesRes.json();
-    const firstCourseId = classes?.[0]?.courses?.[0]?.id;
-    expect(firstCourseId).toBeTruthy();
 
-    // TC-05: Gửi trùng CCCD đang mở (094200099988 của MHDEMO0001)
+    // TC-05: Gửi trùng CCCD đang mở (tạo tạm Nguyễn Văn QA Test rồi gửi trùng -> 409)
+    const qaCccd = "094200077788";
+    const qaPhone = "0912000111";
+    const firstReg = await request.post("/api/public/registrations", {
+      data: {
+        fullName: "Nguyễn Văn QA Test Thử",
+        birthDate: "2000-05-15",
+        phone: qaPhone,
+        email: "qa_test_e2e78@gmail.com",
+        nationalId: qaCccd,
+        address: "Bạc Liêu, Việt Nam",
+        licenseClassCode: "B",
+        transmission: "MANUAL",
+        consent: true,
+        turnstileToken: "XXXX.DUMMY.TOKEN.XXXX",
+      },
+    });
+    expect([200, 201, 409]).toContain(firstReg.status());
+
     const dupRes = await request.post("/api/public/registrations", {
       data: {
-        fullName: "Nguyễn Minh Demo",
+        fullName: "Nguyễn Văn QA Test Thử",
         birthDate: "2000-05-15",
-        phone: "0912345678",
-        email: "nguyenminhdemo@gmail.com",
-        nationalId: "094200099988",
-        address: "Bạc Liêu",
-        courseId: firstCourseId,
+        phone: qaPhone,
+        email: "qa_test_e2e78@gmail.com",
+        nationalId: qaCccd,
+        address: "Bạc Liêu, Việt Nam",
+        licenseClassCode: "B",
+        transmission: "MANUAL",
         consent: true,
-        turnstileToken: "invalid-token-test",
+        turnstileToken: "XXXX.DUMMY.TOKEN.XXXX",
       },
     });
     expect([400, 403, 409, 422]).toContain(dupRes.status());
@@ -93,13 +108,13 @@ test.describe("Nhóm 1: Khách vãng lai (TC-01 -> TC-12)", () => {
     await expect(page.locator("h1").first()).toBeVisible();
   });
 
-  test("TC-07: Tra cứu đúng họ tên có dấu + SĐT ra hồ sơ MHDEMO0001 và thanh tiến trình", async ({ page }) => {
+  test("TC-07: Tra cứu đúng họ tên có dấu + SĐT ra hồ sơ QA Test và ẩn tuyệt đối CCCD", async ({ page }) => {
     await page.goto("/tra-cuu");
-    await page.locator('input[name="fullName"], input[placeholder*="Họ"], input[type="text"]').first().fill("Nguyễn Minh Demo");
-    await page.locator('input[name="phone"], input[type="tel"], input[placeholder*="điện thoại"]').first().fill("0912345678");
+    await page.locator('input[name="fullName"], input[placeholder*="Họ"], input[type="text"]').first().fill("Nguyễn Văn QA Test Thử");
+    await page.locator('input[name="phone"], input[type="tel"], input[placeholder*="điện thoại"]').first().fill("0912000111");
     await page.getByRole("button", { name: /tra cứu/i }).click();
-    await expect(page.getByText("MHDEMO0001")).toBeVisible();
-    await expect(page.getByText("Nguyễn Minh Demo")).toBeVisible();
+    await expect(page.getByText("Nguyễn Văn QA Test Thử")).toBeVisible();
+    await expect(page.getByText("094200077788")).toHaveCount(0);
   });
 
   test("TC-08: Tra cứu sai họ tên / SĐT không tồn tại trả 404 và báo không tìm thấy", async ({ page, request }) => {
@@ -122,12 +137,12 @@ test.describe("Nhóm 1: Khách vãng lai (TC-01 -> TC-12)", () => {
     expect(apiRes1.status()).toBe(400);
   });
 
-  test("TC-10: Tra cứu bằng tên không dấu chữ thường vẫn tìm ra MHDEMO0001", async ({ page }) => {
+  test("TC-10: Tra cứu bằng tên không dấu chữ thường vẫn tìm ra hồ sơ QA Test", async ({ page }) => {
     await page.goto("/tra-cuu");
-    await page.locator('input[name="fullName"], input[placeholder*="Họ"], input[type="text"]').first().fill("nguyen minh demo");
-    await page.locator('input[name="phone"], input[type="tel"], input[placeholder*="điện thoại"]').first().fill("0912345678");
+    await page.locator('input[name="fullName"], input[placeholder*="Họ"], input[type="text"]').first().fill("nguyen van qa test thu");
+    await page.locator('input[name="phone"], input[type="tel"], input[placeholder*="điện thoại"]').first().fill("0912000111");
     await page.getByRole("button", { name: /tra cứu/i }).click();
-    await expect(page.getByText("MHDEMO0001")).toBeVisible();
+    await expect(page.getByText("Nguyễn Văn QA Test Thử")).toBeVisible();
   });
 
   test("TC-11 & TC-12: Thi thử công khai Hạng B & C1, chấm điểm và kết luận chưa đạt khi sai/thiếu điểm", async ({ page }) => {

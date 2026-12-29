@@ -45,7 +45,12 @@ const THREE_ROLES = new Set(["STUDENT", "TEACHER", "ADMIN"]);
 
 r("POST", "auth/login", async ({ sb, body }) => {
   const { error } = await sb.auth.signInWithPassword({ email: String(body.email ?? ""), password: String(body.password ?? ""), options: { captchaToken: captcha(body) } });
-  if (error) throw new LoiHttp(error.status === 429 ? 429 : 401, error.status === 429 ? "Thử quá nhiều lần." : error.code === "captcha_failed" ? "Xác minh không thành công. Hãy thử lại." : "Email hoặc mật khẩu không đúng");
+  if (error) {
+    if (error.status === 429) throw new LoiHttp(429, "Thử quá nhiều lần.");
+    if (error.code === "captcha_failed") throw new LoiHttp(401, "Xác minh không thành công. Hãy thử lại.");
+    if (error.code === "user_banned") throw new LoiHttp(403, "Tài khoản đã bị khóa hoặc tạm ngừng hoạt động. Vui lòng liên hệ trung tâm.");
+    throw new LoiHttp(401, "Email hoặc mật khẩu không đúng");
+  }
   const requestedPortal = body.portal ? String(body.portal).trim().toUpperCase() : null;
   // Chạy song song kiểm tra cổng đăng nhập và lấy hồ sơ auth_me (giảm 1 round-trip tuần tự tới Supabase)
   const rpcPortal = requestedPortal === "STAFF" ? "STAFF" : null;
@@ -55,6 +60,9 @@ r("POST", "auth/login", async ({ sb, body }) => {
   ]);
   if (loiCong) {
     await sb.auth.signOut();
+    if (loiCong.code === "28000") {
+      throw new LoiHttp(403, "Tài khoản đã bị khóa hoặc tạm ngừng hoạt động. Vui lòng liên hệ trung tâm.");
+    }
     throw new LoiHttp(loiCong.code === "42501" ? 403 : 401, loiCong.code === "42501" ? loiCong.message : "Email hoặc mật khẩu không đúng");
   }
   if (requestedPortal && requestedPortal !== "STAFF") {
@@ -152,7 +160,25 @@ r("GET", "public/posts", ({ sb, query }) => rpc(sb, "cong_khai_bai_viet", { p_q:
 r("GET", "public/posts/([^/]+)", async ({ sb, p }) => khong404(await rpc(sb, "cong_khai_bai_viet", { p_slug: decodeURIComponent(p[0]) })));
 r("GET", "public/faqs", ({ sb }) => rpc(sb, "cong_khai_faqs_json"));
 r("POST", "public/consultations", ({ sb, body }) => goiHam(sb, "public-admissions", { ...body, action: "consultation" }));
-r("POST", "public/registrations", ({ sb, body }) => goiHam(sb, "public-admissions", { ...body, action: "registration" }));
+r("POST", "public/registrations", async ({ sb, body }) => {
+  const result = (await goiHam(sb, "public-admissions", { ...body, action: "registration" })) as { code?: string; emailQueued?: boolean };
+  if (result?.code && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    const adminDb = createClient(URL_SB, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+    const { data: reg } = await adminDb.from("ho_so_dang_ky").select("id, status").eq("code", result.code).maybeSingle();
+    if (reg?.id) {
+      const { count } = await adminDb.from("nhat_ky_ho_so").select("id", { count: "exact", head: true }).eq("registrationId", reg.id);
+      if (!count) {
+        await adminDb.from("nhat_ky_ho_so").insert({
+          registrationId: reg.id,
+          oldStatus: reg.status ?? "NEW",
+          newStatus: reg.status ?? "NEW",
+          note: "Tiếp nhận hồ sơ đăng ký mới",
+        });
+      }
+    }
+  }
+  return result;
+});
 r("POST", "public/lookup", async ({ body }) => {
   const fullName = String(body.fullName ?? "").trim().replace(/\s+/g, " ");
   const phone = String(body.phone ?? "").trim();

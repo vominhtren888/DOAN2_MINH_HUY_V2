@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   BookOpen,
   Calendar,
@@ -210,12 +210,13 @@ export function LuoiThoiKhoaBieuTuan({
   const [weekMonday, setWeekMonday] = useState<string>(() =>
     focusDateYmd ? getMondayYmd(focusDateYmd) : defaultMonday,
   );
-
-  useEffect(() => {
+  const [prevFocusDateYmd, setPrevFocusDateYmd] = useState(focusDateYmd);
+  if (focusDateYmd !== prevFocusDateYmd) {
+    setPrevFocusDateYmd(focusDateYmd);
     if (focusDateYmd) {
       setWeekMonday(getMondayYmd(focusDateYmd));
     }
-  }, [focusDateYmd]);
+  }
 
   const weekDays = useMemo(
     () =>

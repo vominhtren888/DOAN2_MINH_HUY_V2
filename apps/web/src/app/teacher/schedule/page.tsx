@@ -50,12 +50,23 @@ export default async function TrangLichGiaoVien({
         .neq("status", "CANCELLED"),
     ]);
 
+    type AssignClassRow = { ghi_danh: { classId: number | null } | { classId: number | null }[] | null };
+    type TheoryClassRow = { classId: number | null };
+    type CourseExamRow = {
+      id: number;
+      kind: string;
+      licenseClassCode: string | null;
+      examDate: string | null;
+      location: string | null;
+      note: string | null;
+      lop_hoc: { code: string | null; name: string | null } | { code: string | null; name: string | null }[] | null;
+    };
     const classIds = new Set<number>();
-    for (const a of (assignsRes.data ?? []) as any[]) {
+    for (const a of (assignsRes.data ?? []) as unknown as AssignClassRow[]) {
       const gd = Array.isArray(a.ghi_danh) ? a.ghi_danh[0] : a.ghi_danh;
       if (gd?.classId) classIds.add(Number(gd.classId));
     }
-    for (const t of (theoryClassesRes.data ?? []) as any[]) {
+    for (const t of (theoryClassesRes.data ?? []) as unknown as TheoryClassRow[]) {
       if (t.classId) classIds.add(Number(t.classId));
     }
 
@@ -66,7 +77,7 @@ export default async function TrangLichGiaoVien({
         .in("classId" as never, [...classIds])
         .order("examDate", { ascending: true });
 
-      courseExams = ((examsRes.data ?? []) as any[]).map((x) => {
+      courseExams = ((examsRes.data ?? []) as unknown as CourseExamRow[]).map((x) => {
         const cls = Array.isArray(x.lop_hoc) ? x.lop_hoc[0] : x.lop_hoc;
         return {
           id: Number(x.id),

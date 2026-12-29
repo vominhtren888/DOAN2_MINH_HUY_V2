@@ -41,8 +41,17 @@ export default async function ChiTietKyThi({ params }: { params: Promise<{ id: s
       .select("id, enrollmentId, status, result, theoryResult, saHinhResult, ky_thi!inner(id, kind, examDate)"),
   ]);
 
+  type AllExamRegRow = {
+    id: number;
+    enrollmentId: number;
+    status: string;
+    result: string | null;
+    theoryResult: string | null;
+    saHinhResult: string | null;
+    ky_thi: { id: number; kind: string; examDate: string | null } | { id: number; kind: string; examDate: string | null }[] | null;
+  };
   const regsByEnroll = new Map<number, ExamRegSummary[]>();
-  for (const r of (allExamRegsRes.data ?? []) as any[]) {
+  for (const r of (allExamRegsRes.data ?? []) as unknown as AllExamRegRow[]) {
     const ky = Array.isArray(r.ky_thi) ? r.ky_thi[0] : r.ky_thi;
     if (!ky) continue;
     const item: ExamRegSummary = {

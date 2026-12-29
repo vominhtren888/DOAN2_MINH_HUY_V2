@@ -38,7 +38,14 @@ export async function GET(req: Request) {
       .is("endedAt", null),
   ]);
 
-  const activeTeachers = ((teachersRes.data ?? []) as any[])
+  type TeacherRow = {
+    id: number;
+    nguoi_dung:
+      | { name: string | null; email: string | null; isActive: boolean | null }
+      | { name: string | null; email: string | null; isActive: boolean | null }[]
+      | null;
+  };
+  const activeTeachers = ((teachersRes.data ?? []) as unknown as TeacherRow[])
     .map((t) => {
       const u = Array.isArray(t.nguoi_dung) ? t.nguoi_dung[0] : t.nguoi_dung;
       return {
@@ -52,12 +59,22 @@ export async function GET(req: Request) {
 
   const teacherById = new Map(activeTeachers.map((t) => [t.id, t]));
   const currentTeacherByEnrollment = new Map<number, number>();
-  for (const a of (assignsRes.data ?? []) as any[]) {
+  type AssignRow = { enrollmentId: number; teacherId: number };
+  for (const a of (assignsRes.data ?? []) as unknown as AssignRow[]) {
     currentTeacherByEnrollment.set(Number(a.enrollmentId), Number(a.teacherId));
   }
 
   const courseCode = courseRes.data?.code ? String(courseRes.data.code) : "";
-  const studentRows: string[][] = ((enrollmentsRes.data ?? []) as any[]).map((e) => {
+  type EnrollTemplateRow = {
+    id: number;
+    ho_so_hoc_vien:
+      | { nguoi_dung: { name: string | null; email: string | null } | { name: string | null; email: string | null }[] | null }
+      | { nguoi_dung: { name: string | null; email: string | null } | { name: string | null; email: string | null }[] | null }[]
+      | null;
+    ho_so_dang_ky: { fullName: string | null } | { fullName: string | null }[] | null;
+    lop_hoc: { code: string | null } | { code: string | null }[] | null;
+  };
+  const studentRows: string[][] = ((enrollmentsRes.data ?? []) as unknown as EnrollTemplateRow[]).map((e) => {
     const sp = Array.isArray(e.ho_so_hoc_vien) ? e.ho_so_hoc_vien[0] : e.ho_so_hoc_vien;
     const u = sp ? (Array.isArray(sp.nguoi_dung) ? sp.nguoi_dung[0] : sp.nguoi_dung) : null;
     const reg = Array.isArray(e.ho_so_dang_ky) ? e.ho_so_dang_ky[0] : e.ho_so_dang_ky;

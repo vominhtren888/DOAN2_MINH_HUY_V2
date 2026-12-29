@@ -72,7 +72,10 @@ export const statusColor: Record<PaymentStatus, string> = {
   CANCELLED: "text-stop",
   EXPIRED: "text-stop",
 };
-export const installmentName = (_installment: number | null) => "Học phí trọn gói";
+export const installmentName = (installment: number | null) => {
+  void installment;
+  return "Học phí trọn gói";
+};
 
 export const dateTime = new Intl.DateTimeFormat("vi-VN", {
   timeZone: "Asia/Ho_Chi_Minh",

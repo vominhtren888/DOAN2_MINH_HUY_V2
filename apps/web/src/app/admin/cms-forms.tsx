@@ -3,14 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Field, Form, input } from "@/components/portal/form";
-import { gearbox } from "@/lib/format";
 import {
   type Category,
-  type MocDat,
   type Faq,
   type ChiTietBaiViet,
-  TRUONG_CAI_DAT,
-  type Settings,
 } from "@/lib/cms";
 import { send } from "@/lib/send";
 

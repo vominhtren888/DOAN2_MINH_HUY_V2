@@ -605,7 +605,13 @@ export function BangXepLichTrello({
 
   useEffect(() => {
     if (!draft) return;
-    void runFourWayCheck(draft);
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void runFourWayCheck(draft);
+    });
+    return () => {
+      active = false;
+    };
   }, [draft, runFourWayCheck]);
 
   // Tính toán trạng thái hợp lệ & cảnh báo cho Modal đang mở
@@ -1275,7 +1281,7 @@ export function BangXepLichTrello({
                 })
               ) : (
                 <p className="py-6 text-center text-xs text-slate-500">
-                  Không có học viên đang học (đã kích hoạt BR-27) nào khớp bộ lọc.
+                  Không có học viên đang học (đã đóng học phí) nào khớp bộ lọc.
                 </p>
               )
             ) : null}
@@ -1374,7 +1380,7 @@ export function BangXepLichTrello({
                 })
               ) : (
                 <p className="py-6 text-center text-xs text-slate-500">
-                  Không có học viên đang học (đã kích hoạt BR-27) nào khớp bộ lọc.
+                  Không có học viên đang học (đã đóng học phí) nào khớp bộ lọc.
                 </p>
               )
             ) : null}

@@ -48,7 +48,7 @@ test.describe("Nhóm 3: Chức năng Học viên (TC-25 -> TC-38)", () => {
     await expect(page.locator("h1").first()).toBeVisible();
 
     // Bắt đầu 1 bộ đề và nộp ngay (sai/thiếu điểm -> TC-31 không cộng tiến độ & lưu câu sai)
-    const startBtn = page.getByRole("button", { name: /bắt đầu|làm bài|thi ngay|vào thi/i }).first();
+    const startBtn = page.getByRole("button", { name: /vào phòng thi|bắt đầu|làm bài|thi ngay|vào thi/i }).first();
     await expect(startBtn).toBeVisible();
     await startBtn.click();
     await expect(page).toHaveURL(/\/student\/exams\/\d+/);
@@ -77,7 +77,7 @@ test.describe("Nhóm 3: Chức năng Học viên (TC-25 -> TC-38)", () => {
     expect(res?.status()).toBe(200);
     await expect(page.locator("h1").first()).toBeVisible();
     // Kiểm tra hiển thị biểu phí sa hình & form đăng ký
-    await expect(page.getByText(/sa hình|400\.000|500\.000|2\.000/i).first()).toBeVisible();
+    await expect(page.locator("main").getByText(/sa hình|400\.000|500\.000|2\.000/i).first()).toBeVisible();
   });
 
   test("TC-36, TC-37, TC-38: Học phí PayOS (HV chưa đóng thấy công nợ 2.000đ; HV đã đóng xem biên nhận & xuất PDF A4; Webhook sai chữ ký bị chặn)", async ({ page, request }) => {

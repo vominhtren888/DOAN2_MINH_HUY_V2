@@ -84,13 +84,21 @@ Deno.serve(async (req) => {
       console.error("Thiếu khóa mã hóa CCCD"); // không in khóa hay số CCCD
       return json(503, { message: "Chưa nhận đăng ký trực tuyến được. Vui lòng gọi trung tâm." });
     }
-    const { error } = await db.from("ho_so_dang_ky").insert({
+    const { data: inserted, error } = await db.from("ho_so_dang_ky").insert({
       code, fullName, birthDate, phone, email, nationalId: enc, nationalIdHash: hash, address, currentLicense,
       consentAt: new Date().toISOString(), feeSchedule: ins?.length ? ins.map((i) => i.amount) : [course.tuition], courseId: course.id, intakeId, leadSource: "WEB",
-    });
+    }).select("id, status").single();
     if (error) {
       // registrations_one_active: thông báo chung, không xác nhận ai đã đăng ký
       return error.code === "23505" ? json(409, { message: "Không tạo thêm được hồ sơ với thông tin này. Vui lòng gọi trung tâm." }) : json(500, { message: "Chưa nhận được đăng ký. Vui lòng gọi trung tâm." });
+    }
+    if (inserted?.id) {
+      await db.from("nhat_ky_ho_so").insert({
+        registrationId: inserted.id,
+        oldStatus: inserted.status ?? "NEW",
+        newStatus: inserted.status ?? "NEW",
+        note: "Tiếp nhận hồ sơ đăng ký mới",
+      });
     }
     return json(201, { code, emailQueued: false }); // email xác nhận do send-email-resend (Mốc C)
   }

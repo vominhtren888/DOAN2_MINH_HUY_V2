@@ -57,8 +57,17 @@ export default async function TrangQuanLyHocVien() {
 
   const pendingResetRequests: PendingPasswordReset[] = ((resetReqRes.data ?? []) as unknown as PendingPasswordReset[]);
 
+  type StudentExamRegRow = {
+    id: number;
+    enrollmentId: number;
+    status: string;
+    result: string | null;
+    theoryResult: string | null;
+    saHinhResult: string | null;
+    ky_thi: { id: number; kind: string; examDate: string | null } | { id: number; kind: string; examDate: string | null }[] | null;
+  };
   const regsByEnroll = new Map<number, ExamRegSummary[]>();
-  for (const r of (examRegsRes.data ?? []) as any[]) {
+  for (const r of (examRegsRes.data ?? []) as unknown as StudentExamRegRow[]) {
     const ky = Array.isArray(r.ky_thi) ? r.ky_thi[0] : r.ky_thi;
     if (!ky) continue;
     const item: ExamRegSummary = {
@@ -75,7 +84,14 @@ export default async function TrangQuanLyHocVien() {
     else regsByEnroll.set(r.enrollmentId, [item]);
   }
 
-  const examSessions: RetakeExamSessionOption[] = ((sessionsRes.data ?? []) as any[]).map((s) => ({
+  type SessionOptRow = {
+    id: number;
+    kind: string;
+    licenseClassCode: string | null;
+    examDate: string | null;
+    location: string | null;
+  };
+  const examSessions: RetakeExamSessionOption[] = ((sessionsRes.data ?? []) as unknown as SessionOptRow[]).map((s) => ({
     id: s.id,
     kind: s.kind as LoaiKyThi,
     licenseClassCode: String(s.licenseClassCode ?? ""),

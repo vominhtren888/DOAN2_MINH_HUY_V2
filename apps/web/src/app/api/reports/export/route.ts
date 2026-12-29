@@ -295,7 +295,7 @@ async function xuatBaoCao(req: Request) {
             "Mốc Đợt 1",
             "Đã thu",
             "Công nợ",
-            "Kích hoạt (BR27)",
+            "Trạng thái kích hoạt",
             "Trạng thái hồ sơ",
           ],
           ...financeRows,

@@ -125,21 +125,18 @@ export function MenuChucNang({
     return init;
   });
 
-  useEffect(() => {
-    setOpenMap((prev) => {
-      let changed = false;
-      const next = { ...prev };
-      displayGroups.forEach((g, idx) => {
-        const key = g.title || String(idx);
-        if (g.items.some((i) => i.href === dangMo) && !next[key]) {
-          next[key] = true;
-          changed = true;
-        }
-      });
-      return changed ? next : prev;
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ tự mở nhóm khi đổi đường dẫn đang xem
-  }, [dangMo]);
+  const [prevDangMo, setPrevDangMo] = useState(dangMo);
+  if (dangMo !== prevDangMo) {
+    setPrevDangMo(dangMo);
+    const activeGroup = displayGroups.find((g) => g.items.some((i) => i.href === dangMo));
+    if (activeGroup) {
+      const idx = displayGroups.indexOf(activeGroup);
+      const key = activeGroup.title || String(idx);
+      if (!openMap[key]) {
+        setOpenMap((prev) => ({ ...prev, [key]: true }));
+      }
+    }
+  }
 
   const toggleGroup = (key: string) =>
     setOpenMap((prev) => ({ ...prev, [key]: !prev[key] }));

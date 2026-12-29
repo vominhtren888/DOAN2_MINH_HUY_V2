@@ -82,7 +82,7 @@ export function TaoHocVienPanel({ openCourses }: { openCourses: OpenCourseOption
       <div className="border-b border-slate-100 pb-3">
         <h2 className="text-base font-extrabold text-slate-900">Thêm tài khoản Học viên mới</h2>
         <p className="mt-0.5 text-xs text-slate-500">
-          Tạo trực tiếp tài khoản học viên mới, gán khóa học và tùy chọn đánh dấu đã đóng học phí để kích hoạt ngay BR-27.
+          Tạo trực tiếp tài khoản học viên mới, gán khóa học và tùy chọn đánh dấu đã đóng học phí để mở khóa học tập ngay.
         </p>
       </div>
 
@@ -193,7 +193,7 @@ export function TaoHocVienPanel({ openCourses }: { openCourses: OpenCourseOption
             onChange={(e) => setPaidNow(e.target.checked)}
             className="size-4"
           />
-          Đánh dấu đã đóng học phí để kích hoạt tài khoản học tập ngay (BR-27)
+          Đánh dấu đã đóng học phí để mở khóa học tập ngay cho học viên
         </label>
 
         {error ? (

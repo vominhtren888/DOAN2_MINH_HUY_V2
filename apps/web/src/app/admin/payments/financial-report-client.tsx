@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useState } from "react";
-import { CheckCircle2, CreditCard, FileText, Search, Wallet } from "lucide-react";
+import { CheckCircle2, FileText, Search, Wallet } from "lucide-react";
 import { channelName, dateTime, vnd } from "@/lib/payments";
 import { send } from "@/lib/send";
 
@@ -176,7 +176,7 @@ export function BaoCaoTaiChinhClient({ groups }: { groups: CourseRevenueGroup[] 
             </h2>
             <p className="mt-1 text-xs text-slate-600">
               Trường hợp học viên đóng học phí trực tiếp bằng tiền mặt ngoài trung tâm: chọn học viên chưa thanh toán rồi bấm{" "}
-              <strong>Cấp quyền đã thanh toán</strong> để ghi nhận <code>PAID</code> và mở đầy đủ chức năng cho tài khoản học viên.
+              <strong>Cấp quyền đã thanh toán</strong> để xác nhận đã thanh toán và mở đầy đủ chức năng cho tài khoản học viên.
             </p>
           </div>
           <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold text-amber-800 ring-1 ring-amber-200">

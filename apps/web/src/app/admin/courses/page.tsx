@@ -21,7 +21,20 @@ export default async function Page() {
     sb.from("ghi_danh").select("id, classId, status").neq("status", "DROPPED"),
   ]);
 
-  const courses: CourseItem[] = ((coursesRes.data ?? []) as any[]).map((c) => {
+  type CourseRow = {
+    id: number;
+    code: string;
+    name: string;
+    licenseClassCode: string | null;
+    transmission: string | null;
+    maxSlots: number | null;
+    regOpenDate: string | null;
+    regCloseDate: string | null;
+    startDate: string | null;
+    endDate: string | null;
+    status: string | null;
+  };
+  const courses: CourseItem[] = ((coursesRes.data ?? []) as CourseRow[]).map((c) => {
     const start = String(c.startDate ?? "2026-12-16").slice(0, 10);
     const end = String(c.endDate ?? start).slice(0, 10);
     const regOpen = String(c.regOpenDate ?? `${start.slice(0, 7)}-01`).slice(0, 10);
@@ -41,7 +54,8 @@ export default async function Page() {
     };
   });
 
-  const students: CourseStudentItem[] = ((enrollmentsRes.data ?? []) as any[]).map((e) => ({
+  type EnrollmentRow = { id: number; classId: number | null; status: CourseStudentItem["status"] };
+  const students: CourseStudentItem[] = ((enrollmentsRes.data ?? []) as EnrollmentRow[]).map((e) => ({
     enrollmentId: e.id,
     registrationId: 0,
     registrationCode: "",

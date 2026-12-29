@@ -69,7 +69,7 @@ test.describe("Nhóm 2: Chức năng Dùng chung (TC-13 -> TC-24)", () => {
       await pwInputs.nth(1).fill("MinhHuy@2027");
       await pwInputs.nth(2).fill("MinhHuy@2027");
       await submitBtn.click();
-      await expect(page.getByText(/thành công|đã đổi|đã cập nhật/i).first()).toBeVisible();
+      await expect(page.getByRole("status").filter({ hasText: /thành công|đã đổi|đã cập nhật/i })).toBeVisible();
     } finally {
       await restorePassword(ACCOUNTS.hvStudy, DEMO_PW);
     }

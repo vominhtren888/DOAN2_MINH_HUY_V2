@@ -80,15 +80,23 @@ export async function POST(req: Request) {
       : Promise.resolve({ data: [], error: null }),
   ]);
 
+  type EnrollUserRow = {
+    ho_so_hoc_vien: { userId: number | null } | { userId: number | null }[] | null;
+  };
   const studentUserIds = new Set<number>();
-  for (const row of [...((classEnrollRes.data ?? []) as any[]), ...((practiceEnrollRes.data ?? []) as any[])]) {
+  for (const row of [
+    ...((classEnrollRes.data ?? []) as unknown as EnrollUserRow[]),
+    ...((practiceEnrollRes.data ?? []) as unknown as EnrollUserRow[]),
+  ]) {
     const sp = Array.isArray(row.ho_so_hoc_vien) ? row.ho_so_hoc_vien[0] : row.ho_so_hoc_vien;
     if (sp?.userId) studentUserIds.add(Number(sp.userId));
   }
 
-  const teacherUser = Array.isArray((teacherRes.data as any).nguoi_dung)
-    ? (teacherRes.data as any).nguoi_dung[0]
-    : (teacherRes.data as any).nguoi_dung;
+  type TeacherWithUser = { userId: number; nguoi_dung?: { name: string | null } | { name: string | null }[] | null };
+  const teacherData = teacherRes.data as unknown as TeacherWithUser;
+  const teacherUser = Array.isArray(teacherData.nguoi_dung)
+    ? teacherData.nguoi_dung[0]
+    : teacherData.nguoi_dung;
   const teacherName = String(teacherUser?.name ?? `GV #${teacherId}`);
   const teacherUserId = Number(teacherRes.data.userId);
   const weekLabel = `${fmtDdMm(weekStart)} – ${fmtDdMm(weekEnd)}`;

@@ -184,7 +184,7 @@ export default async function BangDieuKhienHocVien() {
 
   // Bảng tóm gọn Lịch học sắp tới (Lý thuyết cố định + Thực hành + Sa hình + Chạy DAT)
   // Hiển thị các buổi từ đầu ngày hôm nay (giờ VN) trở đi để không bỏ sót các buổi trong tuần demo
-  const todayStartMs = Date.now() - 12 * 3600 * 1000;
+  const todayStartMs = new Date().getTime() - 12 * 3600 * 1000;
   const upcomingRows: UpcomingRow[] = [
     ...theorySchedules
       .filter((t) => t.status !== "CANCELLED" && +new Date(t.endsAt) >= todayStartMs)

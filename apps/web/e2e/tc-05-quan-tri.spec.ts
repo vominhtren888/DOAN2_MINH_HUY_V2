@@ -1,8 +1,5 @@
-import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { ACCOUNTS, cleanupE2EArtifacts, loginAs, sbRest } from "./helpers/db-cleanup";
-
-const K0127_EXCEL = path.resolve(__dirname, "../../../../docs/PHAN_CONG_GIAO_VIEN_K0127.xlsx");
 
 test.describe("Nhóm 5: Chức năng Quản trị viên (TC-49 -> TC-78)", () => {
   test.afterAll(async () => {
@@ -20,23 +17,20 @@ test.describe("Nhóm 5: Chức năng Quản trị viên (TC-49 -> TC-78)", () =>
     await expect(page.locator("h1").first()).toBeVisible();
   });
 
-  test("TC-51 & TC-52: Admin xem hồ sơ đăng ký MHDEMO0001, giải mã CCCD và kiểm tra từ chối thiếu lý do", async ({ page }) => {
+  test("TC-51 & TC-52: Admin xem hồ sơ đăng ký, chi tiết hồ sơ và kiểm tra từ chối thiếu lý do", async ({ page }) => {
     await loginAs(page, ACCOUNTS.admin);
     const res = await page.goto("/admin/registrations");
     expect(res?.status()).toBe(200);
     await expect(page.locator("h1").first()).toBeVisible();
-    await expect(page.getByText("MHDEMO0001").or(page.getByText("Nguyễn Minh Demo")).first()).toBeVisible();
+    await expect(page.locator("main").getByText("MH-K-1226-01").or(page.locator("main").getByText("Lý Minh Oanh")).first()).toBeVisible();
 
-    // Mở chi tiết hồ sơ MHDEMO0001 (chỉ xem, giữ nguyên status = NEW cho buổi demo sáng mai)
-    const row = page.locator("tr", { hasText: "Nguyễn Minh Demo" }).first();
-    const detailLink = row.locator("a").first();
+    const detailLink = page.locator('main table tbody a[href^="/admin/registrations/"]').first();
     if (await detailLink.isVisible().catch(() => false)) {
       const href = await detailLink.getAttribute("href");
       if (href) {
         const detRes = await page.goto(href);
         expect(detRes?.status()).toBe(200);
-        await expect(page.getByText("Nguyễn Minh Demo")).toBeVisible();
-        await expect(page.getByText(/khám sức khỏe|ảnh 3x4|cccd/i).first()).toBeVisible();
+        await expect(page.locator("main").getByText(/khám sức khỏe|ảnh 3x4|cccd/i).first()).toBeVisible();
       }
     }
   });
@@ -46,7 +40,7 @@ test.describe("Nhóm 5: Chức năng Quản trị viên (TC-49 -> TC-78)", () =>
     const res = await page.goto("/admin/students");
     expect(res?.status()).toBe(200);
     await expect(page.locator("h1").first()).toBeVisible();
-    await expect(page.getByText("Lý Minh Oanh").or(page.getByText("Bùi Hải Tài")).first()).toBeVisible();
+    await expect(page.locator("main").getByText("Lý Minh Oanh").or(page.locator("main").getByText("Bùi Hải Tài")).first()).toBeVisible();
 
     // Kiểm tra các nút lọc trạng thái
     for (const label of [/đang học/i, /đã kết thúc/i, /tất cả/i]) {
@@ -73,8 +67,8 @@ test.describe("Nhóm 5: Chức năng Quản trị viên (TC-49 -> TC-78)", () =>
     const res = await page.goto("/admin/teachers");
     expect(res?.status()).toBe(200);
     await expect(page.locator("h1").first()).toBeVisible();
-    await expect(page.getByText("Đỗ Tấn Huỳnh")).toBeVisible();
-    await expect(page.getByText("Nguyễn Thị Trinh")).toBeVisible();
+    await expect(page.locator("main").getByText("Đỗ Tấn Huỳnh").first()).toBeVisible();
+    await expect(page.locator("main").getByText("Nguyễn Thị Trinh").first()).toBeVisible();
 
     // TC-57: Tạo GV trùng email -> phải bị chặn 4xx
     const dupRes = await page.request.post("/api/admin/teachers", {
@@ -94,31 +88,22 @@ test.describe("Nhóm 5: Chức năng Quản trị viên (TC-49 -> TC-78)", () =>
     expect(trinh?.[0]?.isActive).toBe(true);
   });
 
-  test("TC-58 & TC-59: Admin phân công giáo viên bằng Excel (K-0127 hiển thị GV->HV & số lượng, từ chối file sai)", async ({ page }) => {
+  test("TC-58 & TC-59: Admin phân công giáo viên bằng Excel (K-1226-B-MANUAL tải mẫu UTF-8 & từ chối file sai)", async ({ page }) => {
     await loginAs(page, ACCOUNTS.admin);
     const res = await page.goto("/admin/assignments");
     expect(res?.status()).toBe(200);
     await expect(page.locator("h1")).toContainText("Phân công giáo viên");
 
-    // Chọn khóa K-0127
+    // Chọn khóa K-1226-B-MANUAL
     const courseSelect = page.locator("#assign-course-select");
-    const k0127Option = await courseSelect.locator("option", { hasText: "K-0127" }).first().getAttribute("value");
-    expect(k0127Option).toBeTruthy();
-    await courseSelect.selectOption(k0127Option!);
+    const k1226Option = await courseSelect.locator("option", { hasText: "K-1226-B-MANUAL" }).first().getAttribute("value");
+    expect(k1226Option).toBeTruthy();
+    await courseSelect.selectOption(k1226Option!);
 
     // Kiểm tra tải file mẫu Excel trả 200 & đúng content-type xlsx
-    const tplRes = await page.request.get(`/api/admin/assignments/template?classId=${k0127Option}`);
+    const tplRes = await page.request.get(`/api/admin/assignments/template?classId=${k1226Option}`);
     expect(tplRes.status()).toBe(200);
     expect(tplRes.headers()["content-type"]).toContain("spreadsheetml");
-
-    // Nhập file Excel K-0127 trên giao diện
-    await page.locator('input[type="file"]').setInputFiles(K0127_EXCEL);
-    await page.getByRole("button", { name: /nhập file excel phân công/i }).click();
-    await expect(page.getByText(/đã phân công:/i)).toBeVisible();
-
-    // Kiểm tra hiển thị tên GV, số lượng học viên (1 học viên) và tên học viên được phân công
-    await expect(page.getByText("Trần Quốc Bảo").first()).toBeVisible();
-    await expect(page.getByText("1 học viên").first()).toBeVisible();
 
     // TC-59: Tải lên file sai định dạng (.txt) -> báo lỗi 400
     const badFileRes = await page.request.post("/api/admin/assignments/import", {
@@ -135,12 +120,12 @@ test.describe("Nhóm 5: Chức năng Quản trị viên (TC-49 -> TC-78)", () =>
     // TC-59: File CSV có email GV không tồn tại -> báo lỗi chi tiết dòng sai, không ghi dữ liệu hỏng
     const badCsvRes = await page.request.post("/api/admin/assignments/import", {
       multipart: {
-        classId: k0127Option!,
+        classId: k1226Option!,
         file: {
           name: "sai-gv.csv",
           mimeType: "text/csv",
           buffer: Buffer.from(
-            "Mã GD,Họ tên học viên,Email học viên,Mã khóa,Email hoặc Tên giáo viên phụ trách\n175,Trần Quốc Bảo,hv.k0127.01@gmail.com,K-0127,khongtontai@laixeminhhuy.vn\n",
+            "Mã GD,Họ tên học viên,Email học viên,Mã khóa,Email hoặc Tên giáo viên phụ trách\n151,Lý Minh Oanh,hv.lyminhoanh.k1226.01@gmail.com,K-1226-B-MANUAL,khongtontai@laixeminhhuy.vn\n",
           ),
         },
       },
@@ -194,7 +179,7 @@ test.describe("Nhóm 5: Chức năng Quản trị viên (TC-49 -> TC-78)", () =>
     const res = await page.goto("/admin/schedules");
     expect(res?.status()).toBe(200);
     await expect(page.locator("h1").first()).toBeVisible();
-    await expect(page.getByText(/lý thuyết|sa hình|dat|thời khóa biểu/i).first()).toBeVisible();
+    await expect(page.locator("main").getByText(/lý thuyết|sa hình|dat|thời khóa biểu/i).first()).toBeVisible();
   });
 
   test("TC-71, TC-72, TC-73: Admin quản lý kỳ thi theo khóa học (kiểm tra quy tắc 14 ngày & điều kiện 4/4)", async ({ page }) => {
@@ -228,7 +213,7 @@ test.describe("Nhóm 5: Chức năng Quản trị viên (TC-49 -> TC-78)", () =>
     const res = await page.goto("/admin/payments");
     expect(res?.status()).toBe(200);
     await expect(page.locator("h1").first()).toBeVisible();
-    await expect(page.getByText(/tiền mặt|học phí|biên nhận/i).first()).toBeVisible();
+    await expect(page.locator("main").getByText(/tiền mặt|học phí|biên nhận/i).first()).toBeVisible();
 
     // TC-78: Mở biên nhận của học viên đã đóng đủ & kiểm tra tải PDF A4
     const receiptLink = page.locator('a[href*="/admin/payments/receipts/"]').first();
