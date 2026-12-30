@@ -21,7 +21,9 @@ import { formatDateTimeVn, slot } from "@/lib/practice";
 import { call } from "@/lib/send";
 import {
   laKhungGioChayDemIso,
+  layLinkPhongOnline,
   LY_DO_TU_CHOI_GOI_Y,
+  PHONG_HOC_ONLINE,
   type LoaiBuoiDay,
   type ScheduleRequestCheckResult,
   type TeachingScheduleRequest,
@@ -77,12 +79,11 @@ function TheDonDangKy({
     if (req.sessionType === "THEORY") {
       if (req.requestedRoom && data.availableRooms.includes(req.requestedRoom)) {
         setSelectedRoom(req.requestedRoom);
+      } else if (data.availableRooms.length > 0) {
+        setSelectedRoom(data.availableRooms[0]);
       } else {
-        setSelectedRoom(data.availableRooms[0] ?? "");
-      }
-      if (data.availableRooms.length === 0) {
-        setRejectOpen(true);
-        setRejectReason("Hết phòng học trống khung giờ này");
+        // Hết cả 3 phòng học trực tiếp -> tự chọn phương án dự phòng mở lớp Học Online
+        setSelectedRoom(PHONG_HOC_ONLINE);
       }
     } else {
       const availIds = data.availableVehicles.map((v) => String(v.id));
@@ -363,20 +364,22 @@ function TheDonDangKy({
             </div>
           ) : null}
 
-          {/* Chọn Phòng trống (Lý thuyết) hoặc Xe rảnh (Thực hành/Sa hình/DAT) */}
+          {/* Chọn Phòng học thật (Lý thuyết) hoặc mở Học Online khi hết 3 phòng */}
           {req.sessionType === "THEORY" ? (
             <div>
               {checkResult.availableRooms.length === 0 ? (
-                <div role="alert" className="mb-3 rounded-lg border-2 border-red-300 bg-red-50 p-3 text-xs font-bold text-red-800">
-                  <p className="text-sm">⚠ Hết phòng học trống trong khung giờ này</p>
-                  <p className="mt-1 font-normal">
-                    Nút Duyệt đã bị khóa để tránh trùng phòng. Hãy xác nhận <strong>Không duyệt</strong> ở khung đỏ bên dưới (đã điền sẵn lý do).
+                <div role="status" className="mb-3 rounded-lg border border-sky-300 bg-sky-50 p-3 text-xs text-sky-950">
+                  <p className="text-sm font-bold text-sky-900">
+                    Hết 3 phòng học trực tiếp trong khung giờ này — Có thể mở lớp Học Online
+                  </p>
+                  <p className="mt-1 text-sky-800">
+                    Bạn có thể chọn <strong>Học Online (Google Meet)</strong> bên dưới để vẫn duyệt lịch cho lớp, hoặc bấm <strong>Không duyệt</strong> nếu muốn từ chối.
                   </p>
                 </div>
               ) : null}
               <p className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
                 <Building2 className="size-3.5 text-sky-600" aria-hidden="true" />
-                Chọn phòng học trống ({checkResult.availableRooms.length}/{checkResult.rooms.length} phòng trống):
+                Chọn phòng học trực tiếp ({checkResult.availableRooms.length}/{checkResult.rooms.length} phòng trống):
               </p>
               <div className="mt-2 grid gap-2 sm:grid-cols-3">
                 {checkResult.rooms.map((rm) => (
@@ -416,6 +419,34 @@ function TheDonDangKy({
                   </label>
                 ))}
               </div>
+              {checkResult.availableRooms.length === 0 ? (
+                <label
+                  className={`mt-2.5 flex cursor-pointer flex-col rounded-lg border-2 p-2.5 text-xs transition-colors ${
+                    selectedRoom === PHONG_HOC_ONLINE
+                      ? "border-sky-600 bg-sky-50 text-sky-950"
+                      : "border-slate-200 bg-white text-slate-800 hover:border-sky-300"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 font-bold">
+                      <input
+                        type="radio"
+                        name={`room-${req.id}`}
+                        value={PHONG_HOC_ONLINE}
+                        checked={selectedRoom === PHONG_HOC_ONLINE}
+                        onChange={() => setSelectedRoom(PHONG_HOC_ONLINE)}
+                      />
+                      Mở lớp Học Online (Google Meet)
+                    </span>
+                    <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-800">
+                      Dự phòng khi hết phòng
+                    </span>
+                  </div>
+                  <span className="mt-1 font-mono text-[11px] text-sky-700">
+                    {layLinkPhongOnline(PHONG_HOC_ONLINE)}
+                  </span>
+                </label>
+              ) : null}
             </div>
           ) : (
             <div>

@@ -25,10 +25,16 @@ export default async function DangKyGioSaHinh({
       const code = c.registration.course.licenseClassCode;
       return {
         id: c.id,
+        code,
         label: `Hạng ${code}, ${gearbox[c.registration.course.transmission].toLowerCase()}`,
         rate: code === "C1" ? rateC1 : rateB,
       };
     });
+
+  const activeCodes = Array.from(new Set(courses.map((c) => c.code)));
+  const showB = activeCodes.length === 0 || activeCodes.includes("B");
+  const showC1 = activeCodes.length === 0 || activeCodes.includes("C1");
+  const bothShown = showB && showC1;
 
   return (
     <div className="space-y-6">
@@ -43,21 +49,25 @@ export default async function DangKyGioSaHinh({
 
       {sp.orderCode ? <DoiSoatTapThem orderCode={sp.orderCode} cancelled={sp.cancel === "1"} /> : null}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">Đơn giá Hạng B</p>
-          <p className="mt-1 text-2xl font-extrabold text-slate-900">
-            {rateB.toLocaleString("vi-VN")}đ <span className="text-sm font-medium text-slate-600">/ giờ</span>
-          </p>
-          <p className="mt-1 text-xs font-semibold text-sky-800">Phí thanh toán online PayOS: 2.000đ (mức demo)</p>
-        </div>
-        <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-indigo-700">Đơn giá Hạng C1</p>
-          <p className="mt-1 text-2xl font-extrabold text-slate-900">
-            {rateC1.toLocaleString("vi-VN")}đ <span className="text-sm font-medium text-slate-600">/ giờ</span>
-          </p>
-          <p className="mt-1 text-xs font-semibold text-indigo-800">Phí thanh toán online PayOS: 2.000đ (mức demo)</p>
-        </div>
+      <div className={`grid gap-4 ${bothShown ? "sm:grid-cols-2" : "max-w-md"}`}>
+        {showB ? (
+          <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">Đơn giá Hạng B</p>
+            <p className="mt-1 text-2xl font-extrabold text-slate-900">
+              {rateB.toLocaleString("vi-VN")}đ <span className="text-sm font-medium text-slate-600">/ giờ</span>
+            </p>
+            <p className="mt-1 text-xs font-semibold text-sky-800">Phí thanh toán online PayOS: 2.000đ (mức demo)</p>
+          </div>
+        ) : null}
+        {showC1 ? (
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-indigo-700">Đơn giá Hạng C1</p>
+            <p className="mt-1 text-2xl font-extrabold text-slate-900">
+              {rateC1.toLocaleString("vi-VN")}đ <span className="text-sm font-medium text-slate-600">/ giờ</span>
+            </p>
+            <p className="mt-1 text-xs font-semibold text-indigo-800">Phí thanh toán online PayOS: 2.000đ (mức demo)</p>
+          </div>
+        ) : null}
       </div>
 
       <section className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm" aria-labelledby="form-sa-hinh">

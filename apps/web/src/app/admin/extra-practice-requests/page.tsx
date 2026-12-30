@@ -70,7 +70,7 @@ export default async function TrangDuyetTapThemSaHinh() {
             Đơn đăng ký tập thêm sa hình chờ duyệt ({pendingBookings.length})
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Bấm <strong>Kiểm tra điều kiện</strong> để đối chiếu học viên, giáo viên phụ trách, khung ngày khóa học và lọc xe rảnh đúng hạng/hộp số trước khi duyệt.
+            Bấm <strong>Kiểm tra điều kiện</strong> để đối chiếu lịch học viên, chọn giáo viên rảnh đi theo chạy sa hình (không bắt buộc GV phụ trách), khung ngày khóa học và lọc xe rảnh đúng hạng/hộp số trước khi duyệt.
           </p>
         </div>
         {pendingBookings.length ? (

@@ -34,6 +34,7 @@ import {
   gioPhutVietNam,
   laKhungGioChayDemIso,
   ngayVietNam,
+  PHONG_HOC_ONLINE,
   PHONG_LY_THUYET_CO_DINH,
   layLinkPhongOnline,
   type PracticeAvailabilityCheckResult,
@@ -172,9 +173,10 @@ function isDatSchedule(s: Schedule): boolean {
 
 function normalizeRoomOption(r: string): string {
   const low = r.toLowerCase();
-  if (low.includes("101")) return "Phòng Online 101";
-  if (low.includes("102")) return "Phòng Online 102";
-  if (low.includes("103")) return "Phòng Online 103";
+  if (low.includes("101")) return "Phòng học 101";
+  if (low.includes("102")) return "Phòng học 102";
+  if (low.includes("103")) return "Phòng học 103";
+  if (low.includes("online")) return PHONG_HOC_ONLINE;
   return r;
 }
 
@@ -666,10 +668,10 @@ export function BangXepLichTrello({
           softWarnings.push(`Giáo viên ${tRow.name}: ${tRow.warningLabels.join(", ")}.`);
         }
 
-        if (theoryCheck.availableRooms.length === 0) {
-          blockErrors.push("Hết phòng học Online trống (Phòng Online 101/102/103) trong khung giờ này.");
+        if (theoryCheck.availableRooms.length === 0 && selectedRoom !== PHONG_HOC_ONLINE) {
+          blockErrors.push("Hết 3 phòng học trực tiếp trong khung giờ này. Vui lòng chọn mở lớp Học Online.");
         } else if (!selectedRoom) {
-          blockErrors.push("Vui lòng chọn 1 phòng học Online trống.");
+          blockErrors.push("Vui lòng chọn 1 phòng học trống hoặc mở lớp Học Online.");
         }
       }
       const dedupBlocks = [...new Set(blockErrors)];
@@ -1826,22 +1828,21 @@ export function BangXepLichTrello({
                 </div>
               ) : null}
 
-              {/* Chọn tài nguyên: 3 PHÒNG HỌC ONLINE 101, 102, 103 (Lý thuyết) */}
+              {/* Chọn tài nguyên: 3 PHÒNG HỌC THẬT 101, 102, 103 + Học Online khi hết phòng */}
               {draft.payload.kind === "THEORY" && theoryCheck ? (
                 <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-extrabold text-slate-800">
-                      Chọn phòng học Online cố định (100% trực tuyến)
+                      Chọn phòng học trực tiếp ({theoryCheck.availableRooms.length}/{theoryCheck.rooms.length} phòng trống)
                     </span>
-                    <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-bold text-sky-800">
-                      Tự động gắn link phòng
+                    <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                      Hết 3 phòng có thể mở Học Online
                     </span>
                   </div>
 
                   <div className="grid gap-2 sm:grid-cols-3">
                     {theoryCheck.rooms.map((r) => {
                       const normName = normalizeRoomOption(r.room);
-                      const roomLink = layLinkPhongOnline(normName);
                       return (
                         <label
                           key={r.room}
@@ -1866,15 +1867,38 @@ export function BangXepLichTrello({
                           <span className={`mt-0.5 text-[11px] ${r.available ? "text-emerald-700" : "text-red-600"}`}>
                             {r.available ? "Phòng trống" : r.busyLabels.join(", ") || "Đang bận"}
                           </span>
-                          {roomLink ? (
-                            <span className="mt-1 truncate font-mono text-[10px] text-slate-500" title={roomLink}>
-                              {roomLink}
-                            </span>
-                          ) : null}
                         </label>
                       );
                     })}
                   </div>
+
+                  {theoryCheck.availableRooms.length === 0 ? (
+                    <label
+                      className={`flex cursor-pointer flex-col rounded-lg border-2 p-2.5 text-xs transition ${
+                        selectedRoom === PHONG_HOC_ONLINE
+                          ? "border-sky-600 bg-sky-50 text-sky-950"
+                          : "border-slate-200 bg-white text-slate-800 hover:border-sky-300"
+                      }`}
+                    >
+                      <span className="flex items-center justify-between gap-2 font-bold">
+                        <span className="flex items-center gap-1.5">
+                          <input
+                            type="radio"
+                            name="trello-room"
+                            checked={selectedRoom === PHONG_HOC_ONLINE}
+                            onChange={() => setSelectedRoom(PHONG_HOC_ONLINE)}
+                          />
+                          Mở lớp Học Online (Google Meet)
+                        </span>
+                        <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-800">
+                          Hết phòng trực tiếp
+                        </span>
+                      </span>
+                      <span className="mt-1 font-mono text-[10px] text-sky-700">
+                        {layLinkPhongOnline(PHONG_HOC_ONLINE)}
+                      </span>
+                    </label>
+                  ) : null}
                 </div>
               ) : null}
 

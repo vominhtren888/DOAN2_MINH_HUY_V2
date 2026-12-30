@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AlertTriangle, Car, CheckCircle2, SearchCheck, XCircle } from "lucide-react";
+import { AlertTriangle, Car, CheckCircle2, SearchCheck, UserCheck, XCircle } from "lucide-react";
 import { gearbox } from "@/lib/format";
 import { type DatLichQuanTri, type CanhBaoBan, tenLichRanh, tenDatLich, when } from "@/lib/groupa";
 import { call } from "@/lib/send";
@@ -22,12 +22,13 @@ export const DanhSachLichBan = ({ rows }: { rows: CanhBaoBan[] }) => (
   </ul>
 );
 
-// Duyệt đơn đăng ký thêm giờ sa hình (Học viên): kiểm tra điều kiện 4 chiều thời gian thực,
-// lọc xe rảnh đúng hạng/hộp số, tự khóa nút Duyệt & gợi ý từ chối khi hết xe
+// Duyệt đơn đăng ký thêm giờ sa hình (Học viên): kiểm tra điều kiện thời gian thực,
+// cho chọn bất kỳ giáo viên rảnh đi theo chạy sa hình & lọc xe rảnh đúng hạng/hộp số
 export function DuyetDatLich({ b }: { b: DatLichQuanTri }) {
   const router = useRouter();
   const [checking, setChecking] = useState(false);
   const [checkData, setCheckData] = useState<PracticeAvailabilityCheckResult | null>(null);
+  const [selectedTeacherId, setSelectedTeacherId] = useState<string>(b.teacher ? String(b.teacher.id) : "");
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>(b.vehicle ? String(b.vehicle.id) : "");
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
@@ -45,6 +46,13 @@ export function DuyetDatLich({ b }: { b: DatLichQuanTri }) {
       return;
     }
     setCheckData(res.data);
+    setSelectedTeacherId((prev) =>
+      prev && res.data.availableTeachers.some((t) => String(t.id) === prev)
+        ? prev
+        : res.data.availableTeachers[0]
+          ? String(res.data.availableTeachers[0].id)
+          : "",
+    );
     setSelectedVehicleId((prev) =>
       prev && res.data.availableVehicles.some((v) => String(v.id) === prev)
         ? prev
@@ -55,10 +63,17 @@ export function DuyetDatLich({ b }: { b: DatLichQuanTri }) {
     if (res.data.availableVehicles.length === 0) {
       setRejectOpen(true);
       setRejectReason("Hết xe tập lái khung giờ này");
+    } else if (res.data.availableTeachers.length === 0) {
+      setRejectOpen(true);
+      setRejectReason("Trùng lịch giáo viên");
     }
   }
 
   async function handleApprove() {
+    if (!selectedTeacherId) {
+      setError("Vui lòng chọn giáo viên rảnh đi theo chạy sa hình trước khi duyệt.");
+      return;
+    }
     if (!selectedVehicleId) {
       setError("Vui lòng kiểm tra điều kiện và chọn xe tập lái rảnh trước khi duyệt.");
       return;
@@ -67,6 +82,7 @@ export function DuyetDatLich({ b }: { b: DatLichQuanTri }) {
     setError(null);
     const res = await call<{ teacherBusyWarnings: CanhBaoBan[] }>(`admin/extra-bookings/${b.id}/review`, {
       status: "APPROVED",
+      teacherId: Number(selectedTeacherId),
       vehicleId: Number(selectedVehicleId),
     });
     setPending(false);
@@ -133,17 +149,15 @@ export function DuyetDatLich({ b }: { b: DatLichQuanTri }) {
     );
   }
 
-  const assignedTeacherConflict =
-    checkData && checkData.assignedTeacherId
-      ? checkData.teachers.find((t) => t.id === checkData.assignedTeacherId && !t.available)?.busyReason ?? null
-      : null;
+  const noTeacher = Boolean(checkData && checkData.availableTeachers.length === 0);
   const noVehicle = Boolean(checkData && checkData.availableVehicles.length === 0);
   const canApprove = Boolean(
     checkData &&
       checkData.blockReasons.length === 0 &&
       checkData.studentConflicts.length === 0 &&
-      !assignedTeacherConflict &&
+      checkData.availableTeachers.length > 0 &&
       checkData.availableVehicles.length > 0 &&
+      selectedTeacherId &&
       selectedVehicleId,
   );
 
@@ -173,8 +187,8 @@ export function DuyetDatLich({ b }: { b: DatLichQuanTri }) {
       ) : null}
 
       {checkData ? (
-        <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5 text-xs">
-          {checkData.blockReasons.length > 0 || checkData.studentConflicts.length > 0 || assignedTeacherConflict ? (
+        <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-3.5 text-xs">
+          {checkData.blockReasons.length > 0 || checkData.studentConflicts.length > 0 ? (
             <div className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-red-800">
               <div className="font-bold">Chưa đủ điều kiện duyệt:</div>
               <ul className="mt-1 list-disc pl-4">
@@ -184,10 +198,66 @@ export function DuyetDatLich({ b }: { b: DatLichQuanTri }) {
                 {checkData.studentConflicts.map((c, i) => (
                   <li key={`sc-${i}`}>{c}</li>
                 ))}
-                {assignedTeacherConflict ? <li>Giáo viên phụ trách: {assignedTeacherConflict}</li> : null}
               </ul>
             </div>
           ) : null}
+
+          {noTeacher ? (
+            <div role="alert" className="rounded-lg border-2 border-red-300 bg-red-50 p-3 font-bold text-red-800">
+              <div className="flex items-center gap-1.5 text-sm">
+                <AlertTriangle className="size-4 shrink-0" />
+                Không có giáo viên rảnh trong khung giờ này
+              </div>
+              <p className="mt-1 font-normal">
+                Nút Duyệt đã bị khóa. Hãy xác nhận <strong>Không duyệt</strong> ở khung bên dưới.
+              </p>
+            </div>
+          ) : null}
+
+          <div>
+            <p className="flex items-center gap-1.5 font-bold text-slate-800">
+              <UserCheck className="size-3.5 text-sky-700" />
+              Chọn giáo viên đi theo chạy sa hình (không bắt buộc GV phụ trách) —{" "}
+              {checkData.availableTeachers.length}/{checkData.teachers.length} GV rảnh:
+            </p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {checkData.teachers.map((t) => (
+                <label
+                  key={t.id}
+                  className={`flex flex-col rounded-lg border-2 p-2 transition ${
+                    !t.available
+                      ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
+                      : selectedTeacherId === String(t.id)
+                        ? "cursor-pointer border-sky-500 bg-sky-50 text-sky-950"
+                        : "cursor-pointer border-slate-200 bg-white text-slate-800"
+                  }`}
+                >
+                  <span className="flex flex-wrap items-center gap-1.5 font-bold">
+                    <input
+                      type="radio"
+                      name={`extra-teacher-${b.id}`}
+                      disabled={!t.available}
+                      checked={selectedTeacherId === String(t.id)}
+                      onChange={() => setSelectedTeacherId(String(t.id))}
+                    />
+                    <span>{t.name}</span>
+                    {t.isAssigned ? (
+                      <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800">
+                        GV phụ trách
+                      </span>
+                    ) : null}
+                  </span>
+                  <span
+                    className={`mt-0.5 text-[11px] ${
+                      !t.available ? "text-red-600" : t.warningReason ? "text-amber-700" : "text-emerald-700"
+                    }`}
+                  >
+                    {!t.available ? t.busyReason ?? "Đang bận" : t.warningReason ?? "Rảnh"}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
 
           {noVehicle ? (
             <div role="alert" className="rounded-lg border-2 border-red-300 bg-red-50 p-3 font-bold text-red-800">

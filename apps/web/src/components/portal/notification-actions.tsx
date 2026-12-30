@@ -144,17 +144,31 @@ export function MucThongBaoBamDuoc({
   );
 }
 
-export function DanhDauDaDoc({ id, all = false }: { id?: number; all?: boolean }) {
+export function DanhDauDaDoc({
+  id,
+  all = false,
+  className = "cursor-pointer font-semibold text-sign underline disabled:opacity-50",
+}: {
+  id?: number;
+  all?: boolean;
+  className?: string;
+}) {
   const router = useRouter();
+  const [pending, setPending] = useState(false);
   return (
     <button
       type="button"
-      className="font-semibold text-sign underline"
+      disabled={pending}
+      className={className}
       onClick={async () => {
-        if (!(await send(all ? "notifications/read-all" : `notifications/${id}/read`))) router.refresh();
+        if (pending) return;
+        setPending(true);
+        const err = await send(all ? "notifications/read-all" : `notifications/${id}/read`);
+        setPending(false);
+        if (!err) router.refresh();
       }}
     >
-      {all ? "Đánh dấu tất cả đã đọc" : "Đánh dấu đã đọc"}
+      {pending ? "Đang xử lý..." : all ? "Đánh dấu đã đọc tất cả" : "Đánh dấu đã đọc"}
     </button>
   );
 }

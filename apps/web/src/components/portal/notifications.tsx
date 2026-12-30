@@ -70,11 +70,21 @@ async function BellCount({ role, light = false }: { role: Role; light?: boolean 
             <p className="text-xs">Chưa có thông báo nào.</p>
           </div>
         )}
-        {canOpenInbox(role) ? (
-          <div className="mt-2.5 border-t border-slate-100 pt-2 text-right">
-            <Link href={duongDanHopThu(role)} className="text-xs font-semibold text-sky-700 hover:underline">
-              Xem tất cả →
-            </Link>
+        {count > 0 || canOpenInbox(role) ? (
+          <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs">
+            {count > 0 ? (
+              <DanhDauDaDoc
+                all
+                className="cursor-pointer font-semibold text-sky-700 hover:underline disabled:opacity-50"
+              />
+            ) : (
+              <span />
+            )}
+            {canOpenInbox(role) ? (
+              <Link href={duongDanHopThu(role)} className="font-semibold text-sky-700 hover:underline">
+                Xem tất cả →
+              </Link>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -107,6 +117,12 @@ async function Notices({ title, limit, children }: { title: string; limit: numbe
             </span>
           ) : null}
         </h2>
+        {inbox?.unread ? (
+          <DanhDauDaDoc
+            all
+            className="cursor-pointer text-xs font-semibold text-sky-700 hover:underline disabled:opacity-50"
+          />
+        ) : null}
       </div>
       {children}
       {inbox === null ? (

@@ -103,9 +103,9 @@
     animation: song 1.8s ease-out infinite;
   }
 
-  /* Cuộn tới đâu khối hiện tới đó; trình duyệt chưa hỗ trợ thì hiện sẵn */
+  /* Cuộn tới đâu khối hiện tới đó; trình duyệt chưa hỗ trợ thì hiện sẵn (không áp dụng cho bảng dữ liệu & thanh lọc) */
   @supports (animation-timeline: view()) {
-    main section > div > * {
+    main section > div > *:not(table):not([role="tablist"]) {
       animation: vao linear both;
       animation-timeline: view();
       animation-range: entry 0px entry 180px;

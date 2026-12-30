@@ -3,7 +3,7 @@ export const tenTrangThai = {
   NEW: "Mới đăng ký",
   CONSULTED: "Đã tư vấn",
   DOCUMENTS_PENDING: "Chờ bổ sung hồ sơ",
-  DOCUMENTS_RECEIVED: "Đã nhận đủ hồ sơ",
+  DOCUMENTS_RECEIVED: "Đã nộp đủ hồ sơ",
   APPROVED: "Đã duyệt",
   ASSIGNED: "Đã xếp lớp",
   REJECTED: "Từ chối",

@@ -499,6 +499,7 @@ r("POST", "admin/extra-bookings/(\\d+)/review", async ({ sb, p, body }) => {
     p_status: body.status,
     p_vehicle: so(body.vehicleId),
     p_note: body.note ?? null,
+    p_teacher: so(body.teacherId),
   })) as Record<string, unknown>;
   // Khi Admin duyệt -> tự động tạo ngay mã thanh toán PayOS (2.000đ demo, hạn 15 phút) gửi sang học viên
   if (res?.status === "AWAITING_PAYMENT") {

@@ -4,23 +4,21 @@ export type LoaiBuoiDay = "THEORY" | "PRACTICE" | "SA_HINH" | "DAT";
 export type TrangThaiDangKyLich = "PENDING" | "APPROVED" | "REJECTED";
 
 export const PHONG_LY_THUYET_CO_DINH = [
-  "Phòng Online 101",
-  "Phòng Online 102",
-  "Phòng Online 103",
+  "Phòng học 101",
+  "Phòng học 102",
+  "Phòng học 103",
 ] as const;
 
+export const PHONG_HOC_ONLINE = "Học Online" as const;
+
 export const LINK_PHONG_ONLINE: Record<string, string> = {
-  "Phòng Online 101": "https://meet.google.com/minhhuy-101",
-  "Phòng Online 102": "https://meet.google.com/minhhuy-102",
-  "Phòng Online 103": "https://meet.google.com/minhhuy-103",
+  [PHONG_HOC_ONLINE]: "https://meet.google.com/minhhuy-online",
 };
 
 export function layLinkPhongOnline(room: string | null | undefined): string | null {
   if (!room) return null;
   const low = room.toLowerCase();
-  if (low.includes("101")) return LINK_PHONG_ONLINE["Phòng Online 101"];
-  if (low.includes("102")) return LINK_PHONG_ONLINE["Phòng Online 102"];
-  if (low.includes("103")) return LINK_PHONG_ONLINE["Phòng Online 103"];
+  if (low.includes("online")) return LINK_PHONG_ONLINE[PHONG_HOC_ONLINE];
   return null;
 }
 
