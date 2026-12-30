@@ -10,17 +10,30 @@ export function layDuLieuXacThuc<T>(path: string): Promise<T> {
   return docMotLan(path) as Promise<T>;
 }
 
+function laLoiTamThoi(e: unknown): boolean {
+  const msg = e instanceof Error ? e.message : String(e ?? "");
+  return /statement timeout|fetch failed|ECONNRESET|ETIMEDOUT|network|503|502|504/i.test(msg);
+}
+
 // React cache: cùng đường dẫn trong một lượt render chỉ gọi Supabase một lần (khung và trang hay hỏi trùng). Không giữ sang request khác.
 const docMotLan = cache(async (path: string): Promise<unknown> => {
   const [p, q = ""] = path.split("?");
-  try {
-    return await chayRoute(await supabaseServer(), "GET", p, new URLSearchParams(q), undefined);
-  } catch (e) {
-    if (e instanceof LoiHttp && e.status === 401) redirect("/login");
-    // Học viên chưa đóng đủ đợt 1: mọi trang học tập đưa về Học phí
-    if (e instanceof LoiHttp && e.status === 403 && e.message === "ACCOUNT_PENDING_ACTIVATION") redirect("/student/payments");
-    throw e instanceof LoiHttp ? new Error(`API ${e.status}: ${path} (${e.message})`) : e;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      return await chayRoute(await supabaseServer(), "GET", p, new URLSearchParams(q), undefined);
+    } catch (e) {
+      if (e instanceof LoiHttp && e.status === 401) redirect("/login");
+      // Học viên chưa đóng đủ đợt 1: mọi trang học tập đưa về Học phí
+      if (e instanceof LoiHttp && e.status === 403 && e.message === "ACCOUNT_PENDING_ACTIVATION") redirect("/student/payments");
+      // Tự thử lại 1 lần cho lệnh đọc GET nếu gặp timeout / lỗi mạng thoáng qua
+      if (attempt === 0 && laLoiTamThoi(e)) {
+        await new Promise((r) => setTimeout(r, 350));
+        continue;
+      }
+      throw e instanceof LoiHttp ? new Error(`API ${e.status}: ${path} (${e.message})`) : e;
+    }
   }
+  return null;
 });
 
 /**

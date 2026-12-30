@@ -19,7 +19,8 @@ export function DongBoThoiGianThuc() {
     const unsubscribe = dangKyDongBo(triggerRefresh);
 
     const onVisibility = () => {
-      if (document.visibilityState === "visible" && Date.now() - lastRefresh.current > 1500) {
+      // Giãn cách 20 giây khi chuyển tab để tránh bắn lặp chuỗi RPC lên Supabase khi nhiều người cùng demo
+      if (document.visibilityState === "visible" && Date.now() - lastRefresh.current > 20_000) {
         triggerRefresh();
       }
     };
