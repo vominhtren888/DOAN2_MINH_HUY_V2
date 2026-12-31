@@ -120,8 +120,34 @@ export type TeachingScheduleRequest = {
   reviewedBy: { id: number; name: string } | null;
 };
 
+export type BuoiTrongNgayKey = "MORNING" | "AFTERNOON" | "EVENING";
+
+export function xacDinhBuoi(timeHm: string): BuoiTrongNgayKey {
+  const hour = Number((timeHm || "08:00").split(":")[0]);
+  if (hour < 12) return "MORNING";
+  if (hour < 17) return "AFTERNOON";
+  return "EVENING";
+}
+
+export function chuanHoaMaPhong(room: string | null | undefined): string {
+  const low = (room ?? "").trim().toLowerCase();
+  if (low.includes("101")) return "101";
+  if (low.includes("102")) return "102";
+  if (low.includes("103")) return "103";
+  return low;
+}
+
+export type BookedTheorySlot = {
+  date: string;
+  session: BuoiTrongNgayKey;
+  room: string;
+  source: "SCHEDULED" | "PENDING";
+  isMine?: boolean;
+};
+
 export type TeacherScheduleOptions = {
   rooms: string[];
+  bookedTheorySlots?: BookedTheorySlot[];
   classes: {
     id: number;
     code: string;

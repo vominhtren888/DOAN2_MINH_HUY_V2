@@ -91,19 +91,25 @@ export async function POST(req: Request) {
     return NextResponse.json({ message: "Ngày chốt số liệu không đúng định dạng YYYY-MM-DD." }, { status: 400 });
   }
 
-  const targetMeters = Math.round(totalKm * 1000);
-  const targetSeconds = Math.round(totalHoursPart * 3600 + totalMinutesPart * 60);
-  const targetNightSeconds = Math.round(nightHours * 3600 + nightMinutes * 60);
+  const addMeters = Math.round(totalKm * 1000);
+  const addSeconds = Math.round(totalHoursPart * 3600 + totalMinutesPart * 60);
+  const addNightSeconds = Math.round(nightHours * 3600 + nightMinutes * 60);
 
-  if (targetNightSeconds > targetSeconds) {
+  if (addMeters === 0 && addSeconds === 0) {
     return NextResponse.json(
-      { message: "Thời gian chạy ban đêm (tính nằm trong tổng thời gian chạy) không được lớn hơn tổng thời gian đã chạy." },
+      { message: "Vui lòng nhập số km hoặc thời gian chạy thêm lớn hơn 0." },
       { status: 400 },
     );
   }
-  if (autoCarHours !== null && Math.round(autoCarHours * 3600) > targetSeconds) {
+  if (addNightSeconds > addSeconds) {
     return NextResponse.json(
-      { message: "Số giờ chạy xe tự động không được lớn hơn tổng thời gian đã chạy." },
+      { message: "Thời gian chạy ban đêm cộng thêm (tính nằm trong tổng thời gian buổi này) không được lớn hơn thời gian chạy thêm." },
+      { status: 400 },
+    );
+  }
+  if (autoCarHours !== null && Math.round(autoCarHours * 3600) > addSeconds) {
+    return NextResponse.json(
+      { message: "Số giờ chạy xe tự động cộng thêm không được lớn hơn thời gian chạy thêm." },
       { status: 400 },
     );
   }
@@ -154,7 +160,7 @@ export async function POST(req: Request) {
     }
   }
 
-  // Đọc các phiên VERIFIED hiện có để tính chênh lệch hoặc thay thế snapshot
+  // Đọc các phiên VERIFIED hiện có để CỘNG DỒN (không ghi đè / không hủy phiên cũ)
   const { data: verifiedRows, error: readErr } = await db
     .from("phien_chay_dat")
     .select("id, source, startedAt, endedAt, distanceMeters, durationSeconds, nightSeconds")
@@ -170,124 +176,95 @@ export async function POST(req: Request) {
   const curSeconds = rows.reduce((acc, r) => acc + (r.durationSeconds ?? 0), 0);
   const curNightSeconds = rows.reduce((acc, r) => acc + (r.nightSeconds ?? 0), 0);
 
-  const deltaMeters = targetMeters - curMeters;
-  const deltaSeconds = targetSeconds - curSeconds;
-  const deltaNightSeconds = targetNightSeconds - curNightSeconds;
-
-  const isExactSame = deltaMeters === 0 && deltaSeconds === 0 && deltaNightSeconds === 0;
-  const canAppendDelta =
-    !isExactSame &&
-    deltaMeters >= 0 &&
-    deltaSeconds >= 0 &&
-    deltaNightSeconds >= 0 &&
-    deltaNightSeconds <= deltaSeconds;
+  const newTotalMeters = curMeters + addMeters;
+  const newTotalSeconds = curSeconds + addSeconds;
+  const newTotalNightSeconds = curNightSeconds + addNightSeconds;
+  const newTotalKm = Number((newTotalMeters / 1000).toFixed(1));
+  const newTotalHoursDec = Number((newTotalSeconds / 3600).toFixed(2));
+  const newNightHoursDec = Number((newTotalNightSeconds / 3600).toFixed(2));
 
   const nowIso = new Date().toISOString().replace("Z", "");
   const payload = {
-    mode: "CUMULATIVE",
+    mode: "ADD",
     cutoffDate,
-    totalKm,
-    totalHours: totalHoursPart,
-    totalMinutes: totalMinutesPart,
-    nightHours,
-    nightMinutes,
+    addedKm: totalKm,
+    addedHours: totalHoursPart,
+    addedMinutes: totalMinutesPart,
+    addedNightHours: nightHours,
+    addedNightMinutes: nightMinutes,
+    previousKm: Number((curMeters / 1000).toFixed(1)),
+    newTotalKm,
+    newTotalSeconds,
+    newTotalNightSeconds,
     autoCarHours,
     schoolApproved,
     note,
     enteredById: auth.actor.id,
     origin: schoolApproved
-      ? `Chốt lũy kế DAT (trường đã duyệt, ngày ${cutoffDate})`
-      : `Cập nhật lũy kế DAT ngày ${cutoffDate}`,
+      ? `Cộng dồn DAT (+${totalKm} km, trường đã duyệt, ngày ${cutoffDate})`
+      : `Cộng dồn DAT (+${totalKm} km, ngày ${cutoffDate})`,
   };
 
-  if (!isExactSame) {
-    let activeRowsForSlot = rows;
-    let insertMeters = deltaMeters;
-    let insertSeconds = deltaSeconds;
-    let insertNightSeconds = deltaNightSeconds;
+  const slot = pickFreeSlotUtc(cutoffDate, rows);
 
-    // Nếu số lũy kế mới nhỏ hơn số cũ hoặc chênh lệch giờ đêm > chênh lệch tổng giờ:
-    // đánh dấu các phiên VERIFIED cũ sang REJECTED và ghi 1 bản chốt lũy kế chính xác.
-    if (!canAppendDelta) {
-      if (rows.length > 0) {
-        const oldIds = rows.map((r) => r.id);
-        const { error: rejErr } = await db
-          .from("phien_chay_dat")
-          .update({ verification: "REJECTED", updatedAt: nowIso })
-          .in("id", oldIds);
-        if (rejErr) {
-          return NextResponse.json({ message: "Không cập nhật lại được số liệu DAT cũ." }, { status: 500 });
-        }
-      }
-      activeRowsForSlot = [];
-      insertMeters = targetMeters;
-      insertSeconds = targetSeconds;
-      insertNightSeconds = targetNightSeconds;
-    }
+  const { data: job, error: jobErr } = await db
+    .from("phien_nhap_dat")
+    .insert({
+      source: "MANUAL",
+      status: "COMPLETED",
+      totalRows: 1,
+      importedRows: 1,
+      createdById: auth.actor.id,
+      finishedAt: nowIso,
+    })
+    .select("id")
+    .single();
 
-    if (insertMeters > 0 || insertSeconds > 0) {
-      const slot = pickFreeSlotUtc(cutoffDate, activeRowsForSlot);
+  if (jobErr || !job) {
+    return NextResponse.json({ message: "Không tạo được phiên cập nhật DAT." }, { status: 500 });
+  }
 
-      const { data: job, error: jobErr } = await db
-        .from("phien_nhap_dat")
-        .insert({
-          source: "MANUAL",
-          status: "COMPLETED",
-          totalRows: 1,
-          importedRows: 1,
-          createdById: auth.actor.id,
-          finishedAt: nowIso,
-        })
-        .select("id")
-        .single();
+  const dedupKey = createHash("md5")
+    .update(`ADD|${enrollmentId}|${Date.now()}|${addMeters}|${addSeconds}|${addNightSeconds}`)
+    .digest("hex");
 
-      if (jobErr || !job) {
-        return NextResponse.json({ message: "Không tạo được phiên cập nhật DAT." }, { status: 500 });
-      }
+  const { data: raw, error: rawErr } = await db
+    .from("du_lieu_dat_tho")
+    .insert({
+      importJobId: job.id,
+      dedupKey,
+      payload,
+    })
+    .select("id")
+    .single();
 
-      const dedupKey = createHash("md5")
-        .update(`CUMULATIVE|${enrollmentId}|${Date.now()}|${insertMeters}|${insertSeconds}|${insertNightSeconds}`)
-        .digest("hex");
+  if (rawErr || !raw) {
+    return NextResponse.json({ message: "Không lưu được dữ liệu gốc DAT." }, { status: 500 });
+  }
 
-      const { data: raw, error: rawErr } = await db
-        .from("du_lieu_dat_tho")
-        .insert({
-          importJobId: job.id,
-          dedupKey,
-          payload,
-        })
-        .select("id")
-        .single();
+  const { error: sessErr } = await db.from("phien_chay_dat").insert({
+    rawRecordId: raw.id,
+    source: "MANUAL",
+    enrollmentId,
+    teacherId,
+    startedAt: slot.startedAt,
+    endedAt: slot.endedAt,
+    distanceMeters: addMeters,
+    durationSeconds: addSeconds,
+    nightSeconds: addNightSeconds,
+    verification: "VERIFIED",
+    verifiedById: auth.actor.id,
+    verifiedAt: nowIso,
+  });
 
-      if (rawErr || !raw) {
-        return NextResponse.json({ message: "Không lưu được dữ liệu gốc DAT." }, { status: 500 });
-      }
-
-      const { error: sessErr } = await db.from("phien_chay_dat").insert({
-        rawRecordId: raw.id,
-        source: "MANUAL",
-        enrollmentId,
-        teacherId,
-        startedAt: slot.startedAt,
-        endedAt: slot.endedAt,
-        distanceMeters: insertMeters,
-        durationSeconds: insertSeconds,
-        nightSeconds: insertNightSeconds,
-        verification: "VERIFIED",
-        verifiedById: auth.actor.id,
-        verifiedAt: nowIso,
-      });
-
-      if (sessErr) {
-        return NextResponse.json({ message: `Không lưu được phiên DAT: ${sessErr.message}` }, { status: 500 });
-      }
-    }
+  if (sessErr) {
+    return NextResponse.json({ message: `Không lưu được phiên DAT: ${sessErr.message}` }, { status: 500 });
   }
 
   try {
     await db.from("nhat_ky_thao_tac").insert({
       actorId: auth.actor.id,
-      action: "UPSERT_DAT_CUMULATIVE",
+      action: "ADD_DAT_PROGRESS",
       entity: "DatSession",
       entityId: String(enrollmentId),
       after: payload,
@@ -300,13 +277,13 @@ export async function POST(req: Request) {
   return NextResponse.json({
     ok: true,
     enrollmentId,
-    totalKm,
-    totalSeconds: targetSeconds,
-    nightHours,
-    nightMinutes,
+    addedKm: totalKm,
+    totalKm: newTotalKm,
+    totalSeconds: newTotalSeconds,
+    nightHours: newNightHoursDec,
     autoCarHours,
     cutoffDate,
     schoolApproved,
-    message: "Đã cập nhật số liệu DAT lũy kế cho học viên.",
+    message: `Đã cộng dồn +${totalKm} km (tổng mới: ${newTotalKm.toLocaleString("vi-VN")} km · ${newTotalHoursDec.toLocaleString("vi-VN")} giờ · ${newNightHoursDec.toLocaleString("vi-VN")} giờ đêm) cho học viên.`,
   });
 }

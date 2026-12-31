@@ -20,8 +20,10 @@ import type { Availability } from "@/lib/groupa";
 import { slot } from "@/lib/practice";
 import { send } from "@/lib/send";
 import {
+  chuanHoaMaPhong,
   ghepGioVietNam,
   laKhungGioChayDemIso,
+  ngayVietNam,
   PHONG_LY_THUYET_CO_DINH,
   type LoaiBuoiDay,
   type TeacherScheduleOptions,
@@ -30,6 +32,7 @@ import {
   tenTrangThaiDangKyLich,
   tinhPhutChayDem,
   type TrangThaiDangKyLich,
+  xacDinhBuoi,
 } from "@/lib/teaching-schedule-requests";
 
 const SESSION_TYPES: { value: LoaiBuoiDay; label: string; desc: string }[] = [
@@ -128,6 +131,65 @@ export function KhuVucDangKyLichDay({
     [sessionType, startTime, endTime],
   );
 
+  const roomList = useMemo(
+    () => (options.rooms.length ? options.rooms : [...PHONG_LY_THUYET_CO_DINH]),
+    [options.rooms],
+  );
+
+  const currentBuoi = useMemo(() => xacDinhBuoi(startTime), [startTime]);
+
+  const buoiLabel =
+    currentBuoi === "MORNING"
+      ? "Buổi sáng"
+      : currentBuoi === "AFTERNOON"
+        ? "Buổi chiều"
+        : "Buổi tối";
+
+  // Map mã phòng (101/102/103) -> lý do đã bị đăng ký trong ngày + buổi hiện tại
+  const bookedRoomMap = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!date) return map;
+    for (const sl of options.bookedTheorySlots ?? []) {
+      if (sl.date === date && sl.session === currentBuoi) {
+        const key = chuanHoaMaPhong(sl.room);
+        if (!map.has(key)) {
+          map.set(
+            key,
+            sl.source === "SCHEDULED"
+              ? "Đã có lịch dạy chính thức"
+              : sl.isMine
+                ? "Bạn đã gửi đơn chờ duyệt"
+                : "Đã có GV đăng ký chờ duyệt",
+          );
+        }
+      }
+    }
+    // Dự phòng nếu API cũ chưa trả bookedTheorySlots: vẫn khóa phòng từ chính các đơn PENDING của GV hiện tại
+    for (const r of requests) {
+      if (r.sessionType !== "THEORY" || r.status !== "PENDING" || !r.requestedRoom) continue;
+      const rDate = ngayVietNam(new Date(r.startsAt));
+      const rTime = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Asia/Ho_Chi_Minh",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).format(new Date(r.startsAt));
+      if (rDate === date && xacDinhBuoi(rTime) === currentBuoi) {
+        const key = chuanHoaMaPhong(r.requestedRoom);
+        if (!map.has(key)) map.set(key, "Đã đăng ký chờ duyệt");
+      }
+    }
+    return map;
+  }, [options.bookedTheorySlots, requests, date, currentBuoi]);
+
+  const freeRooms = useMemo(
+    () => roomList.filter((rm) => !bookedRoomMap.has(chuanHoaMaPhong(rm))),
+    [roomList, bookedRoomMap],
+  );
+
+  const selectedRoomBusyReason =
+    requestedRoom ? bookedRoomMap.get(chuanHoaMaPhong(requestedRoom)) ?? null : null;
+
   const matchingVehicles = useMemo(() => {
     if (!selectedEnrollment) return [];
     return options.vehicles.filter(
@@ -174,8 +236,13 @@ export function KhuVucDangKyLichDay({
         setError("Vui lòng chọn lớp học cho buổi lý thuyết.");
         return;
       }
+      const effectiveRoom = selectedRoomBusyReason ? "" : requestedRoom;
+      if (!effectiveRoom && freeRooms.length === 0) {
+        setError(`Cả 3 phòng đều đã kín trong ${buoiLabel} ngày ${date}. Vui lòng chọn buổi hoặc ngày khác.`);
+        return;
+      }
       payload.classId = Number(classId);
-      payload.requestedRoom = requestedRoom || null;
+      payload.requestedRoom = effectiveRoom || null;
     } else {
       const targetEnrId = selectedEnrollment?.id ?? (enrollmentId ? Number(enrollmentId) : null);
       if (!targetEnrId) {
@@ -331,19 +398,37 @@ export function KhuVucDangKyLichDay({
                     ) : null}
                   </label>
                   <label className="block text-sm font-semibold text-slate-800">
-                    Phòng học dự kiến (tùy chọn)
+                    Phòng học dự kiến (tùy chọn — mỗi phòng 1 GV / buổi)
                     <select
-                      value={requestedRoom}
+                      value={selectedRoomBusyReason ? "" : requestedRoom}
                       onChange={(e) => setRequestedRoom(e.target.value)}
                       className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900 focus:border-[#0279b8] focus:outline-none"
                     >
-                      <option value="">Để Admin kiểm tra và xếp phòng trống</option>
-                      {(options.rooms.length ? options.rooms : [...PHONG_LY_THUYET_CO_DINH]).map((room) => (
-                        <option key={room} value={room}>
-                          {room}
-                        </option>
-                      ))}
+                      <option value="">
+                        {freeRooms.length
+                          ? `Để Admin xếp trong ${freeRooms.length} phòng trống còn lại`
+                          : `Hết phòng trống (${buoiLabel})`}
+                      </option>
+                      {roomList.map((room) => {
+                        const busyReason = bookedRoomMap.get(chuanHoaMaPhong(room));
+                        return (
+                          <option key={room} value={room} disabled={Boolean(busyReason)}>
+                            {busyReason ? `${room} — Đã kín (${busyReason})` : `${room} (Trống)`}
+                          </option>
+                        );
+                      })}
                     </select>
+                    <span
+                      className={`mt-1 block text-[11px] font-normal ${
+                        freeRooms.length === 0 ? "font-semibold text-rose-600" : "text-slate-500"
+                      }`}
+                    >
+                      {freeRooms.length === 0
+                        ? `Cả 3 phòng đều đã có giáo viên đăng ký trong ${buoiLabel} ngày ${date}. Vui lòng chọn buổi hoặc ngày khác.`
+                        : bookedRoomMap.size > 0
+                          ? `${buoiLabel}: còn ${freeRooms.length}/${roomList.length} phòng trống (${freeRooms.join(", ")}).`
+                          : `${buoiLabel}: cả ${roomList.length} phòng đều đang trống.`}
+                    </span>
                   </label>
                 </>
               ) : (

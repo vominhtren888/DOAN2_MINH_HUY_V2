@@ -157,8 +157,8 @@ export default async function TrangDatGiaoVien() {
           <p className="mt-1 flex items-start gap-1.5 text-sm text-slate-500">
             <Info className="mt-0.5 size-4 shrink-0 text-slate-400" aria-hidden="true" />
             <span>
-              Chỉ hiển thị học viên bạn đang phụ trách và đã kích hoạt học phí. Cập nhật số liệu DAT lũy kế theo báo cáo
-              của trường để đối chiếu và tự động tính trạng thái hoàn thành.
+              Chỉ hiển thị học viên bạn đang phụ trách và đã kích hoạt học phí. Mọi số liệu DAT nhập thêm sẽ tự động
+              <strong> cộng dồn</strong> vào tiến độ hiện có của học viên (không ghi đè số cũ).
             </span>
           </p>
         </div>

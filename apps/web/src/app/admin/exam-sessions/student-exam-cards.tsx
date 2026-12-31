@@ -2,8 +2,17 @@
 
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useState } from "react";
-import { CalendarClock, CheckCircle2, ClipboardCheck, Lock, MapPin, User, XCircle } from "lucide-react";
+import { CalendarClock, CheckCircle2, ClipboardCheck, Lock, MapPin, Search, User, XCircle } from "lucide-react";
 import { day, type KetQuaThi, type LoaiKyThi, tenLoaiKyThi } from "@/lib/groupa";
+
+function boDau(s: string) {
+  return s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .toLowerCase();
+}
 
 export type StudentExamSquareItem = {
   registrationId: number;
@@ -66,7 +75,7 @@ export function LichThiHocVienGrid({ items }: { items: StudentExamSquareItem[] }
   }, [items]);
 
   const filtered = useMemo(() => {
-    const q = deferredSearch.trim().toLowerCase();
+    const q = boDau(deferredSearch.trim());
     return items.filter((item) => {
       const isAttended = item.attended || item.result !== null;
       if (attendedFilter === "ATTENDED" && !isAttended) return false;
@@ -75,9 +84,9 @@ export function LichThiHocVienGrid({ items }: { items: StudentExamSquareItem[] }
       if (studentFilter !== "ALL" && String(item.enrollmentId) !== studentFilter) return false;
       if (!q) return true;
       return (
-        item.studentName.toLowerCase().includes(q) ||
-        item.studentEmail.toLowerCase().includes(q) ||
-        item.classCode.toLowerCase().includes(q) ||
+        boDau(item.studentName).includes(q) ||
+        boDau(item.studentEmail).includes(q) ||
+        boDau(item.classCode).includes(q) ||
         item.examDate.slice(0, 10).includes(q)
       );
     });
@@ -187,7 +196,7 @@ export function LichThiHocVienGrid({ items }: { items: StudentExamSquareItem[] }
 
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="o-vuong-lich-thi">
-      <div className="space-y-3 border-b border-slate-100 pb-4">
+      <div className="sticky top-0 z-20 -mx-5 space-y-3 rounded-t-xl border-b border-slate-200 bg-white/95 px-5 pt-4 pb-3 backdrop-blur">
         <div>
           <h2 id="o-vuong-lich-thi" className="text-lg font-extrabold text-slate-900">
             Lịch thi từng học viên — Chọn học viên, đánh dấu Đã thi &amp; ghi kết quả ({filtered.length})
@@ -197,7 +206,7 @@ export function LichThiHocVienGrid({ items }: { items: StudentExamSquareItem[] }
           </p>
         </div>
 
-        {/* Bộ lọc: Trạng thái Đã thi / Chưa thi + Chọn học viên + Loại kỳ thi + Tìm kiếm */}
+        {/* Bộ lọc: Trạng thái Đã thi / Chưa thi + Tìm tên HV (không dấu) + Chọn học viên + Loại kỳ thi */}
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             {(
@@ -221,6 +230,17 @@ export function LichThiHocVienGrid({ items }: { items: StudentExamSquareItem[] }
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                aria-label="Tìm theo tên học viên"
+                placeholder="Tìm tên HV (có/không dấu), lớp, ngày..."
+                className="w-64 rounded-lg border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs focus:border-[#0279b8] focus:outline-none focus:ring-2 focus:ring-sky-100"
+              />
+            </div>
             <select
               value={studentFilter}
               onChange={(e) => handleStudentDropdownChange(e.target.value)}
@@ -244,13 +264,6 @@ export function LichThiHocVienGrid({ items }: { items: StudentExamSquareItem[] }
               <option value="GRADUATION">Thi tốt nghiệp</option>
               <option value="LICENSING">Thi sát hạch</option>
             </select>
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm tên HV, khóa, ngày..."
-              className="w-48 rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
-            />
           </div>
         </div>
       </div>
