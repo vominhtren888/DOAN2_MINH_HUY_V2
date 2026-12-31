@@ -1,11 +1,24 @@
 import type { Transmission } from "./api";
 import type { Schedule } from "./practice";
 
+export type RetakeClassSummary = {
+  id: number;
+  code: string;
+  name: string;
+  startDate: string;
+  endDate: string | null;
+  status: string;
+};
+
 export type Overview = {
   id: number;
   status: string;
   enrolledAt: string;
   class: { code: string; name: string; startDate: string; endDate: string | null } | null;
+  retakeClass?: RetakeClassSummary | null;
+  retakeKind?: "GRADUATION" | "LICENSING" | null;
+  retakeReason?: "FAILED" | "INELIGIBLE" | null;
+  retakeAssignedAt?: string | null;
   registration: { course: { licenseClassCode: string; transmission: Transmission } };
   teacher: string | null;
   nextSchedule: Pick<Schedule, "id" | "startsAt" | "endsAt" | "content" | "status" | "teacher" | "vehicle"> | null;

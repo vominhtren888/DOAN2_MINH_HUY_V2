@@ -34,10 +34,9 @@ import {
   chuDenHan,
   day,
 } from "@/lib/groupa";
-import { tinhTrangThaiThi, type RetakeReason } from "@/lib/exam-progression";
+import { tinhTrangThaiThi } from "@/lib/exam-progression";
 import { type BuoiLyThuyet, type Schedule, slot } from "@/lib/practice";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
-import { supabaseServer } from "@/lib/supabase";
 import { type Overview, percent } from "@/lib/student";
 import { tenTrangThai } from "@/components/student/status";
 
@@ -112,26 +111,13 @@ export default async function BangDieuKhienHocVien() {
   });
   const datOf = new Map(dat.map((d) => [d.id, d.dat]));
   const primaryCourse = courses[0];
-  let primaryRetakeClass: { id: number; code: string } | null = null;
-  let primaryRetakeReason: RetakeReason | null = null;
-  if (primaryCourse) {
-    const sb = await supabaseServer();
-    const { data: enrRow } = await sb
-      .from("ghi_danh")
-      .select("retakeClassId, retakeReason" as never)
-      .eq("id", primaryCourse.id)
-      .maybeSingle();
-    const typedEnr = enrRow as { retakeClassId?: number | null; retakeReason?: string | null } | null;
-    const rcId = typedEnr?.retakeClassId ?? null;
-    primaryRetakeReason =
-      typedEnr?.retakeReason === "INELIGIBLE" || typedEnr?.retakeReason === "FAILED"
-        ? typedEnr.retakeReason
-        : null;
-    if (rcId) {
-      const { data: clsRow } = await sb.from("lop_hoc").select("id, code").eq("id", rcId).maybeSingle();
-      if (clsRow) primaryRetakeClass = { id: Number(clsRow.id), code: String(clsRow.code) };
-    }
-  }
+  const primaryRetakeClass = primaryCourse?.retakeClass
+    ? { id: primaryCourse.retakeClass.id, code: primaryCourse.retakeClass.code }
+    : null;
+  const primaryRetakeReason =
+    primaryCourse?.retakeReason === "INELIGIBLE" || primaryCourse?.retakeReason === "FAILED"
+      ? primaryCourse.retakeReason
+      : null;
   const primaryDat = primaryCourse ? datOf.get(primaryCourse.id) : undefined;
   const primaryElig = primaryCourse ? eligOf.get(primaryCourse.id) : undefined;
   const primaryFee = fees[0];
@@ -273,7 +259,20 @@ export default async function BangDieuKhienHocVien() {
                 <User className="size-4 text-slate-400" aria-hidden="true" />
                 Giáo viên: <strong className="text-slate-800">{primaryCourse?.teacher ?? "Chưa phân công"}</strong>
               </span>
-              {primaryCourse?.class ? (
+              {primaryCourse?.retakeClass ? (
+                <>
+                  <span className="inline-flex items-center gap-1.5">
+                    <BookOpen className="size-4 text-[#0279b8]" aria-hidden="true" />
+                    Khóa mới: <strong className="text-slate-800">{primaryCourse.retakeClass.name}</strong> (KG{" "}
+                    {date(primaryCourse.retakeClass.startDate)})
+                  </span>
+                  {primaryCourse.class ? (
+                    <span className="inline-flex items-center gap-1.5 text-slate-500">
+                      Khóa cũ: <strong className="font-semibold text-slate-600">{primaryCourse.class.name}</strong>
+                    </span>
+                  ) : null}
+                </>
+              ) : primaryCourse?.class ? (
                 <span className="inline-flex items-center gap-1.5">
                   <BookOpen className="size-4 text-slate-400" aria-hidden="true" />
                   Lớp: <strong className="text-slate-800">{primaryCourse.class.name}</strong> (KG {date(primaryCourse.class.startDate)})
