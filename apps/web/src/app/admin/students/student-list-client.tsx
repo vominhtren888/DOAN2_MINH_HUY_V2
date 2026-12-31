@@ -216,6 +216,15 @@ export function DanhSachHocVienTheoKhoa({
     );
   }
 
+  function mismatchedRetakeCourses(r: StudentListRow): OpenCourseOption[] {
+    return courses.filter(
+      (c) =>
+        c.status !== "COMPLETED" &&
+        c.id !== r.classId &&
+        (c.licenseClassCode !== r.licenseClassCode || c.transmission !== r.transmission),
+    );
+  }
+
   function openRetake(r: StudentListRow) {
     setEditing(null);
     setResetting(null);
@@ -315,13 +324,20 @@ export function DanhSachHocVienTheoKhoa({
       if (!res.ok) {
         setFeedback({ text: data?.message ?? "Không ghép được học viên vào khóa mới.", err: true });
       } else {
-        setFeedback({
-          text: `Đã thêm ${retaking.name} vào khóa ${data?.courseCode ?? "mới"} để thi lại chung (chỉ thi chung, không học lại)${
-            (data?.scheduledCount ?? 0) > 0 ? " và tự động xếp vào kỳ thi đã mở." : ". Hệ thống sẽ tự xếp khi tạo kỳ thi cho khóa."
-          }`,
-        });
-        setRetaking(null);
-        router.refresh();
+        const skippedReasons = Array.isArray(data?.skipped)
+          ? (data.skipped as { reason?: string }[]).map((s) => s.reason).filter(Boolean)
+          : [];
+        if ((data?.assignedCount ?? 0) === 0 && skippedReasons.length > 0) {
+          setFeedback({ text: skippedReasons.join("; "), err: true });
+        } else {
+          setFeedback({
+            text: `Đã thêm ${retaking.name} vào khóa ${data?.courseCode ?? "mới"} để thi lại chung (chỉ thi chung, không học lại)${
+              (data?.scheduledCount ?? 0) > 0 ? " và tự động xếp vào kỳ thi đã mở." : ". Hệ thống sẽ tự xếp khi tạo kỳ thi cho khóa."
+            }${skippedReasons.length > 0 ? ` · Lưu ý: ${skippedReasons.join("; ")}` : ""}`,
+          });
+          setRetaking(null);
+          router.refresh();
+        }
       }
     } catch {
       setFeedback({ text: "Lỗi kết nối máy chủ.", err: true });
@@ -700,6 +716,12 @@ export function DanhSachHocVienTheoKhoa({
       {retaking ? (() => {
         const candidates = matchingRetakeSessions(retaking);
         const courseCandidates = matchingRetakeCourses(retaking);
+        const mismatchedCandidates = mismatchedRetakeCourses(retaking);
+        const selectedCourseObj = courses.find((c) => String(c.id) === retakeCourseId) ?? null;
+        const selectedCourseMismatch =
+          selectedCourseObj !== null &&
+          (selectedCourseObj.licenseClassCode !== retaking.licenseClassCode ||
+            selectedCourseObj.transmission !== retaking.transmission);
         const kindLabel = retaking.exam.retakeKind ? tenLoaiKyThi[retaking.exam.retakeKind] : "";
         return (
           <form onSubmit={saveRetake} className="space-y-4 rounded-xl border-2 border-amber-500 bg-amber-50/60 p-5 shadow-sm print:hidden">
@@ -718,31 +740,57 @@ export function DanhSachHocVienTheoKhoa({
             {/* Cách 1: Ghép vào khóa mới (kể cả khi chưa tạo kỳ thi cho khóa đó) */}
             <div className="rounded-lg border border-amber-300 bg-white p-3.5">
               <p className="text-xs font-extrabold text-slate-900">Cách 1 (Khuyên dùng): Thêm vào khóa mới để thi chung</p>
-              {courseCandidates.length > 0 ? (
-                <div className="mt-2 flex flex-wrap items-end gap-3">
-                  <label className="block flex-1 text-xs font-semibold text-slate-700">
-                    Chọn khóa mới cùng hạng &amp; hộp số
-                    <select
-                      value={retakeCourseId}
-                      onChange={(e) => setRetakeCourseId(e.target.value)}
-                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal"
+              {courseCandidates.length > 0 || mismatchedCandidates.length > 0 ? (
+                <div className="mt-2 space-y-2">
+                  <div className="flex flex-wrap items-end gap-3">
+                    <label className="block flex-1 text-xs font-semibold text-slate-700">
+                      Chọn khóa mới (bắt buộc cùng hạng &amp; hộp số)
+                      <select
+                        value={retakeCourseId}
+                        onChange={(e) => setRetakeCourseId(e.target.value)}
+                        className={`mt-1 block w-full rounded-lg border bg-white px-3 py-2 text-sm font-normal ${
+                          selectedCourseMismatch ? "border-rose-500 ring-1 ring-rose-300" : "border-slate-300"
+                        }`}
+                      >
+                        {courseCandidates.length > 0 ? (
+                          <optgroup label="Đúng hạng & hộp số (hợp lệ)">
+                            {courseCandidates.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.code} — {c.name}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ) : null}
+                        {mismatchedCandidates.length > 0 ? (
+                          <optgroup label="Khác hạng / hộp số (không hợp lệ — sẽ bị chặn)">
+                            {mismatchedCandidates.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                [Sai hạng] {c.code} — {c.name} (Hạng {c.licenseClassCode}{" "}
+                                {c.transmission === "AUTO" ? "Số tự động" : "Số sàn"})
+                              </option>
+                            ))}
+                          </optgroup>
+                        ) : null}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={busy || !retakeCourseId}
+                      onClick={saveRetakeCourse}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0279b8] px-4 py-2 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50"
                     >
-                      {courseCandidates.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.code} — {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button
-                    type="button"
-                    disabled={busy || !retakeCourseId}
-                    onClick={saveRetakeCourse}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0279b8] px-4 py-2 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50"
-                  >
-                    <CalendarClock className="size-3.5" aria-hidden="true" />
-                    {busy ? "Đang ghép..." : "Thêm vào khóa mới (Chỉ thi chung)"}
-                  </button>
+                      <CalendarClock className="size-3.5" aria-hidden="true" />
+                      {busy ? "Đang ghép..." : "Thêm vào khóa mới (Chỉ thi chung)"}
+                    </button>
+                  </div>
+                  {selectedCourseMismatch && selectedCourseObj ? (
+                    <p className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">
+                      Sai hạng khóa học: Học viên thuộc hạng {retaking.licenseClassCode} ({retaking.transmissionLabel}),
+                      khóa <strong>{selectedCourseObj.code}</strong> là hạng {selectedCourseObj.licenseClassCode} (
+                      {selectedCourseObj.transmission === "AUTO" ? "Số tự động" : "Số sàn"}). Khóa sau bắt buộc phải
+                      trùng hạng bằng và hộp số với khóa trước.
+                    </p>
+                  ) : null}
                 </div>
               ) : (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">

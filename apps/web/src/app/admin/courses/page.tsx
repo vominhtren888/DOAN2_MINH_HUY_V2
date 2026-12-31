@@ -1,9 +1,11 @@
 import { yeuCauDangNhap } from "@/lib/session";
 import { supabaseServer } from "@/lib/supabase";
+import { parseTeacherSpecialty } from "@/lib/teacher-specialty";
 import {
   type CourseItem,
   type CourseStatus,
   type CourseStudentItem,
+  type CourseTeacherOption,
   type RetakeCandidateItem,
   QuanLyKhoaHocClient,
 } from "./courses-client";
@@ -12,13 +14,17 @@ export default async function Page() {
   await yeuCauDangNhap("ADMIN");
   const sb = await supabaseServer();
 
-  // Tối ưu hiệu năng: tải khóa học, ghi_danh gọn nhẹ + danh sách học viên chờ/đang ghép thi lại
-  const [coursesRes, enrollmentsRes, coursesMetaRes, examRegsRes] = await Promise.all([
+  // Tối ưu hiệu năng: tải khóa học, giáo viên, ghi_danh gọn nhẹ + danh sách học viên chờ/đang ghép thi lại
+  const [coursesRes, teachersRes, enrollmentsRes, coursesMetaRes, examRegsRes] = await Promise.all([
     sb
       .from("lop_hoc")
-      .select("id, code, name, licenseClassCode, transmission, maxSlots, regOpenDate, regCloseDate, startDate, endDate, status")
+      .select("id, code, name, licenseClassCode, transmission, maxSlots, regOpenDate, regCloseDate, startDate, endDate, status, teacherId")
       .order("startDate", { ascending: false })
       .order("code", { ascending: true }),
+    sb
+      .from("ho_so_giao_vien")
+      .select("id, note, nguoi_dung(name, email, isActive)")
+      .order("id", { ascending: true }),
     sb
       .from("ghi_danh")
       .select(
@@ -30,6 +36,31 @@ export default async function Page() {
       .from("dang_ky_du_thi")
       .select("enrollmentId, result, theoryResult, saHinhResult, status, ky_thi!inner(kind, examDate)"),
   ]);
+
+  type TeacherDbRow = {
+    id: number;
+    note: string | null;
+    nguoi_dung:
+      | { name: string | null; email: string | null; isActive: boolean | null }
+      | { name: string | null; email: string | null; isActive: boolean | null }[]
+      | null;
+  };
+  const teachers: CourseTeacherOption[] = ((teachersRes.data ?? []) as unknown as TeacherDbRow[])
+    .map((t) => {
+      const usr = Array.isArray(t.nguoi_dung) ? t.nguoi_dung[0] : t.nguoi_dung;
+      const spec = parseTeacherSpecialty(t.note);
+      return {
+        id: Number(t.id),
+        name: String(usr?.name ?? `GV #${t.id}`),
+        email: String(usr?.email ?? ""),
+        isActive: usr?.isActive !== false,
+        note: t.note ?? null,
+        licenseClassCode: spec.licenseClassCode,
+        transmission: spec.transmission,
+      };
+    })
+    .filter((t) => t.isActive);
+  const teacherNameById = new Map<number, string>(teachers.map((t) => [t.id, t.name]));
 
   type CourseRow = {
     id: number;
@@ -43,12 +74,14 @@ export default async function Page() {
     startDate: string | null;
     endDate: string | null;
     status: string | null;
+    teacherId?: number | null;
   };
-  const courses: CourseItem[] = ((coursesRes.data ?? []) as CourseRow[]).map((c) => {
+  const courses: CourseItem[] = ((coursesRes.data ?? []) as unknown as CourseRow[]).map((c) => {
     const start = String(c.startDate ?? "2026-12-16").slice(0, 10);
     const end = String(c.endDate ?? start).slice(0, 10);
     const regOpen = String(c.regOpenDate ?? `${start.slice(0, 7)}-01`).slice(0, 10);
     const regClose = String(c.regCloseDate ?? `${start.slice(0, 7)}-15`).slice(0, 10);
+    const tId = c.teacherId ? Number(c.teacherId) : null;
     return {
       id: c.id,
       code: c.code,
@@ -61,6 +94,8 @@ export default async function Page() {
       startDate: start,
       endDate: end,
       status: (c.status ?? "OPEN") as CourseStatus,
+      teacherId: tId,
+      teacherName: tId ? (teacherNameById.get(tId) ?? null) : null,
     };
   });
 
@@ -171,5 +206,12 @@ export default async function Page() {
     })
     .sort((a, b) => Number(Boolean(a.retakeClassId)) - Number(Boolean(b.retakeClassId)) || a.studentName.localeCompare(b.studentName, "vi"));
 
-  return <QuanLyKhoaHocClient courses={courses} students={students} retakeCandidates={retakeCandidates} />;
+  return (
+    <QuanLyKhoaHocClient
+      courses={courses}
+      students={students}
+      teachers={teachers}
+      retakeCandidates={retakeCandidates}
+    />
+  );
 }

@@ -1834,6 +1834,7 @@ export type Database = {
           regOpenDate: string | null
           startDate: string
           status: string
+          teacherId: number | null
           transmission: Database["public"]["Enums"]["Transmission"]
           updatedAt: string
         }
@@ -1851,6 +1852,7 @@ export type Database = {
           regOpenDate?: string | null
           startDate: string
           status?: string
+          teacherId?: number | null
           transmission?: Database["public"]["Enums"]["Transmission"]
           updatedAt?: string
         }
@@ -1867,6 +1869,7 @@ export type Database = {
           regOpenDate?: string | null
           startDate?: string
           status?: string
+          teacherId?: number | null
           transmission?: Database["public"]["Enums"]["Transmission"]
           updatedAt?: string
         }
@@ -3848,6 +3851,7 @@ export type Database = {
           regOpenDate: string | null
           startDate: string
           status: string
+          teacherId: number | null
           transmission: Database["public"]["Enums"]["Transmission"]
           updatedAt: string
         }

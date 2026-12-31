@@ -151,6 +151,28 @@ export function DanhSachThiTruotClient({
     );
   }, [movingRows, targetCourses]);
 
+  const incompatibleCoursesForMove = useMemo(() => {
+    if (movingRows.length === 0) return [];
+    const lic = movingRows[0].licenseClassCode;
+    const tx = movingRows[0].transmission;
+    const origSet = new Set(movingRows.map((r) => r.originalClassId).filter((v): v is number => v !== null));
+    return targetCourses.filter(
+      (c) => (c.licenseClassCode !== lic || c.transmission !== tx) && !origSet.has(c.id),
+    );
+  }, [movingRows, targetCourses]);
+
+  const selectedTargetCourse = useMemo(
+    () => targetCourses.find((c) => String(c.id) === targetClassId) ?? null,
+    [targetCourses, targetClassId],
+  );
+  const targetRankMismatch = useMemo(() => {
+    if (!selectedTargetCourse || movingRows.length === 0) return false;
+    return (
+      selectedTargetCourse.licenseClassCode !== movingRows[0].licenseClassCode ||
+      selectedTargetCourse.transmission !== movingRows[0].transmission
+    );
+  }, [selectedTargetCourse, movingRows]);
+
   function applySearch(e?: React.FormEvent) {
     e?.preventDefault();
     setApplied(draft);
@@ -208,10 +230,16 @@ export function DanhSachThiTruotClient({
         setFeedback({ type: "err", text: data?.message ?? "Không thể chuyển học viên vào khóa mới." });
       } else {
         const courseCode = data?.courseCode ?? "mới";
-        const errSuffix =
-          Array.isArray(data?.errors) && data.errors.length > 0 ? ` · Lưu ý: ${data.errors.join("; ")}` : "";
+        const skippedReasons = Array.isArray(data?.skipped)
+          ? (data.skipped as { reason?: string }[]).map((s) => s.reason).filter(Boolean)
+          : [];
+        const errNotes = [
+          ...skippedReasons,
+          ...(Array.isArray(data?.errors) ? (data.errors as string[]) : []),
+        ];
+        const errSuffix = errNotes.length > 0 ? ` · Bị từ chối: ${errNotes.join("; ")}` : "";
         setFeedback({
-          type: "ok",
+          type: errNotes.length > 0 && (data?.assignedCount ?? 0) === 0 ? "err" : "ok",
           text: `Đã chuyển ${data?.assignedCount ?? 0} học viên vào khóa ${courseCode}${
             (data?.scheduledCount ?? 0) > 0
               ? ` (tự xếp ${data.scheduledCount} lượt vào kỳ thi đã mở của khóa, bảo lưu phần đã Đạt).`
@@ -416,31 +444,57 @@ export function DanhSachThiTruotClient({
             Học viên:{" "}
             <strong>{movingRows.map((r) => r.studentName).join(", ")}</strong>. Hồ sơ khóa gốc được giữ nguyên; học viên thi trượt sẽ được <strong>bảo lưu phần đã Đạt và chỉ thi lại phần rớt</strong> (không học lại); học viên thiếu 4 ĐK cần hoàn thành đủ 100% trước ngày thi khóa mới.
           </p>
-          {compatibleCoursesForMove.length > 0 ? (
-            <div className="mt-3 flex flex-wrap items-end gap-3">
-              <label className="block flex-1 text-xs font-bold text-slate-800">
-                Chọn khóa mới mở / đang học hiện tại (cùng hạng &amp; hộp số)
-                <select
-                  value={targetClassId}
-                  onChange={(e) => setTargetClassId(e.target.value)}
-                  className="mt-1 block w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm font-normal"
+          {compatibleCoursesForMove.length > 0 || incompatibleCoursesForMove.length > 0 ? (
+            <div className="mt-3 space-y-2">
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="block flex-1 text-xs font-bold text-slate-800">
+                  Chọn khóa mới mở / đang học hiện tại (bắt buộc trùng hạng &amp; hộp số)
+                  <select
+                    value={targetClassId}
+                    onChange={(e) => setTargetClassId(e.target.value)}
+                    className={`mt-1 block w-full rounded-lg border bg-white px-3 py-2 text-sm font-normal ${
+                      targetRankMismatch ? "border-rose-500 ring-1 ring-rose-300" : "border-amber-300"
+                    }`}
+                  >
+                    {compatibleCoursesForMove.length > 0 ? (
+                      <optgroup label="Đúng hạng & hộp số (hợp lệ)">
+                        {compatibleCoursesForMove.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.code} — {c.name} ({COURSE_STATUS_VI[c.status] ?? c.status} · KG {fmtVn(c.startDate)})
+                          </option>
+                        ))}
+                      </optgroup>
+                    ) : null}
+                    {incompatibleCoursesForMove.length > 0 ? (
+                      <optgroup label="Khác hạng / hộp số (không hợp lệ — sẽ bị chặn)">
+                        {incompatibleCoursesForMove.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            [Sai hạng] {c.code} — {c.name} ({COMBO_LABEL(c.licenseClassCode, c.transmission)})
+                          </option>
+                        ))}
+                      </optgroup>
+                    ) : null}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  disabled={busy || !targetClassId}
+                  onClick={confirmMove}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-amber-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-amber-700 disabled:opacity-50"
                 >
-                  {compatibleCoursesForMove.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.code} — {c.name} ({COURSE_STATUS_VI[c.status] ?? c.status} · KG {fmtVn(c.startDate)})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                type="button"
-                disabled={busy || !targetClassId}
-                onClick={confirmMove}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-amber-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-amber-700 disabled:opacity-50"
-              >
-                <ArrowRightLeft className="size-3.5" />
-                {busy ? "Đang chuyển..." : "Xác nhận chuyển vào khóa mới"}
-              </button>
+                  <ArrowRightLeft className="size-3.5" />
+                  {busy ? "Đang chuyển..." : "Xác nhận chuyển vào khóa mới"}
+                </button>
+              </div>
+              {targetRankMismatch && selectedTargetCourse ? (
+                <p className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">
+                  Sai hạng khóa học: Học viên thuộc hạng{" "}
+                  {COMBO_LABEL(movingRows[0].licenseClassCode, movingRows[0].transmission)}, còn khóa{" "}
+                  <strong>{selectedTargetCourse.code}</strong> là hạng{" "}
+                  {COMBO_LABEL(selectedTargetCourse.licenseClassCode, selectedTargetCourse.transmission)}. Khóa sau bắt
+                  buộc phải trùng hạng bằng và hộp số với khóa trước (hệ thống sẽ chặn nếu bấm xác nhận).
+                </p>
+              ) : null}
             </div>
           ) : (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-white px-3.5 py-2.5 text-xs text-slate-700">

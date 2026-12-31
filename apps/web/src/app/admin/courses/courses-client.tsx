@@ -17,6 +17,8 @@ export type CourseItem = {
   startDate: string;
   endDate: string;
   status: CourseStatus;
+  teacherId?: number | null;
+  teacherName?: string | null;
 };
 
 export type CourseStudentItem = {
@@ -67,6 +69,9 @@ export type CourseTeacherOption = {
   name: string;
   email: string;
   isActive: boolean;
+  note?: string | null;
+  licenseClassCode?: "B" | "C1" | null;
+  transmission?: "AUTO" | "MANUAL" | null;
 };
 
 export type RetakeCandidateItem = {
@@ -121,6 +126,7 @@ const defaultMonthDates = (year: number, month: number) => {
 export function QuanLyKhoaHocClient({
   courses,
   students,
+  teachers = [],
   retakeCandidates = [],
 }: {
   courses: CourseItem[];
@@ -140,6 +146,7 @@ export function QuanLyKhoaHocClient({
   const [fCode, setFCode] = useState("");
   const [fName, setFName] = useState("");
   const [fCombo, setFCombo] = useState<"B-AUTO" | "B-MANUAL" | "C1-MANUAL">("B-AUTO");
+  const [fTeacherId, setFTeacherId] = useState("");
   const [fMaxSlots, setFMaxSlots] = useState(30);
   const [fRegOpen, setFRegOpen] = useState(initDates.regOpenDate);
   const [fRegClose, setFRegClose] = useState(initDates.regCloseDate);
@@ -177,6 +184,25 @@ export function QuanLyKhoaHocClient({
       (rc) => rc.licenseClassCode === lic && rc.transmission === tx && !rc.retakeClassId,
     );
   }, [retakeCandidates, fCombo]);
+
+  const { matchingTeachers, mismatchedTeachers } = useMemo(() => {
+    const [lic, tx] = fCombo.split("-") as ["B" | "C1", "AUTO" | "MANUAL"];
+    const active = teachers.filter((t) => t.isActive);
+    return {
+      matchingTeachers: active.filter((t) => t.licenseClassCode === lic && t.transmission === tx),
+      mismatchedTeachers: active.filter((t) => t.licenseClassCode !== lic || t.transmission !== tx),
+    };
+  }, [teachers, fCombo]);
+
+  const selectedTeacherObj = useMemo(
+    () => teachers.find((t) => String(t.id) === fTeacherId) ?? null,
+    [teachers, fTeacherId],
+  );
+  const selectedTeacherMismatch = useMemo(() => {
+    if (!selectedTeacherObj) return false;
+    const [lic, tx] = fCombo.split("-") as ["B" | "C1", "AUTO" | "MANUAL"];
+    return selectedTeacherObj.licenseClassCode !== lic || selectedTeacherObj.transmission !== tx;
+  }, [selectedTeacherObj, fCombo]);
 
   const matchingRetakeForModal = useMemo(() => {
     if (!retakeTargetCourse) return [];
@@ -225,6 +251,10 @@ export function QuanLyKhoaHocClient({
     setFCode(`K${String(yr).slice(-2)}${String(mo).padStart(2, "0")}-B-AUTO`);
     setFName(`Khóa ${String(mo).padStart(2, "0")}/${yr} - Hạng B Tự động`);
     setFCombo("B-AUTO");
+    const firstBAuto = teachers.find(
+      (t) => t.isActive && t.licenseClassCode === "B" && t.transmission === "AUTO",
+    );
+    setFTeacherId(firstBAuto ? String(firstBAuto.id) : "");
     setFMaxSlots(30);
     setFRegOpen(d.regOpenDate);
     setFRegClose(d.regCloseDate);
@@ -241,6 +271,7 @@ export function QuanLyKhoaHocClient({
     setFCode(c.code);
     setFName(c.name);
     setFCombo(c.licenseClassCode === "C1" ? "C1-MANUAL" : c.transmission === "AUTO" ? "B-AUTO" : "B-MANUAL");
+    setFTeacherId(c.teacherId ? String(c.teacherId) : "");
     setFMaxSlots(c.maxSlots);
     setFRegOpen(c.regOpenDate.slice(0, 10));
     setFRegClose(c.regCloseDate.slice(0, 10));
@@ -266,6 +297,7 @@ export function QuanLyKhoaHocClient({
           name: fName.trim(),
           licenseClassCode,
           transmission,
+          ...(fTeacherId ? { teacherId: Number(fTeacherId) } : {}),
           maxSlots: Number(fMaxSlots),
           regOpenDate: fRegOpen,
           regCloseDate: fRegClose,
@@ -280,14 +312,26 @@ export function QuanLyKhoaHocClient({
         setFormErr(data.message ?? "Không lưu được khóa học.");
       } else {
         setShowForm(false);
-        const rr = data.retakeResult as { assignedCount?: number; scheduledCount?: number } | null | undefined;
+        const rr = data.retakeResult as
+          | { assignedCount?: number; scheduledCount?: number; skipped?: { reason?: string }[]; error?: string }
+          | null
+          | undefined;
+        const skippedReasons = Array.isArray(rr?.skipped)
+          ? rr.skipped.map((s) => s.reason).filter(Boolean)
+          : [];
         const retakeSuffix =
           rr && (rr.assignedCount ?? 0) > 0
             ? ` Đã thêm ${rr.assignedCount} học viên thi lại (chỉ thi chung, không học lại).`
             : "";
+        const errSuffix = [
+          ...(rr?.error ? [rr.error] : []),
+          ...skippedReasons,
+        ].join("; ");
         setBannerMsg({
-          type: "ok",
-          text: editingId ? `Đã cập nhật khóa ${data.code}.` : `Đã tạo mới khóa ${data.code}.${retakeSuffix}`,
+          type: errSuffix && (!rr || (rr.assignedCount ?? 0) === 0) ? "err" : "ok",
+          text: editingId
+            ? `Đã cập nhật khóa ${data.code}.`
+            : `Đã tạo mới khóa ${data.code}.${retakeSuffix}${errSuffix ? ` Lưu ý: ${errSuffix}` : ""}`,
         });
         setSelectedRetakeIds([]);
         router.refresh();
@@ -334,11 +378,15 @@ export function QuanLyKhoaHocClient({
       if (!res.ok) {
         setBannerMsg({ type: "err", text: data.message ?? "Không thêm được học viên thi lại." });
       } else {
+        const skippedReasons = Array.isArray(data?.skipped)
+          ? (data.skipped as { reason?: string }[]).map((s) => s.reason).filter(Boolean)
+          : [];
+        const errSuffix = skippedReasons.length > 0 ? ` · Bị từ chối: ${skippedReasons.join("; ")}` : "";
         setBannerMsg({
-          type: "ok",
+          type: (data.assignedCount ?? 0) === 0 && skippedReasons.length > 0 ? "err" : "ok",
           text: `Đã thêm ${data.assignedCount ?? 0} học viên thi lại vào khóa ${retakeTargetCourse.code} (chỉ thi chung, không học lại)${
             (data.scheduledCount ?? 0) > 0 ? ` — tự xếp ${data.scheduledCount} lượt vào kỳ thi đã mở.` : " — sẽ tự xếp khi tạo kỳ thi cho khóa."
-          }`,
+          }${errSuffix}`,
         });
         setRetakeTargetCourse(null);
         setModalRetakeIds([]);
@@ -424,13 +472,59 @@ export function QuanLyKhoaHocClient({
               Hạng bằng &amp; Hộp số *
               <select
                 value={fCombo}
-                onChange={(e) => setFCombo(e.target.value as "B-AUTO" | "B-MANUAL" | "C1-MANUAL")}
+                onChange={(e) => {
+                  const next = e.target.value as "B-AUTO" | "B-MANUAL" | "C1-MANUAL";
+                  setFCombo(next);
+                  setSelectedRetakeIds([]);
+                  const [lic, tx] = next.split("-") as ["B" | "C1", "AUTO" | "MANUAL"];
+                  const firstMatch = teachers.find(
+                    (t) => t.isActive && t.licenseClassCode === lic && t.transmission === tx,
+                  );
+                  setFTeacherId(firstMatch ? String(firstMatch.id) : "");
+                }}
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
               >
                 <option value="B-AUTO">Hạng B — Số tự động</option>
                 <option value="B-MANUAL">Hạng B — Số sàn</option>
                 <option value="C1-MANUAL">Hạng C1 — Số sàn</option>
               </select>
+            </label>
+
+            <label className="block text-sm font-semibold sm:col-span-2">
+              Giáo viên phụ trách (đúng hạng &amp; hộp số) *
+              <select
+                required={!editingId}
+                value={fTeacherId}
+                onChange={(e) => setFTeacherId(e.target.value)}
+                className={`mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm font-normal ${
+                  selectedTeacherMismatch ? "border-rose-500 ring-1 ring-rose-300" : "border-slate-300"
+                }`}
+              >
+                <option value="">-- Chọn giáo viên phụ trách --</option>
+                {matchingTeachers.length > 0 ? (
+                  <optgroup label="Đúng hạng & hộp số (hợp lệ)">
+                    {matchingTeachers.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} ({t.note || "Đúng chuyên môn"})
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
+                {mismatchedTeachers.length > 0 ? (
+                  <optgroup label="Khác hạng / hộp số (không hợp lệ — sẽ bị chặn)">
+                    {mismatchedTeachers.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        [Sai chuyên môn] {t.name} ({t.note || "Chưa rõ hạng"})
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
+              </select>
+              {selectedTeacherMismatch && selectedTeacherObj ? (
+                <span className="mt-1 block text-xs font-semibold text-rose-700">
+                  Giáo viên {selectedTeacherObj.name} ({selectedTeacherObj.note || "chưa rõ hạng"}) không khớp với hạng khóa học đang chọn. Hệ thống sẽ từ chối khi lưu.
+                </span>
+              ) : null}
             </label>
 
             <label className="block text-sm font-semibold">
@@ -601,6 +695,7 @@ export function QuanLyKhoaHocClient({
               <tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-600">
                 <th className="p-2.5">Mã &amp; Tên khóa</th>
                 <th className="p-2.5">Hạng bằng</th>
+                <th className="p-2.5">GV phụ trách</th>
                 <th className="p-2.5">Đợt ĐK (01→15)</th>
                 <th className="p-2.5">Đào tạo (3 tháng)</th>
                 <th className="p-2.5">Chỉ tiêu</th>
@@ -637,6 +732,13 @@ export function QuanLyKhoaHocClient({
                     </td>
                     <td className="p-2.5 text-xs font-semibold text-slate-700">
                       {CLASS_COMBO_LABEL(c.licenseClassCode, c.transmission)}
+                    </td>
+                    <td className="p-2.5 text-xs text-slate-700">
+                      {c.teacherName ? (
+                        <span className="font-semibold text-slate-800">{c.teacherName}</span>
+                      ) : (
+                        <span className="text-slate-400">Chưa gán</span>
+                      )}
                     </td>
                     <td className="p-2.5 text-xs text-slate-700">
                       {fmtDate(c.regOpenDate)} → {fmtDate(c.regCloseDate)}
@@ -705,7 +807,7 @@ export function QuanLyKhoaHocClient({
               })}
               {visibleCourses.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-6 text-center text-slate-500">
+                  <td colSpan={8} className="p-6 text-center text-slate-500">
                     Không tìm thấy khóa học nào phù hợp.
                   </td>
                 </tr>

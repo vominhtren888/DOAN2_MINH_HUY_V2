@@ -75,13 +75,38 @@ export async function POST(req: Request) {
     }
   }
 
+  const skippedList = Array.isArray(skipped)
+    ? (skipped as { enrollmentId?: number; reason?: string }[])
+    : [];
+  const totalAssigned = assignedCount + deferredCount;
+
+  if (totalAssigned === 0 && (skippedList.length > 0 || deferErrors.length > 0)) {
+    const firstReason =
+      skippedList.map((s) => s.reason).find(Boolean) ??
+      deferErrors[0] ??
+      "Không thể chuyển học viên do không cùng hạng bằng hoặc hộp số với khóa đích.";
+    return NextResponse.json(
+      {
+        ok: false,
+        message: firstReason,
+        assignedCount: 0,
+        deferredCount: 0,
+        scheduledCount: 0,
+        courseCode: targetCourseCode,
+        skipped: skippedList,
+        errors: deferErrors,
+      },
+      { status: 400 },
+    );
+  }
+
   return NextResponse.json({
     ok: true,
-    assignedCount: assignedCount + deferredCount,
+    assignedCount: totalAssigned,
     deferredCount,
     scheduledCount,
     courseCode: targetCourseCode,
-    skipped,
+    skipped: skippedList,
     errors: deferErrors,
   });
 }
