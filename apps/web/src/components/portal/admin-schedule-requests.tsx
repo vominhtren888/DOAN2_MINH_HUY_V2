@@ -56,6 +56,9 @@ function TheDonDangKy({
   const [checking, setChecking] = useState(false);
   const [checkResult, setCheckResult] = useState<ScheduleRequestCheckResult | null>(null);
   const [selectedRoom, setSelectedRoom] = useState<string>(req.requestedRoom ?? "");
+  const [onlineMeetingUrl, setOnlineMeetingUrl] = useState<string>(
+    layLinkPhongOnline(PHONG_HOC_ONLINE) ?? "https://meet.google.com/minhhuy-online",
+  );
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>(
     req.requestedVehicle ? String(req.requestedVehicle.id) : "",
   );
@@ -107,10 +110,14 @@ function TheDonDangKy({
     };
     if (req.sessionType === "THEORY") {
       if (!selectedRoom) {
-        setError("Vui lòng chọn phòng học trống trước khi duyệt.");
+        setError("Vui lòng chọn phòng học trống (hoặc tạo phòng Học Online khi hết phòng) trước khi duyệt.");
         return;
       }
       payload.room = selectedRoom;
+      if (selectedRoom === PHONG_HOC_ONLINE) {
+        payload.meetingUrl =
+          onlineMeetingUrl.trim() || layLinkPhongOnline(PHONG_HOC_ONLINE) || "https://meet.google.com/minhhuy-online";
+      }
     } else {
       if (!selectedVehicleId) {
         setError("Vui lòng chọn xe tập lái rảnh trước khi duyệt.");
@@ -368,12 +375,12 @@ function TheDonDangKy({
           {req.sessionType === "THEORY" ? (
             <div>
               {checkResult.availableRooms.length === 0 ? (
-                <div role="status" className="mb-3 rounded-lg border border-sky-300 bg-sky-50 p-3 text-xs text-sky-950">
+                <div role="status" className="mb-3 rounded-lg border-2 border-sky-400 bg-sky-50 p-3 text-xs text-sky-950">
                   <p className="text-sm font-bold text-sky-900">
-                    Hết 3 phòng học trực tiếp trong khung giờ này — Có thể mở lớp Học Online
+                    Hết cả 3 phòng (101, 102, 103) trong buổi này — Bắt buộc tạo phòng Học Online
                   </p>
                   <p className="mt-1 text-sky-800">
-                    Bạn có thể chọn <strong>Học Online (Google Meet)</strong> bên dưới để vẫn duyệt lịch cho lớp, hoặc bấm <strong>Không duyệt</strong> nếu muốn từ chối.
+                    Cả 3 phòng đều đã có giáo viên đăng ký. Vui lòng tạo/xác nhận <strong>phòng Học Online (Google Meet)</strong> bên dưới để duyệt lịch cho lớp, hoặc bấm <strong>Không duyệt</strong>.
                   </p>
                 </div>
               ) : null}
@@ -420,14 +427,14 @@ function TheDonDangKy({
                 ))}
               </div>
               {checkResult.availableRooms.length === 0 ? (
-                <label
-                  className={`mt-2.5 flex cursor-pointer flex-col rounded-lg border-2 p-2.5 text-xs transition-colors ${
+                <div
+                  className={`mt-2.5 flex flex-col gap-2 rounded-lg border-2 p-3 text-xs transition-colors ${
                     selectedRoom === PHONG_HOC_ONLINE
                       ? "border-sky-600 bg-sky-50 text-sky-950"
-                      : "border-slate-200 bg-white text-slate-800 hover:border-sky-300"
+                      : "border-slate-200 bg-white text-slate-800"
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <label className="flex cursor-pointer items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5 font-bold">
                       <input
                         type="radio"
@@ -436,16 +443,23 @@ function TheDonDangKy({
                         checked={selectedRoom === PHONG_HOC_ONLINE}
                         onChange={() => setSelectedRoom(PHONG_HOC_ONLINE)}
                       />
-                      Mở lớp Học Online (Google Meet)
+                      Tạo phòng Học Online (Bắt buộc khi hết 3 phòng)
                     </span>
                     <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-800">
-                      Dự phòng khi hết phòng
+                      Online
                     </span>
-                  </div>
-                  <span className="mt-1 font-mono text-[11px] text-sky-700">
-                    {layLinkPhongOnline(PHONG_HOC_ONLINE)}
-                  </span>
-                </label>
+                  </label>
+                  <label className="block text-[11px] font-semibold text-sky-900">
+                    Link phòng học Online (Google Meet / Zoom)
+                    <input
+                      type="url"
+                      value={onlineMeetingUrl}
+                      onChange={(e) => setOnlineMeetingUrl(e.target.value)}
+                      placeholder="https://meet.google.com/..."
+                      className="mt-1 block w-full rounded-md border border-sky-300 bg-white px-2.5 py-1.5 font-mono text-xs font-normal text-slate-900 focus:border-sky-600 focus:outline-none"
+                    />
+                  </label>
+                </div>
               ) : null}
             </div>
           ) : (
@@ -532,8 +546,11 @@ function TheDonDangKy({
               type="button"
               disabled={
                 submitting !== null ||
-                !checkResult.canApprove ||
-                (req.sessionType === "THEORY" ? !selectedRoom : !selectedVehicleId)
+                checkResult.teacherConflicts.length > 0 ||
+                checkResult.targetConflicts.length > 0 ||
+                (req.sessionType === "THEORY"
+                  ? !selectedRoom || (checkResult.availableRooms.length === 0 && selectedRoom !== PHONG_HOC_ONLINE)
+                  : !selectedVehicleId || !checkResult.canApprove)
               }
               onClick={() => void handleApprove()}
               className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-2xs hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"

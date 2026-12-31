@@ -36,6 +36,16 @@ AS $$
   END
 $$;
 
+CREATE OR REPLACE FUNCTION public.la_phong_online_du_phong(p_room text)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+SET search_path TO ''
+AS $$
+  SELECT lower(btrim(coalesce(p_room, ''))) LIKE 'học online%'
+      OR lower(btrim(coalesce(p_room, ''))) LIKE 'hoc online%'
+$$;
+
 CREATE OR REPLACE FUNCTION public.phong_lt_xung_dot_buoi(
   p_room text,
   p_starts timestamp without time zone,
@@ -61,7 +71,8 @@ AS $$
     FROM public.lich_ly_thuyet lt
     JOIN public.lop_hoc cl ON cl.id = lt."classId"
     CROSS JOIN target t
-    WHERE lt.status <> 'CANCELLED'
+    WHERE NOT public.la_phong_online_du_phong(p_room)
+      AND lt.status <> 'CANCELLED'
       AND (p_exclude_lt_id IS NULL OR lt.id <> p_exclude_lt_id)
       AND lt.room IS NOT NULL
       AND public.chuan_hoa_phong_lt(lt.room) = t.room_key
@@ -80,7 +91,8 @@ AS $$
     JOIN public.ho_so_giao_vien gv ON gv.id = rq."teacherId"
     JOIN public.nguoi_dung u ON u.id = gv."userId"
     CROSS JOIN target t
-    WHERE rq."sessionType" = 'THEORY'
+    WHERE NOT public.la_phong_online_du_phong(p_room)
+      AND rq."sessionType" = 'THEORY'
       AND rq.status = 'PENDING'
       AND (p_exclude_req_id IS NULL OR rq.id <> p_exclude_req_id)
       AND rq."requestedRoom" IS NOT NULL
@@ -290,8 +302,10 @@ BEGIN
     PERFORM public.kiem_khoa_dang_hoat_dong(v_class_id, v_start, v_end);
     SELECT code || ' - ' || name INTO v_target_label FROM public.lop_hoc WHERE id = v_class_id;
 
-    IF v_room IS NOT NULL AND public.chuan_hoa_phong_lt(v_room) NOT IN ('phòng online 101', 'phòng online 102', 'phòng online 103') THEN
-      PERFORM public.loi('Phòng học dự kiến không thuộc danh sách phòng quy định');
+    IF v_room IS NOT NULL
+       AND NOT public.la_phong_online_du_phong(v_room)
+       AND public.chuan_hoa_phong_lt(v_room) NOT IN ('phòng online 101', 'phòng online 102', 'phòng online 103') THEN
+      PERFORM public.loi('Phòng học dự kiến không thuộc danh sách phòng quy định (101, 102, 103 hoặc Học Online)');
     END IF;
 
     v_vn_date := ((v_start AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Ho_Chi_Minh')::date;
@@ -301,33 +315,43 @@ BEGIN
     FROM unnest(ARRAY['Phòng Online 101', 'Phòng Online 102', 'Phòng Online 103']) AS rm
     WHERE public.phong_lt_xung_dot_buoi(rm, v_start, v_end) IS NULL;
 
-    IF v_room IS NOT NULL THEN
-      v_room_conflict := public.phong_lt_xung_dot_buoi(v_room, v_start, v_end);
-      IF v_room_conflict IS NOT NULL THEN
+    IF v_free_rooms IS NULL THEN
+      -- Hết cả 3 phòng 101/102/103 trong buổi -> bắt buộc phải dùng/tạo phòng Học Online
+      IF v_room IS NULL OR NOT public.la_phong_online_du_phong(v_room) THEN
         PERFORM public.loi(
           format(
-            '%s đã được đăng ký trong %s ngày %s (%s). %s',
-            v_room,
+            'Cả 3 phòng (101, 102, 103) đều đã có giáo viên đăng ký trong %s ngày %s. Bắt buộc phải chọn tạo phòng Học Online.',
             public.ten_buoi_vn(v_buoi),
-            to_char(v_vn_date, 'DD/MM/YYYY'),
-            v_room_conflict,
-            CASE
-              WHEN v_free_rooms IS NOT NULL THEN 'Vui lòng chọn phòng trống khác: ' || v_free_rooms || '.'
-              ELSE 'Hiện cả 3 phòng đều đã kín buổi này, vui lòng chọn buổi hoặc ngày khác.'
-            END
+            to_char(v_vn_date, 'DD/MM/YYYY')
           ),
           '23505'
         );
       END IF;
-    ELSIF v_free_rooms IS NULL THEN
+    ELSIF public.la_phong_online_du_phong(v_room) THEN
+      -- Vẫn còn phòng trống -> phải chọn phòng trống trước, chưa được mở phòng Online
       PERFORM public.loi(
         format(
-          'Cả 3 phòng (101, 102, 103) đều đã có giáo viên đăng ký trong %s ngày %s. Vui lòng chọn buổi hoặc ngày khác.',
+          'Vẫn còn phòng trống trong %s ngày %s (%s). Vui lòng đăng ký phòng trống trước khi tạo phòng Học Online.',
           public.ten_buoi_vn(v_buoi),
-          to_char(v_vn_date, 'DD/MM/YYYY')
-        ),
-        '23505'
+          to_char(v_vn_date, 'DD/MM/YYYY'),
+          v_free_rooms
+        )
       );
+    ELSIF v_room IS NOT NULL THEN
+      v_room_conflict := public.phong_lt_xung_dot_buoi(v_room, v_start, v_end);
+      IF v_room_conflict IS NOT NULL THEN
+        PERFORM public.loi(
+          format(
+            '%s đã được đăng ký trong %s ngày %s (%s). Vui lòng chọn phòng trống khác: %s.',
+            v_room,
+            public.ten_buoi_vn(v_buoi),
+            to_char(v_vn_date, 'DD/MM/YYYY'),
+            v_room_conflict,
+            v_free_rooms
+          ),
+          '23505'
+        );
+      END IF;
     END IF;
   ELSE
     v_enrollment_id := nullif(btrim(coalesce(p->>'enrollmentId', '')), '')::integer;
@@ -539,7 +563,6 @@ BEGIN
       r.status = 'PENDING'
       AND jsonb_array_length(v_teacher_conflicts) = 0
       AND jsonb_array_length(v_target_conflicts) = 0
-      AND jsonb_array_length(v_available_rooms) > 0
     );
   ELSE
     SELECT k."licenseClassCode", k.transmission, e."classId", e.status::text, public.ho_so_da_kich_hoat(e."registrationId")
@@ -718,12 +741,19 @@ BEGIN
 
   IF r."sessionType" = 'THEORY' THEN
     PERFORM public.kiem_khoa_dang_hoat_dong(r."classId", r."startsAt", r."endsAt");
-    v_room := public.ten_phong_online_lt(nullif(btrim(coalesce(p->>'room', r."requestedRoom", '')), ''));
-    IF v_room IS NULL THEN PERFORM public.loi('Vui lòng chọn phòng học trống trước khi duyệt'); END IF;
+    v_room := nullif(btrim(coalesce(p->>'room', r."requestedRoom", '')), '');
+    IF v_room IS NULL THEN PERFORM public.loi('Vui lòng chọn phòng học trống (hoặc tạo phòng Học Online khi hết phòng) trước khi duyệt'); END IF;
 
-    v_room_conflict := public.phong_lt_xung_dot_buoi(v_room, r."startsAt", r."endsAt", r.id, NULL);
-    IF v_room_conflict IS NOT NULL THEN
-      PERFORM public.loi(format('Phòng %s đã được xếp/đăng ký trong buổi này (%s). Vui lòng chọn phòng trống khác.', v_room, v_room_conflict), '23505');
+    IF public.la_phong_online_du_phong(v_room) THEN
+      v_room := 'Học Online';
+      v_meeting_url := coalesce(nullif(btrim(coalesce(p->>'meetingUrl', '')), ''), 'https://meet.google.com/minhhuy-online');
+    ELSE
+      v_room := public.ten_phong_online_lt(v_room);
+      v_room_conflict := public.phong_lt_xung_dot_buoi(v_room, r."startsAt", r."endsAt", r.id, NULL);
+      IF v_room_conflict IS NOT NULL THEN
+        PERFORM public.loi(format('Phòng %s đã được xếp/đăng ký trong buổi này (%s). Vui lòng chọn phòng trống khác hoặc tạo phòng Học Online nếu đã hết phòng.', v_room, v_room_conflict), '23505');
+      END IF;
+      v_meeting_url := coalesce(nullif(btrim(coalesce(p->>'meetingUrl', '')), ''), public.link_phong_online_lt(v_room));
     END IF;
 
     SELECT id INTO v_conflict FROM public.lich_ly_thuyet
@@ -735,7 +765,6 @@ BEGIN
     IF FOUND THEN PERFORM public.loi('Học viên trong lớp đã có lịch Thực hành #' || v_conflict.id || ' trùng khung giờ', '23505'); END IF;
 
     SELECT code, name INTO v_class_code, v_class_name FROM public.lop_hoc WHERE id = r."classId";
-    v_meeting_url := public.link_phong_online_lt(v_room);
     v_content := coalesce(r."teacherNote", 'Lý thuyết ' || v_class_code);
 
     INSERT INTO public.lich_ly_thuyet ("classId", "teacherId", "startsAt", "endsAt", room, "meetingUrl", content, status, "createdById")

@@ -23,7 +23,9 @@ import {
   chuanHoaMaPhong,
   ghepGioVietNam,
   laKhungGioChayDemIso,
+  layLinkPhongOnline,
   ngayVietNam,
+  PHONG_HOC_ONLINE,
   PHONG_LY_THUYET_CO_DINH,
   type LoaiBuoiDay,
   type TeacherScheduleOptions,
@@ -106,6 +108,9 @@ export function KhuVucDangKyLichDay({
 
   const [enrollmentId, setEnrollmentId] = useState<string>(() => String(courseEnrollments[0]?.id ?? ""));
   const [requestedRoom, setRequestedRoom] = useState<string>("");
+  const [onlineMeetingUrl, setOnlineMeetingUrl] = useState<string>(
+    layLinkPhongOnline(PHONG_HOC_ONLINE) ?? "https://meet.google.com/minhhuy-online",
+  );
   const [requestedVehicleId, setRequestedVehicleId] = useState<string>("");
   const [date, setDate] = useState<string>(defaultDateYmd);
   const [startTime, setStartTime] = useState<string>("08:00");
@@ -236,13 +241,22 @@ export function KhuVucDangKyLichDay({
         setError("Vui lòng chọn lớp học cho buổi lý thuyết.");
         return;
       }
-      const effectiveRoom = selectedRoomBusyReason ? "" : requestedRoom;
-      if (!effectiveRoom && freeRooms.length === 0) {
-        setError(`Cả 3 phòng đều đã kín trong ${buoiLabel} ngày ${date}. Vui lòng chọn buổi hoặc ngày khác.`);
-        return;
-      }
+      const allRoomsFull = freeRooms.length === 0;
+      const effectiveRoom = allRoomsFull
+        ? PHONG_HOC_ONLINE
+        : selectedRoomBusyReason
+          ? ""
+          : requestedRoom;
       payload.classId = Number(classId);
       payload.requestedRoom = effectiveRoom || null;
+      if (allRoomsFull) {
+        const meetLink =
+          onlineMeetingUrl.trim() || layLinkPhongOnline(PHONG_HOC_ONLINE) || "https://meet.google.com/minhhuy-online";
+        const baseNote = teacherNote.trim();
+        payload.teacherNote = baseNote
+          ? `${baseNote} | Link Online: ${meetLink}`
+          : `Tạo phòng Học Online (hết 3 phòng 101/102/103): ${meetLink}`;
+      }
     } else {
       const targetEnrId = selectedEnrollment?.id ?? (enrollmentId ? Number(enrollmentId) : null);
       if (!targetEnrId) {
@@ -397,39 +411,65 @@ export function KhuVucDangKyLichDay({
                       </span>
                     ) : null}
                   </label>
-                  <label className="block text-sm font-semibold text-slate-800">
-                    Phòng học dự kiến (tùy chọn — mỗi phòng 1 GV / buổi)
-                    <select
-                      value={selectedRoomBusyReason ? "" : requestedRoom}
-                      onChange={(e) => setRequestedRoom(e.target.value)}
-                      className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900 focus:border-[#0279b8] focus:outline-none"
-                    >
-                      <option value="">
-                        {freeRooms.length
-                          ? `Để Admin xếp trong ${freeRooms.length} phòng trống còn lại`
-                          : `Hết phòng trống (${buoiLabel})`}
-                      </option>
-                      {roomList.map((room) => {
-                        const busyReason = bookedRoomMap.get(chuanHoaMaPhong(room));
-                        return (
-                          <option key={room} value={room} disabled={Boolean(busyReason)}>
-                            {busyReason ? `${room} — Đã kín (${busyReason})` : `${room} (Trống)`}
+                  <div className="block text-sm font-semibold text-slate-800">
+                    <label className="block">
+                      Phòng học dự kiến (mỗi phòng 1 GV / buổi)
+                      <select
+                        value={
+                          freeRooms.length === 0
+                            ? PHONG_HOC_ONLINE
+                            : selectedRoomBusyReason
+                              ? ""
+                              : requestedRoom
+                        }
+                        onChange={(e) => setRequestedRoom(e.target.value)}
+                        className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900 focus:border-[#0279b8] focus:outline-none"
+                      >
+                        {freeRooms.length > 0 ? (
+                          <option value="">
+                            Để Admin xếp trong {freeRooms.length} phòng trống còn lại
                           </option>
-                        );
-                      })}
-                    </select>
-                    <span
-                      className={`mt-1 block text-[11px] font-normal ${
-                        freeRooms.length === 0 ? "font-semibold text-rose-600" : "text-slate-500"
-                      }`}
-                    >
-                      {freeRooms.length === 0
-                        ? `Cả 3 phòng đều đã có giáo viên đăng ký trong ${buoiLabel} ngày ${date}. Vui lòng chọn buổi hoặc ngày khác.`
-                        : bookedRoomMap.size > 0
-                          ? `${buoiLabel}: còn ${freeRooms.length}/${roomList.length} phòng trống (${freeRooms.join(", ")}).`
+                        ) : null}
+                        {roomList.map((room) => {
+                          const busyReason = bookedRoomMap.get(chuanHoaMaPhong(room));
+                          return (
+                            <option key={room} value={room} disabled={Boolean(busyReason)}>
+                              {busyReason ? `${room} — Đã kín (${busyReason})` : `${room} (Trống)`}
+                            </option>
+                          );
+                        })}
+                        <option value={PHONG_HOC_ONLINE} disabled={freeRooms.length > 0}>
+                          {freeRooms.length === 0
+                            ? `${PHONG_HOC_ONLINE} (Bắt buộc — hết cả 3 phòng)`
+                            : `${PHONG_HOC_ONLINE} (Chỉ mở khi hết cả 3 phòng)`}
+                        </option>
+                      </select>
+                    </label>
+                    {freeRooms.length === 0 ? (
+                      <div className="mt-2 rounded-lg border border-sky-300 bg-sky-50 p-2.5 text-xs font-normal text-sky-950">
+                        <p className="font-bold text-sky-900">
+                          Cả 3 phòng (101, 102, 103) đều đã kín trong {buoiLabel} ngày {date} — Bắt buộc tạo phòng Học Online.
+                        </p>
+                        <label className="mt-1.5 block font-semibold text-sky-900">
+                          Link phòng Học Online (Google Meet / Zoom)
+                          <input
+                            type="url"
+                            required
+                            value={onlineMeetingUrl}
+                            onChange={(e) => setOnlineMeetingUrl(e.target.value)}
+                            placeholder="https://meet.google.com/..."
+                            className="mt-1 block w-full rounded-md border border-sky-300 bg-white px-2.5 py-1.5 font-mono text-xs font-normal text-slate-900 focus:border-[#0279b8] focus:outline-none"
+                          />
+                        </label>
+                      </div>
+                    ) : (
+                      <span className="mt-1 block text-[11px] font-normal text-slate-500">
+                        {bookedRoomMap.size > 0
+                          ? `${buoiLabel}: còn ${freeRooms.length}/${roomList.length} phòng trống (${freeRooms.join(", ")}). Đã kín không được đăng ký lại.`
                           : `${buoiLabel}: cả ${roomList.length} phòng đều đang trống.`}
-                    </span>
-                  </label>
+                      </span>
+                    )}
+                  </div>
                 </>
               ) : (
                 <>
