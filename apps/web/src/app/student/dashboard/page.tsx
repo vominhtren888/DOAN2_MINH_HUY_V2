@@ -102,10 +102,11 @@ export default async function BangDieuKhienHocVien() {
 
   const eligOf = new Map(eligRows.map((x) => [x.enrollmentId, x.eligibility]));
   const warns = exams.flatMap((e) => {
+    const elig = eligOf.get(e.enrollmentId) ?? e.eligibility;
     const days = soNgayDen(e.session.tuitionDueDate);
     const level = mucDenHan(days);
-    return e.status === "PENDING" && e.eligibility && !e.eligibility.tuition.ok && e.eligibility.tuition.debt > 0 && level
-      ? [{ e, days, level }]
+    return e.status === "PENDING" && elig && !elig.tuition.ok && elig.tuition.debt > 0 && level
+      ? [{ e, debt: elig.tuition.debt, days, level }]
       : [];
   });
   const datOf = new Map(dat.map((d) => [d.id, d.dat]));
@@ -217,7 +218,7 @@ export default async function BangDieuKhienHocVien() {
   return (
     <div className="space-y-6">
       {/* Banner cảnh báo công nợ học phí nếu có */}
-      {warns.map(({ e, days, level }) => (
+      {warns.map(({ e, debt, days, level }) => (
         <Link
           key={e.id}
           href="/student/payments"
@@ -226,7 +227,7 @@ export default async function BangDieuKhienHocVien() {
         >
           <AlertTriangle className="size-5 shrink-0" aria-hidden="true" />
           <span>
-            Bạn còn nợ học phí {e.eligibility!.tuition.debt.toLocaleString("vi-VN")}đ (hạn hoàn tất trước{" "}
+            Bạn còn nợ học phí {debt.toLocaleString("vi-VN")}đ (hạn hoàn tất trước{" "}
             {day(e.session.tuitionDueDate)}: {chuDenHan(days)}). Vui lòng hoàn tất toàn bộ học phí.
           </span>
         </Link>

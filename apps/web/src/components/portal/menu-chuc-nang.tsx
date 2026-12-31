@@ -151,7 +151,7 @@ export function MenuChucNang({
             <li key={item.href} className="shrink-0">
               <Link
                 href={item.href}
-                prefetch
+                prefetch={false}
                 aria-current={mo ? "page" : undefined}
                 className={`flex items-center gap-2 whitespace-nowrap rounded-lg border-l-[3px] px-3 py-2 text-sm font-medium transition-colors ${
                   mo
@@ -213,7 +213,7 @@ export function MenuChucNang({
                       <li key={item.href}>
                         <Link
                           href={item.href}
-                          prefetch
+                          prefetch={false}
                           onMouseEnter={() => router.prefetch(item.href)}
                           onFocus={() => router.prefetch(item.href)}
                           aria-current={mo ? "page" : undefined}

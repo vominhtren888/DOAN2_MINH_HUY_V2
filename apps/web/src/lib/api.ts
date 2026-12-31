@@ -65,14 +65,25 @@ export type Post = PostSummary & { content: string };
 
 export type Faq = { id: number; group: string; question: string; answer: string };
 
+// Tái sử dụng một client anon dùng chung thay vì tạo mới ở mỗi lần cache miss
+let anonClient: ReturnType<typeof createClient> | null = null;
+function layAnonClient() {
+  if (!anonClient) {
+    anonClient = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      { auth: { persistSession: false, autoRefreshToken: false } },
+    );
+  }
+  return anonClient;
+}
+
 // Dữ liệu công khai đọc qua bảng ánh xạ bằng RPC/view cong_khai_* (khách anon, không cần đăng nhập).
 // CHỈ dữ liệu công khai đi qua đây: khóa anon, không cookie, nên cache dùng chung cho mọi người là an toàn.
 async function docMoi(route: string): Promise<unknown> {
   const [p, q = ""] = route.split("?");
   try {
-    return await chayRoute(
-      createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false } }),
-      "GET", p, new URLSearchParams(q), undefined);
+    return await chayRoute(layAnonClient(), "GET", p, new URLSearchParams(q), undefined);
   } catch (e) {
     // 404 trả null: lớp lỗi không qua được ranh giới "use cache"
     if (e instanceof LoiHttp && e.status === 404) return null;
@@ -80,10 +91,10 @@ async function docMoi(route: string): Promise<unknown> {
   }
 }
 
-// Route Handler xóa tag này khi nhân viên lưu; sửa thẳng trong database thì sau tối đa khoảng 1 phút mới thấy.
+// Route Handler xóa tag "cong-khai" ngay khi nhân viên lưu; giữ cache lâu hơn để giảm cold miss trên Vercel.
 async function docCache(route: string) {
   "use cache";
-  cacheLife({ stale: 60, revalidate: 60, expire: 300 });
+  cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   cacheTag("cong-khai");
   return docMoi(route);
 }
