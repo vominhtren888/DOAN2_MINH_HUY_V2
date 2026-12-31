@@ -1,7 +1,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { tinhTrangThaiThi, type ExamRegSummary } from "@/lib/exam-progression";
-import { day, type KetQuaThi, type KyThi, type LoaiKyThi, tenLoaiKyThi, type TrangThaiHoSo } from "@/lib/groupa";
+import { missingEligibilityLabels, tinhTrangThaiThi, type ExamRegSummary, type RetakeReason } from "@/lib/exam-progression";
+import { day, type DieuKienDuThi, type KetQuaThi, type KyThi, type LoaiKyThi, tenLoaiKyThi, type TrangThaiHoSo } from "@/lib/groupa";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { supabaseServer } from "@/lib/supabase";
 import { FormKyThi } from "./exam-forms";
@@ -26,7 +26,7 @@ export default async function TrangKyThi() {
     sb
       .from("dang_ky_du_thi")
       .select(
-        "id, enrollmentId, status, attended, result, theoryResult, saHinhResult, ky_thi!inner(id, kind, licenseClassCode, examDate, location), ghi_danh!inner(status, retakeClassId, ho_so_hoc_vien(nguoi_dung(name, email)), lop_hoc!enrollments_classId_fkey(code))" as never,
+        "id, enrollmentId, status, attended, result, theoryResult, saHinhResult, ky_thi!inner(id, kind, classId, licenseClassCode, examDate, location), ghi_danh!inner(status, classId, retakeClassId, retakeReason, ho_so_hoc_vien(nguoi_dung(name, email)), lop_hoc!enrollments_classId_fkey(code, transmission))" as never,
       ),
     sb
       .from("lop_hoc")
@@ -35,14 +35,35 @@ export default async function TrangKyThi() {
       .order("code", { ascending: true }),
   ]);
 
-  type CourseOptRow = { id: number; code: string | null; name: string | null; licenseClassCode: string | null };
+  type CourseOptRow = {
+    id: number;
+    code: string | null;
+    name: string | null;
+    licenseClassCode: string | null;
+    transmission: string | null;
+    status: string | null;
+  };
   const courses = ((coursesRes.data ?? []) as CourseOptRow[]).map((c) => ({
     id: Number(c.id),
     code: String(c.code ?? ""),
     name: String(c.name ?? ""),
     licenseClassCode: String(c.licenseClassCode ?? "B"),
+    transmission: String(c.transmission ?? "MANUAL"),
+    status: String(c.status ?? "OPEN"),
   }));
   const courseCodeById = new Map<number, string>(courses.map((c) => [c.id, c.code]));
+
+  // Map ngày/địa điểm kỳ Thi sát hạch hiện có theo khóa (classId) để mặc định khi Admin chấm Đậu Tốt nghiệp
+  const licensingByClassId = new Map<number, { examDate: string; location: string | null }>();
+  for (const r of rows) {
+    if (r.kind === "LICENSING" && r.classId) {
+      const ymd = String(r.examDate ?? "").slice(0, 10);
+      const prev = licensingByClassId.get(Number(r.classId));
+      if (!prev || ymd >= prev.examDate) {
+        licensingByClassId.set(Number(r.classId), { examDate: ymd, location: r.location ?? null });
+      }
+    }
+  }
 
   type ExamRegRawRow = {
     id: number;
@@ -53,34 +74,61 @@ export default async function TrangKyThi() {
     theoryResult: string | null;
     saHinhResult: string | null;
     ky_thi:
-      | { id: number; kind: string; licenseClassCode: string | null; examDate: string | null; location?: string | null }
-      | { id: number; kind: string; licenseClassCode: string | null; examDate: string | null; location?: string | null }[]
+      | { id: number; kind: string; classId?: number | null; licenseClassCode: string | null; examDate: string | null; location?: string | null }
+      | { id: number; kind: string; classId?: number | null; licenseClassCode: string | null; examDate: string | null; location?: string | null }[]
       | null;
     ghi_danh:
       | {
           status: string | null;
+          classId?: number | null;
           retakeClassId?: number | null;
+          retakeReason?: string | null;
           ho_so_hoc_vien:
             | { nguoi_dung: { name: string | null; email: string | null } | { name: string | null; email: string | null }[] | null }
             | { nguoi_dung: { name: string | null; email: string | null } | { name: string | null; email: string | null }[] | null }[]
             | null;
-          lop_hoc: { code: string | null } | { code: string | null }[] | null;
+          lop_hoc: { code: string | null; transmission?: string | null } | { code: string | null; transmission?: string | null }[] | null;
         }
       | {
           status: string | null;
+          classId?: number | null;
           retakeClassId?: number | null;
+          retakeReason?: string | null;
           ho_so_hoc_vien:
             | { nguoi_dung: { name: string | null; email: string | null } | { name: string | null; email: string | null }[] | null }
             | { nguoi_dung: { name: string | null; email: string | null } | { name: string | null; email: string | null }[] | null }[]
             | null;
-          lop_hoc: { code: string | null } | { code: string | null }[] | null;
+          lop_hoc: { code: string | null; transmission?: string | null } | { code: string | null; transmission?: string | null }[] | null;
         }[]
       | null;
   };
   const examRegRows = (examRegsRes.data ?? []) as unknown as ExamRegRawRow[];
+
+  // Tải 1 lần batch trạng thái 4 điều kiện cho tất cả hồ sơ chưa chấm (chống N+1)
+  const ungradedEnrollIds = [
+    ...new Set(examRegRows.filter((r) => r.result === null && r.status === "APPROVED").map((r) => Number(r.enrollmentId))),
+  ];
+  let eligMap: Record<string, DieuKienDuThi> = {};
+  if (ungradedEnrollIds.length > 0) {
+    const { data: eligBatch } = await sb.rpc("kiem_tra_dieu_kien_danh_sach" as never, {
+      p_enrollment_ids: ungradedEnrollIds,
+    } as never);
+    if (eligBatch && typeof eligBatch === "object") {
+      eligMap = eligBatch as Record<string, DieuKienDuThi>;
+    }
+  }
+
   const byEnroll = new Map<
     number,
-    { name: string; classCode: string; retakeClassCode: string | null; licenseClassCode: string; enrollmentStatus: string; regs: ExamRegSummary[] }
+    {
+      name: string;
+      classCode: string;
+      retakeClassCode: string | null;
+      retakeReason: RetakeReason | null;
+      licenseClassCode: string;
+      enrollmentStatus: string;
+      regs: ExamRegSummary[];
+    }
   >();
   for (const r of examRegRows) {
     const ky = Array.isArray(r.ky_thi) ? r.ky_thi[0] : r.ky_thi;
@@ -93,6 +141,7 @@ export default async function TrangKyThi() {
       name: usr?.name ?? `HV #${r.enrollmentId}`,
       classCode: cls?.code ?? "",
       retakeClassCode: gd.retakeClassId ? (courseCodeById.get(Number(gd.retakeClassId)) ?? null) : null,
+      retakeReason: (gd.retakeReason === "INELIGIBLE" || gd.retakeReason === "FAILED" ? gd.retakeReason : null) as RetakeReason | null,
       licenseClassCode: String(ky.licenseClassCode ?? ""),
       enrollmentStatus: String(gd.status ?? ""),
       regs: [] as ExamRegSummary[],
@@ -111,13 +160,16 @@ export default async function TrangKyThi() {
 
   const waitingGradRetake: { id: number; name: string; classCode: string; retakeClassCode: string | null; licenseClassCode: string; parts: string | null }[] = [];
   const waitingLicRetake: { id: number; name: string; classCode: string; retakeClassCode: string | null; licenseClassCode: string }[] = [];
+  const waitingIneligible: { id: number; name: string; classCode: string; retakeClassCode: string | null; licenseClassCode: string }[] = [];
   for (const [id, info] of byEnroll.entries()) {
     const prog = tinhTrangThaiThi(
       info.regs,
       info.enrollmentStatus,
       info.retakeClassCode ? { id: 0, code: info.retakeClassCode } : null,
+      info.retakeReason,
     );
-    if (prog.retakeKind === "GRADUATION") waitingGradRetake.push({ id, ...info, parts: prog.retakePartsLabel });
+    if (prog.stage === "DEFERRED_INELIGIBLE") waitingIneligible.push({ id, ...info });
+    else if (prog.retakeKind === "GRADUATION") waitingGradRetake.push({ id, ...info, parts: prog.retakePartsLabel });
     else if (prog.retakeKind === "LICENSING") waitingLicRetake.push({ id, ...info });
   }
 
@@ -130,19 +182,24 @@ export default async function TrangKyThi() {
   }
 
   const studentExamItems: StudentExamSquareItem[] = examRegRows
-    .map((r) => {
+    .map((r): StudentExamSquareItem | null => {
       const ky = Array.isArray(r.ky_thi) ? r.ky_thi[0] : r.ky_thi;
       const gd = Array.isArray(r.ghi_danh) ? r.ghi_danh[0] : r.ghi_danh;
       if (!ky || !gd) return null;
       const hv = Array.isArray(gd.ho_so_hoc_vien) ? gd.ho_so_hoc_vien[0] : gd.ho_so_hoc_vien;
       const usr = hv ? (Array.isArray(hv.nguoi_dung) ? hv.nguoi_dung[0] : hv.nguoi_dung) : null;
       const cls = Array.isArray(gd.lop_hoc) ? gd.lop_hoc[0] : gd.lop_hoc;
+      const elig = eligMap[String(r.enrollmentId)] ?? null;
+      const sessionClassId = ky.classId ? Number(ky.classId) : gd.classId ? Number(gd.classId) : null;
+      const licInfo = sessionClassId ? licensingByClassId.get(sessionClassId) : undefined;
       return {
         registrationId: Number(r.id),
         enrollmentId: Number(r.enrollmentId),
         studentName: String(usr?.name ?? `HV #${r.enrollmentId}`),
         studentEmail: String(usr?.email ?? ""),
+        classId: gd.classId ? Number(gd.classId) : null,
         classCode: String(cls?.code ?? ""),
+        transmission: cls?.transmission ? String(cls.transmission) : null,
         sessionId: Number(ky.id),
         kind: ky.kind as LoaiKyThi,
         licenseClassCode: String(ky.licenseClassCode ?? ""),
@@ -154,6 +211,10 @@ export default async function TrangKyThi() {
         theoryResult: (r.theoryResult ?? null) as KetQuaThi | null,
         saHinhResult: (r.saHinhResult ?? null) as KetQuaThi | null,
         hasPassedGraduation: passedGradEnrollmentIds.has(Number(r.enrollmentId)),
+        allMet: r.result !== null ? true : r.status !== "APPROVED" ? false : (elig?.allMet ?? true),
+        missingLabels: r.result === null && r.status === "APPROVED" && elig && !elig.allMet ? missingEligibilityLabels(elig) : [],
+        existingLicensingDate: licInfo?.examDate ?? null,
+        existingLicensingLocation: licInfo?.location ?? null,
       };
     })
     .filter((x): x is StudentExamSquareItem => x !== null)
@@ -168,12 +229,26 @@ export default async function TrangKyThi() {
         </p>
       </div>
 
-      {waitingGradRetake.length > 0 || waitingLicRetake.length > 0 ? (
+      {waitingGradRetake.length > 0 || waitingLicRetake.length > 0 || waitingIneligible.length > 0 ? (
         <div className="rounded-xl border border-amber-300 bg-amber-50/80 p-4 text-sm text-amber-950 shadow-2xs">
           <p className="font-extrabold">
-            Học viên chờ dời / thi lại cùng khóa mới (chỉ thi chung, không cần học lại):
+            Học viên chờ dời / thi lại cùng khóa mới:
           </p>
           <ul className="mt-2 space-y-1 text-xs">
+            {waitingIneligible.length > 0 ? (
+              <li>
+                <strong>Dời khóa do chưa đủ 100% 4 điều kiện ({waitingIneligible.length}):</strong>{" "}
+                {waitingIneligible
+                  .map(
+                    (x) =>
+                      `${x.name} (${x.classCode || `Hạng ${x.licenseClassCode}`}${
+                        x.retakeClassCode ? ` → đã dời khóa ${x.retakeClassCode}` : " · chưa ghép khóa mới"
+                      })`,
+                  )
+                  .join(", ")}{" "}
+                — <em>cần hoàn thành đủ 4 điều kiện trước ngày thi khóa mới</em>.
+              </li>
+            ) : null}
             {waitingGradRetake.length > 0 ? (
               <li>
                 <strong>Chờ thi lại Tốt nghiệp ({waitingGradRetake.length}):</strong>{" "}
@@ -219,7 +294,7 @@ export default async function TrangKyThi() {
 
       <FormKyThi courses={courses} />
 
-      <LichThiHocVienGrid items={studentExamItems} />
+      <LichThiHocVienGrid items={studentExamItems} courses={courses} />
 
       {rows.length ? (
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">

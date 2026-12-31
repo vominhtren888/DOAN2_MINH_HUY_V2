@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { tenTrangThai } from "@/components/student/status";
 import { date, gearbox } from "@/lib/api";
-import { tinhTrangThaiThi } from "@/lib/exam-progression";
+import { tinhTrangThaiThi, type RetakeReason } from "@/lib/exam-progression";
 import type { DangKyThi } from "@/lib/groupa";
 import { layDuLieuXacThuc } from "@/lib/session";
 import { supabaseServer } from "@/lib/supabase";
@@ -14,12 +14,17 @@ export default async function KhoaHocHocVien() {
     supabaseServer(),
   ]);
   const retakeClassMap = new Map<number, { id: number; code: string }>();
+  const retakeReasonMap = new Map<number, RetakeReason | null>();
   if (rows.length > 0) {
     const { data: enrRows } = await sb
       .from("ghi_danh")
-      .select("id, retakeClassId" as never)
+      .select("id, retakeClassId, retakeReason" as never)
       .in("id", rows.map((r) => r.id));
-    const typedEnr = (enrRows ?? []) as unknown as { id: number; retakeClassId?: number | null }[];
+    const typedEnr = (enrRows ?? []) as unknown as {
+      id: number;
+      retakeClassId?: number | null;
+      retakeReason?: string | null;
+    }[];
     const rcIds = [...new Set(typedEnr.map((e) => e.retakeClassId).filter((v): v is number => Boolean(v)))];
     const codeById = new Map<number, string>();
     if (rcIds.length > 0) {
@@ -30,6 +35,10 @@ export default async function KhoaHocHocVien() {
       if (e.retakeClassId && codeById.has(Number(e.retakeClassId))) {
         retakeClassMap.set(Number(e.id), { id: Number(e.retakeClassId), code: codeById.get(Number(e.retakeClassId))! });
       }
+      retakeReasonMap.set(
+        Number(e.id),
+        e.retakeReason === "INELIGIBLE" || e.retakeReason === "FAILED" ? e.retakeReason : null,
+      );
     }
   }
   return (
@@ -52,6 +61,7 @@ export default async function KhoaHocHocVien() {
                 })),
               r.status,
               retakeClassMap.get(r.id) ?? null,
+              retakeReasonMap.get(r.id) ?? null,
             );
             return (
               <li key={r.id} className="space-y-1.5 rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">

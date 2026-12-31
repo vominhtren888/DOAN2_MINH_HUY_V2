@@ -22,7 +22,7 @@ export default async function Page() {
     sb
       .from("ghi_danh")
       .select(
-        "id, classId, status, registrationId, retakeClassId, retakeKind, ho_so_hoc_vien(nguoi_dung(name, email)), ho_so_dang_ky(courseId)" as never,
+        "id, classId, status, registrationId, retakeClassId, retakeKind, retakeReason, ho_so_hoc_vien(nguoi_dung(name, email)), ho_so_dang_ky(courseId)" as never,
       )
       .neq("status", "DROPPED"),
     sb.from("khoa_hoc").select("id, licenseClassCode, transmission"),
@@ -106,6 +106,7 @@ export default async function Page() {
     status: CourseStudentItem["status"];
     retakeClassId?: number | null;
     retakeKind?: "GRADUATION" | "LICENSING" | null;
+    retakeReason?: "FAILED" | "INELIGIBLE" | null;
     ho_so_hoc_vien:
       | { nguoi_dung: { name: string | null; email: string | null } | { name: string | null; email: string | null }[] | null }
       | { nguoi_dung: { name: string | null; email: string | null } | { name: string | null; email: string | null }[] | null }[]
@@ -162,6 +163,7 @@ export default async function Page() {
         licenseClassCode: (meta?.licenseClassCode === "C1" ? "C1" : "B") as "B" | "C1",
         transmission: (meta?.transmission === "AUTO" ? "AUTO" : "MANUAL") as "AUTO" | "MANUAL",
         retakeKind: e.retakeKind as "GRADUATION" | "LICENSING",
+        retakeReason: (e.retakeReason === "INELIGIBLE" ? "INELIGIBLE" : "FAILED") as "FAILED" | "INELIGIBLE",
         retakePartsLabel: failInfo?.parts ?? null,
         retakeClassId: e.retakeClassId ?? null,
         retakeClassCode: e.retakeClassId ? (courseCodeById.get(Number(e.retakeClassId)) ?? "") : null,

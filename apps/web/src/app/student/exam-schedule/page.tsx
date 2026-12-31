@@ -33,15 +33,23 @@ export default async function TrangLichThi({
   const focusDateYmd = sp.week && /^\d{4}-\d{2}-\d{2}$/.test(sp.week) ? sp.week : null;
   const initialTodayYmd = ngayVietNam(new Date());
 
-  // Đọc thông tin khóa mới ghép thi lại (nếu có) và trạng thái cấp bằng từ ghi_danh
+  // Đọc thông tin khóa mới ghép thi lại / lý do dời khóa (nếu có) và trạng thái cấp bằng từ ghi_danh
   const enrollmentIds = [...new Set([...rows.map((r) => r.enrollmentId), ...eligList.map((e) => e.enrollmentId)])];
-  const enrollmentMeta: Record<number, { status: string; retakeClassCode: string | null }> = {};
+  const enrollmentMeta: Record<
+    number,
+    { status: string; retakeClassCode: string | null; retakeReason: "FAILED" | "INELIGIBLE" | null }
+  > = {};
   if (enrollmentIds.length > 0) {
     const { data: enrRows } = await sb
       .from("ghi_danh")
-      .select("id, status, retakeClassId" as never)
+      .select("id, status, retakeClassId, retakeReason" as never)
       .in("id", enrollmentIds);
-    const typedEnr = (enrRows ?? []) as unknown as { id: number; status: string; retakeClassId?: number | null }[];
+    const typedEnr = (enrRows ?? []) as unknown as {
+      id: number;
+      status: string;
+      retakeClassId?: number | null;
+      retakeReason?: string | null;
+    }[];
     const retakeClassIds = [...new Set(typedEnr.map((e) => e.retakeClassId).filter((v): v is number => Boolean(v)))];
     const classCodeById = new Map<number, string>();
     if (retakeClassIds.length > 0) {
@@ -54,6 +62,8 @@ export default async function TrangLichThi({
       enrollmentMeta[Number(e.id)] = {
         status: String(e.status ?? ""),
         retakeClassCode: e.retakeClassId ? (classCodeById.get(Number(e.retakeClassId)) ?? null) : null,
+        retakeReason:
+          e.retakeReason === "INELIGIBLE" || e.retakeReason === "FAILED" ? e.retakeReason : null,
       };
     }
   }

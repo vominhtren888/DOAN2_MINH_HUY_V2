@@ -1,6 +1,6 @@
 import dynamic from "next/dynamic";
 import type { OpenCourseOption } from "@/components/portal/tao-hoc-vien-panel";
-import { tinhTrangThaiThi, type ExamRegSummary } from "@/lib/exam-progression";
+import { tinhTrangThaiThi, type ExamRegSummary, type RetakeReason } from "@/lib/exam-progression";
 import { gearbox } from "@/lib/format";
 import type { KetQuaThi, LoaiKyThi, TrangThaiHoSo } from "@/lib/groupa";
 import { yeuCauDangNhap } from "@/lib/session";
@@ -31,7 +31,7 @@ export default async function TrangQuanLyHocVien() {
     sb
       .from("ghi_danh")
       .select(
-        "id, status, classId, retakeClassId, retakeKind, registrationId, ho_so_hoc_vien(userId, nguoi_dung(id, name, email, isActive)), ho_so_dang_ky(id, phone, courseId), lop_hoc!enrollments_classId_fkey(id, code, name, status)" as never,
+        "id, status, classId, retakeClassId, retakeKind, retakeReason, registrationId, ho_so_hoc_vien(userId, nguoi_dung(id, name, email, isActive)), ho_so_dang_ky(id, phone, courseId), lop_hoc!enrollments_classId_fkey(id, code, name, status)" as never,
       )
       .order("id", { ascending: false }),
     sb.from("lop_hoc").select("id, code, name, licenseClassCode, transmission, maxSlots, status").order("startDate", { ascending: false }),
@@ -115,6 +115,7 @@ export default async function TrangQuanLyHocVien() {
     classId: number | null;
     retakeClassId?: number | null;
     retakeKind?: string | null;
+    retakeReason?: string | null;
     registrationId: number;
     ho_so_hoc_vien:
       | { userId: number; nguoi_dung: { id: number; name: string; email: string; isActive: boolean } | { id: number; name: string; email: string; isActive: boolean }[] | null }
@@ -149,10 +150,13 @@ export default async function TrangQuanLyHocVien() {
     const course = reg ? courseById.get(reg.courseId) : null;
     const cohort = extractCohort(cls ? { code: cls.code, name: cls.name } : null);
     const retakeClassCode = e.retakeClassId ? (classCodeById.get(Number(e.retakeClassId)) ?? null) : null;
+    const retakeReason: RetakeReason | null =
+      e.retakeReason === "INELIGIBLE" || e.retakeReason === "FAILED" ? e.retakeReason : null;
     const exam = tinhTrangThaiThi(
       regsByEnroll.get(e.id) ?? [],
       e.status,
       e.retakeClassId && retakeClassCode ? { id: Number(e.retakeClassId), code: retakeClassCode } : null,
+      retakeReason,
     );
     const hasPaid = paidRegIds.has(Number(e.registrationId));
     const isCompleted =

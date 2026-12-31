@@ -141,8 +141,8 @@ export function FormKyThi({ courses }: { courses: KhoaHocKyThi[] }) {
           <input name="note" maxLength={1000} className={field} />
         </label>
         <p className="rounded-md bg-sky-50 px-3 py-2 text-xs text-sky-800 sm:col-span-2">
-          Quy định: <strong>Thi sát hạch</strong> phải cách ngày <strong>Thi tốt nghiệp</strong> cùng hạng đúng{" "}
-          <strong>14 ngày</strong>. Khi tạo kỳ thi cho khóa, hệ thống sẽ tự gửi thông báo lịch thi cho toàn bộ học viên thuộc khóa và hiển thị trên Thời khóa biểu giáo viên phụ trách.
+          Quy định: <strong>Thi sát hạch</strong> mặc định cách ngày <strong>Thi tốt nghiệp</strong> cùng khóa{" "}
+          <strong>14 ngày</strong> (Admin có thể chỉnh ngày khi xác nhận Đậu Tốt nghiệp). Khi tạo kỳ thi cho khóa, hệ thống sẽ tự gửi thông báo lịch thi cho học viên thuộc khóa &amp; học viên đã ghép thi lại/dời thi, và hiển thị trên Thời khóa biểu giáo viên phụ trách.
         </p>
         <p role="alert" className="text-sm font-semibold text-stop empty:hidden sm:col-span-2">
           {error}

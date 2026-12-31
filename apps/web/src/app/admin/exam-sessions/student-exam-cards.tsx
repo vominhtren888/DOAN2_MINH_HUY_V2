@@ -2,8 +2,27 @@
 
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useState } from "react";
-import { CalendarClock, CheckCircle2, ClipboardCheck, Lock, MapPin, Search, User, XCircle } from "lucide-react";
+import { AlertTriangle, CalendarClock, CheckCircle2, ClipboardCheck, Lock, MapPin, Search, User, XCircle } from "lucide-react";
+import { addDaysYmd } from "@/lib/exam-progression";
 import { day, type KetQuaThi, type LoaiKyThi, tenLoaiKyThi } from "@/lib/groupa";
+
+const DIA_DIEM_SAT_HACH_MAC_DINH = "Trung tâm sát hạch lái xe Khang Minh Cà Mau";
+
+function diffDaysYmd(fromIso: string, toIso: string): number {
+  const [y1, m1, d1] = fromIso.slice(0, 10).split("-").map(Number);
+  const [y2, m2, d2] = toIso.slice(0, 10).split("-").map(Number);
+  if (!y1 || !m1 || !d1 || !y2 || !m2 || !d2) return 0;
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+}
+
+export type ExamCourseOption = {
+  id: number;
+  code: string;
+  name: string;
+  licenseClassCode: string;
+  transmission: string;
+  status: string;
+};
 
 function boDau(s: string) {
   return s
@@ -19,7 +38,9 @@ export type StudentExamSquareItem = {
   enrollmentId: number;
   studentName: string;
   studentEmail: string;
+  classId?: number | null;
   classCode: string;
+  transmission?: string | null;
   sessionId: number;
   kind: LoaiKyThi;
   licenseClassCode: string;
@@ -31,9 +52,19 @@ export type StudentExamSquareItem = {
   theoryResult: KetQuaThi | null;
   saHinhResult: KetQuaThi | null;
   hasPassedGraduation: boolean;
+  allMet?: boolean;
+  missingLabels?: string[];
+  existingLicensingDate?: string | null;
+  existingLicensingLocation?: string | null;
 };
 
-export function LichThiHocVienGrid({ items }: { items: StudentExamSquareItem[] }) {
+export function LichThiHocVienGrid({
+  items,
+  courses = [],
+}: {
+  items: StudentExamSquareItem[];
+  courses?: ExamCourseOption[];
+}) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
@@ -45,6 +76,15 @@ export function LichThiHocVienGrid({ items }: { items: StudentExamSquareItem[] }
   const [theoryVal, setTheoryVal] = useState<KetQuaThi>("PASSED");
   const [saHinhVal, setSaHinhVal] = useState<KetQuaThi>("PASSED");
   const [licensingVal, setLicensingVal] = useState<KetQuaThi>("PASSED");
+  const [nextLicDate, setNextLicDate] = useState(() =>
+    items[0] ? (items[0].existingLicensingDate ?? addDaysYmd(items[0].examDate, 14)) : "",
+  );
+  const [nextLicLocation, setNextLicLocation] = useState(
+    () => items[0]?.existingLicensingLocation ?? DIA_DIEM_SAT_HACH_MAC_DINH,
+  );
+  const [deferClassId, setDeferClassId] = useState("");
+  const [deferNote, setDeferNote] = useState("");
+  const [deferring, setDeferring] = useState(false);
   const [resultNote, setResultNote] = useState("");
   const [editMode, setEditMode] = useState(false);
   const [editReason, setEditReason] = useState("");
@@ -109,6 +149,45 @@ export function LichThiHocVienGrid({ items }: { items: StudentExamSquareItem[] }
     setTheoryVal(item.theoryResult ?? "PASSED");
     setSaHinhVal(item.saHinhResult ?? "PASSED");
     setLicensingVal(item.result ?? "PASSED");
+    setNextLicDate(item.existingLicensingDate ?? addDaysYmd(item.examDate, 14));
+    setNextLicLocation(item.existingLicensingLocation ?? DIA_DIEM_SAT_HACH_MAC_DINH);
+    setDeferClassId("");
+    setDeferNote("");
+  }
+
+  async function handleDeferIneligible() {
+    if (!selectedItem) return;
+    setDeferring(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/admin/exam-sessions/defer-ineligible", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          registrationId: selectedItem.registrationId,
+          ...(deferClassId ? { targetClassId: Number(deferClassId) } : {}),
+          ...(deferNote.trim() ? { note: deferNote.trim() } : {}),
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setFeedback({ type: "err", text: data?.message ?? "Không thể dời học viên sang khóa sau." });
+      } else {
+        setFeedback({
+          type: "ok",
+          text: `Đã hoãn thi ${selectedItem.studentName} (thiếu: ${data?.missingText ?? "chưa đủ 4 điều kiện"})${
+            data?.targetClassCode
+              ? ` và dời sang khóa ${data.targetClassCode}.`
+              : " và chuyển sang danh sách chờ dời khóa sau."
+          } Đã gửi 1 thông báo tới học viên.`,
+        });
+        router.refresh();
+      }
+    } catch {
+      setFeedback({ type: "err", text: "Lỗi kết nối máy chủ khi dời khóa sau." });
+    } finally {
+      setDeferring(false);
+    }
   }
 
   function handleStudentDropdownChange(val: string) {
@@ -161,12 +240,20 @@ export function LichThiHocVienGrid({ items }: { items: StudentExamSquareItem[] }
     setPending(true);
     setFeedback(null);
     try {
+      const gradPass = selectedItem.kind === "GRADUATION" && theoryVal === "PASSED" && saHinhVal === "PASSED";
+      if (gradPass && nextLicDate && nextLicDate <= selectedItem.examDate.slice(0, 10)) {
+        setFeedback({ type: "err", text: "Ngày Thi sát hạch phải sau ngày Thi tốt nghiệp (mặc định cách 14 ngày)." });
+        setPending(false);
+        return;
+      }
       const payload =
         selectedItem.kind === "GRADUATION"
           ? {
               registrationId: selectedItem.registrationId,
               theoryResult: theoryVal,
               saHinhResult: saHinhVal,
+              ...(gradPass && nextLicDate ? { licensingExamDate: nextLicDate } : {}),
+              ...(gradPass && nextLicLocation.trim() ? { licensingLocation: nextLicLocation.trim() } : {}),
               ...(resultNote.trim() ? { resultNote: resultNote.trim() } : {}),
               ...(isFinalized ? { editReason: editReason.trim() } : {}),
             }
@@ -195,13 +282,28 @@ export function LichThiHocVienGrid({ items }: { items: StudentExamSquareItem[] }
           const [y, m, d] = iso.slice(0, 10).split("-");
           return y && m && d ? `${d}/${m}/${y}` : iso;
         };
-        const expLic = fmtVnYmd(data.expectedLicensingDate);
+        const expLic = fmtVnYmd(data.licensingSession?.examDate ?? data.expectedLicensingDate);
+        const licSess = data.licensingSession as {
+          created?: boolean;
+          updated?: boolean;
+          notifiedOthers?: number;
+          daysAfterGrad?: number;
+        } | null | undefined;
+        const licActionMsg = licSess?.created
+          ? ` Đã TẠO MỚI lịch Thi sát hạch cho khóa (${expLic}, cách ${licSess.daysAfterGrad ?? 14} ngày).`
+          : licSess?.updated
+            ? ` Đã CẬP NHẬT lịch Thi sát hạch cho cả khóa sang ${expLic}${
+                (licSess.notifiedOthers ?? 0) > 0 ? ` và báo cho ${licSess.notifiedOthers} học viên cùng khóa.` : "."
+              }`
+            : expLic
+              ? ` Đã tự xếp học viên vào lịch Thi sát hạch ngày ${expLic}.`
+              : "";
         setFeedback({
           type: "ok",
           text:
             selectedItem.kind === "GRADUATION"
               ? passed
-                ? `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: ĐẬU Thi tốt nghiệp (đạt cả Lý thuyết & Sa hình). Đã thông báo học viên đợi kỳ Thi sát hạch cách 14 ngày${expLic ? ` (${expLic})` : ""}${data.autoScheduled ? " và đã tự động xếp vào kỳ Sát hạch" : ""}.`
+                ? `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: ĐẬU Thi tốt nghiệp (đạt cả Lý thuyết & Sa hình).${licActionMsg}`
                 : `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: TRƯỢT Thi tốt nghiệp (trượt ${data.failedLabel ?? "1 trong 2 phần"}) — chờ Admin mở khóa mới & thêm vào thi chung (không học lại). Đã gửi 1 thông báo sang học viên.`
               : passed
                 ? `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: ĐẬU Thi sát hạch (đậu cả 2 kỳ — ĐƯỢC CẤP BẰNG) và đã gửi 1 thông báo sang học viên.`
@@ -218,8 +320,24 @@ export function LichThiHocVienGrid({ items }: { items: StudentExamSquareItem[] }
 
   const selectedIsAttended = Boolean(selectedItem && (selectedItem.attended || selectedItem.result !== null));
   const selectedIsLocked = Boolean(selectedItem && selectedItem.result !== null && !editMode);
+  const selectedIsRejected = Boolean(selectedItem && selectedItem.status === "REJECTED");
+  const selectedIsIneligible = Boolean(
+    selectedItem && selectedItem.result === null && !selectedIsRejected && selectedItem.allMet === false,
+  );
+  const deferCourseOptions = useMemo(() => {
+    if (!selectedItem) return [];
+    return courses.filter(
+      (c) =>
+        c.status !== "COMPLETED" &&
+        c.licenseClassCode === selectedItem.licenseClassCode &&
+        (!selectedItem.transmission || c.transmission === selectedItem.transmission) &&
+        c.id !== selectedItem.classId,
+    );
+  }, [courses, selectedItem]);
   const carryTheory = Boolean(selectedItem && selectedItem.kind === "GRADUATION" && selectedItem.result === null && selectedItem.theoryResult === "PASSED");
   const carrySaHinh = Boolean(selectedItem && selectedItem.kind === "GRADUATION" && selectedItem.result === null && selectedItem.saHinhResult === "PASSED");
+  const gradPassNow = Boolean(selectedItem && selectedItem.kind === "GRADUATION" && theoryVal === "PASSED" && saHinhVal === "PASSED");
+  const licGapDays = selectedItem && nextLicDate ? diffDaysYmd(selectedItem.examDate, nextLicDate) : 14;
 
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="o-vuong-lich-thi">
@@ -344,9 +462,18 @@ export function LichThiHocVienGrid({ items }: { items: StudentExamSquareItem[] }
               </p>
             </div>
 
-            {/* Bước 1: Đánh dấu Đã thi */}
+            {/* Bước 1: Đánh dấu Đã thi (khóa nếu chưa đủ 100% 4 điều kiện hoặc đã hoãn) */}
             <div className="flex items-center gap-2">
-              {!selectedIsAttended ? (
+              {selectedIsRejected ? (
+                <span className="rounded-full bg-rose-100 px-3 py-1.5 text-xs font-bold text-rose-800">
+                  Đã hoãn · Dời khóa sau
+                </span>
+              ) : selectedIsIneligible ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-3 py-1.5 text-xs font-bold text-rose-800">
+                  <AlertTriangle className="size-3.5" />
+                  Chưa đủ 100% 4 điều kiện
+                </span>
+              ) : !selectedIsAttended ? (
                 <button
                   type="button"
                   disabled={markingAttended}
@@ -369,8 +496,64 @@ export function LichThiHocVienGrid({ items }: { items: StudentExamSquareItem[] }
             </div>
           </div>
 
-          {/* Bước 2: Admin ghi kết quả (khóa sau khi đã chốt; muốn sửa cần lý do đính chính) */}
-          {!selectedIsAttended ? (
+          {/* Chặn cứng nếu đã hoãn hoặc chưa đủ 100% 4 điều kiện */}
+          {selectedIsRejected ? (
+            <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-900">
+              Hồ sơ này đã được <strong>hoãn thi &amp; dời qua khóa sau</strong> (không dự thi đợt {day(selectedItem.examDate)}).
+            </div>
+          ) : selectedIsIneligible ? (
+            <div className="mt-3 space-y-3 rounded-xl border-2 border-rose-300 bg-rose-50/90 p-4 text-xs text-rose-950">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-rose-700" />
+                <div>
+                  <p className="font-extrabold">
+                    Không được dự thi ngày {day(selectedItem.examDate)} — Chưa hoàn thành 100% đủ 4 điều kiện
+                  </p>
+                  <p className="mt-1 font-medium text-rose-900">
+                    Còn thiếu: <strong>{(selectedItem.missingLabels ?? []).join(" · ") || "Chưa đạt đủ 4 tiêu chí"}</strong>.
+                    Học viên phải được dời qua khóa sau để hoàn thành đủ 100% trước khi dự thi.
+                  </p>
+                </div>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label className="block font-semibold text-slate-800">
+                  Chọn khóa sau (tùy chọn — có thể ghép sau)
+                  <select
+                    value={deferClassId}
+                    onChange={(e) => setDeferClassId(e.target.value)}
+                    className="mt-1 block w-full rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-normal"
+                  >
+                    <option value="">— Chưa chọn khóa mới (đưa vào DS chờ dời) —</option>
+                    {deferCourseOptions.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.code} — {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block font-semibold text-slate-800">
+                  Ghi chú lý do hoãn (tùy chọn)
+                  <input
+                    type="text"
+                    maxLength={400}
+                    value={deferNote}
+                    onChange={(e) => setDeferNote(e.target.value)}
+                    placeholder="VD: Chưa đủ giờ DAT ban đêm"
+                    className="mt-1 block w-full rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-normal"
+                  />
+                </label>
+              </div>
+              <button
+                type="button"
+                disabled={deferring}
+                onClick={() => void handleDeferIneligible()}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-rose-700 px-4 py-2 text-xs font-extrabold text-white hover:bg-rose-800 disabled:opacity-50"
+              >
+                <CalendarClock className="size-4" />
+                {deferring ? "Đang dời khóa sau..." : "Dời qua khóa sau & Báo học viên"}
+              </button>
+            </div>
+          ) : !selectedIsAttended ? (
             <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
               Học viên đang ở trạng thái <strong>Chưa thi</strong>. Bấm nút <strong>Bước 1: Đánh dấu đã thi</strong> ở góc phải để mở khung ghi kết quả Đậu / Trượt.
             </div>
@@ -483,15 +666,65 @@ export function LichThiHocVienGrid({ items }: { items: StudentExamSquareItem[] }
 
                   <div
                     className={`rounded-lg px-3 py-2 text-xs font-semibold ${
-                      theoryVal === "PASSED" && saHinhVal === "PASSED"
+                      gradPassNow
                         ? "bg-emerald-100/80 text-emerald-900"
                         : "bg-rose-100/80 text-rose-900"
                     }`}
                   >
-                    {theoryVal === "PASSED" && saHinhVal === "PASSED"
-                      ? "Kết luận tự động: ĐẬU Thi tốt nghiệp (đạt cả Lý thuyết & Sa hình) — sẽ báo học viên đợi kỳ Thi sát hạch cách 14 ngày; đậu cả 2 kỳ được cấp bằng."
+                    {gradPassNow
+                      ? "Kết luận tự động: ĐẬU Thi tốt nghiệp (đạt cả Lý thuyết & Sa hình) — nhập/xác nhận lịch Thi sát hạch bên dưới để cập nhật cho cả khóa."
                       : "Kết luận tự động: TRƯỢT Thi tốt nghiệp (rớt ít nhất 1 trong 2 phần) — chờ Admin mở khóa mới & thêm vào thi chung (không học lại)."}
                   </div>
+
+                  {gradPassNow ? (
+                    <div className="rounded-xl border-2 border-emerald-300 bg-emerald-50/70 p-3.5">
+                      <p className="text-xs font-extrabold text-emerald-950">
+                        Lịch Thi sát hạch cho khóa {selectedItem.classCode || `hạng ${selectedItem.licenseClassCode}`} (mặc định cách 14 ngày — Admin được chỉnh ngày)
+                      </p>
+                      <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
+                        <label className="block text-xs font-semibold text-slate-800">
+                          Ngày Thi sát hạch *
+                          <input
+                            type="date"
+                            required
+                            min={addDaysYmd(selectedItem.examDate, 1)}
+                            value={nextLicDate}
+                            onChange={(e) => setNextLicDate(e.target.value)}
+                            className="mt-1 block w-full rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900"
+                          />
+                          <span
+                            className={`mt-1 block text-[11px] font-bold ${
+                              licGapDays < 14 ? "text-amber-700" : "text-emerald-700"
+                            }`}
+                          >
+                            {licGapDays > 0
+                              ? licGapDays === 14
+                                ? "Đúng mặc định: cách Thi tốt nghiệp 14 ngày."
+                                : licGapDays < 14
+                                  ? `Lưu ý: chỉ cách Thi tốt nghiệp ${licGapDays} ngày (ngắn hơn chuẩn 14 ngày).`
+                                  : `Cách Thi tốt nghiệp ${licGapDays} ngày.`
+                              : "Ngày thi sát hạch phải sau ngày thi tốt nghiệp."}
+                          </span>
+                        </label>
+                        <label className="block text-xs font-semibold text-slate-800">
+                          Địa điểm Thi sát hạch
+                          <input
+                            type="text"
+                            maxLength={300}
+                            value={nextLicLocation}
+                            onChange={(e) => setNextLicLocation(e.target.value)}
+                            placeholder={DIA_DIEM_SAT_HACH_MAC_DINH}
+                            className="mt-1 block w-full rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-normal text-slate-900"
+                          />
+                          <span className="mt-1 block text-[11px] text-slate-500">
+                            {selectedItem.existingLicensingDate
+                              ? `Khóa đang có lịch Sát hạch ngày ${selectedItem.existingLicensingDate.split("-").reverse().join("/")} — đổi ngày sẽ cập nhật cho cả khóa.`
+                              : "Sẽ tạo mới kỳ Thi sát hạch cho cả khóa & tự xếp học viên này vào."}
+                          </span>
+                        </label>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               ) : (
                 <div className="mt-3 space-y-3">
@@ -578,7 +811,9 @@ export function LichThiHocVienGrid({ items }: { items: StudentExamSquareItem[] }
                     ? "Đang lưu & gửi kết quả..."
                     : editMode
                       ? "Lưu đính chính & Báo học viên"
-                      : "Lưu kết quả & Báo học viên"}
+                      : gradPassNow
+                        ? "Xác nhận Đậu TN & Lưu lịch Sát hạch cho khóa"
+                        : "Lưu kết quả & Báo học viên"}
                 </button>
                 {editMode ? (
                   <button
@@ -697,6 +932,15 @@ export function LichThiHocVienGrid({ items }: { items: StudentExamSquareItem[] }
                     <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-800">
                       <XCircle className="size-3" />
                       Đã thi · Trượt
+                    </span>
+                  ) : item.status === "REJECTED" ? (
+                    <span className="inline-block rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-bold text-slate-700">
+                      Đã dời khóa sau
+                    </span>
+                  ) : item.allMet === false ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-800">
+                      <AlertTriangle className="size-3" />
+                      Thiếu 4 ĐK
                     </span>
                   ) : isAttended ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-800">

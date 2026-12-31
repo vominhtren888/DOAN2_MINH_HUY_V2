@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { addDaysYmd, tinhKetQuaTotNghiep, tinhTrangThaiThi } from "./exam-progression.ts";
+import { addDaysYmd, missingEligibilityLabels, tinhKetQuaTotNghiep, tinhTrangThaiThi } from "./exam-progression.ts";
 
 // 0. Kiểm tra quy tắc 2 phần Thi tốt nghiệp (Lý thuyết & Sa hình)
 assert.deepEqual(tinhKetQuaTotNghiep("PASSED", "PASSED"), { result: "PASSED", failedParts: [], failedLabel: null });
@@ -151,6 +151,34 @@ assert.deepEqual(tinhKetQuaTotNghiep("RETAKE", "RETAKE"), {
   assert.equal(p.isFinished, true);
   assert.equal(p.retakeKind, null);
   assert.match(p.badgeLabel, /cấp bằng/);
+}
+
+// 9. Chưa đủ 100% 4 điều kiện -> DEFERRED_INELIGIBLE (phân biệt rõ với FAILED)
+{
+  const missing = missingEligibilityLabels({
+    allMet: false,
+    theory: { ok: false, done: 14, total: 20, percent: 70, mockPassed: false },
+    dat: { ok: false, kmOk: true, km: 810, minKm: 810, nightOk: false, nightHours: 1, minNightHours: 2 },
+    saHinh: { ok: false, hours: 1, minHours: 2, percent: 50 },
+    tuition: { ok: true, debt: 0 },
+  });
+  assert.equal(missing.length, 3);
+  assert.match(missing[0], /Lý thuyết/);
+  assert.match(missing[1], /DAT ban đêm/);
+  assert.match(missing[2], /Sa hình/);
+
+  const p = tinhTrangThaiThi([], "COMPLETED", null, "INELIGIBLE");
+  assert.equal(p.stage, "DEFERRED_INELIGIBLE");
+  assert.equal(p.retakeReason, "INELIGIBLE");
+  assert.equal(p.retakeKind, "GRADUATION");
+  assert.equal(p.tone, "red");
+
+  const pAssigned = tinhTrangThaiThi([], "COMPLETED", { id: 9, code: "K2705-B-AUTO" }, "INELIGIBLE");
+  assert.equal(pAssigned.stage, "DEFERRED_INELIGIBLE");
+  assert.equal(pAssigned.retakeClassCode, "K2705-B-AUTO");
+  assert.equal(pAssigned.tone, "amber");
+  assert.match(pAssigned.detail, /K2705-B-AUTO/);
+  assert.match(pAssigned.detail, /4 điều kiện/);
 }
 
 console.log("All 2-part graduation & licensing exam-progression tests passed!");

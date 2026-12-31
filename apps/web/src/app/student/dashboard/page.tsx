@@ -34,7 +34,7 @@ import {
   chuDenHan,
   day,
 } from "@/lib/groupa";
-import { tinhTrangThaiThi } from "@/lib/exam-progression";
+import { tinhTrangThaiThi, type RetakeReason } from "@/lib/exam-progression";
 import { type BuoiLyThuyet, type Schedule, slot } from "@/lib/practice";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { supabaseServer } from "@/lib/supabase";
@@ -113,14 +113,20 @@ export default async function BangDieuKhienHocVien() {
   const datOf = new Map(dat.map((d) => [d.id, d.dat]));
   const primaryCourse = courses[0];
   let primaryRetakeClass: { id: number; code: string } | null = null;
+  let primaryRetakeReason: RetakeReason | null = null;
   if (primaryCourse) {
     const sb = await supabaseServer();
     const { data: enrRow } = await sb
       .from("ghi_danh")
-      .select("retakeClassId" as never)
+      .select("retakeClassId, retakeReason" as never)
       .eq("id", primaryCourse.id)
       .maybeSingle();
-    const rcId = (enrRow as { retakeClassId?: number | null } | null)?.retakeClassId ?? null;
+    const typedEnr = enrRow as { retakeClassId?: number | null; retakeReason?: string | null } | null;
+    const rcId = typedEnr?.retakeClassId ?? null;
+    primaryRetakeReason =
+      typedEnr?.retakeReason === "INELIGIBLE" || typedEnr?.retakeReason === "FAILED"
+        ? typedEnr.retakeReason
+        : null;
     if (rcId) {
       const { data: clsRow } = await sb.from("lop_hoc").select("id, code").eq("id", rcId).maybeSingle();
       if (clsRow) primaryRetakeClass = { id: Number(clsRow.id), code: String(clsRow.code) };
@@ -570,6 +576,7 @@ export default async function BangDieuKhienHocVien() {
                     })),
                   primaryCourse?.status,
                   primaryRetakeClass,
+                  primaryRetakeReason,
                 );
 
                 const steps: {

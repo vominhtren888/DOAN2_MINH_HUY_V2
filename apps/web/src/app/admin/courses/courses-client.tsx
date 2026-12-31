@@ -78,6 +78,7 @@ export type RetakeCandidateItem = {
   licenseClassCode: "B" | "C1";
   transmission: "AUTO" | "MANUAL";
   retakeKind: "GRADUATION" | "LICENSING";
+  retakeReason?: "FAILED" | "INELIGIBLE";
   retakePartsLabel: string | null;
   retakeClassId: number | null;
   retakeClassCode: string | null;
@@ -539,9 +540,11 @@ export function QuanLyKhoaHocClient({
                       />
                       <span>
                         {rc.studentName} ({rc.originalClassCode || `Hạng ${rc.licenseClassCode}`}) —{" "}
-                        {rc.retakeKind === "GRADUATION"
-                          ? `Thi lại Tốt nghiệp${rc.retakePartsLabel ? ` (${rc.retakePartsLabel})` : ""}`
-                          : "Thi lại Sát hạch"}
+                        {rc.retakeReason === "INELIGIBLE"
+                          ? "Dời thi (chưa đủ 4 ĐK — cần hoàn thành 100%)"
+                          : rc.retakeKind === "GRADUATION"
+                            ? `Thi lại Tốt nghiệp${rc.retakePartsLabel ? ` (${rc.retakePartsLabel})` : ""}`
+                            : "Thi lại Sát hạch"}
                       </span>
                     </label>
                   );
@@ -753,9 +756,11 @@ export function QuanLyKhoaHocClient({
                       />
                       <span>
                         {rc.studentName} ({rc.originalClassCode || `Hạng ${rc.licenseClassCode}`}) —{" "}
-                        {rc.retakeKind === "GRADUATION"
-                          ? `Thi lại Tốt nghiệp${rc.retakePartsLabel ? ` (${rc.retakePartsLabel})` : ""}`
-                          : "Thi lại Sát hạch"}
+                        {rc.retakeReason === "INELIGIBLE"
+                          ? "Dời thi (chưa đủ 4 ĐK — cần hoàn thành 100%)"
+                          : rc.retakeKind === "GRADUATION"
+                            ? `Thi lại Tốt nghiệp${rc.retakePartsLabel ? ` (${rc.retakePartsLabel})` : ""}`
+                            : "Thi lại Sát hạch"}
                         {rc.retakeClassCode ? ` · Đang ghép khóa ${rc.retakeClassCode}` : " · Chưa ghép khóa"}
                       </span>
                     </label>

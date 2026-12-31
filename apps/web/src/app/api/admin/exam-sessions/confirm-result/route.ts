@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { xacThucPhienServer } from "@/app/api/dat/_auth";
-import { tinhKetQuaTotNghiep } from "@/lib/exam-progression";
-import type { KetQuaThi } from "@/lib/groupa";
+import { missingEligibilityLabels, tinhKetQuaTotNghiep } from "@/lib/exam-progression";
+import type { DieuKienDuThi, KetQuaThi } from "@/lib/groupa";
 
 function parsePart(v: unknown): KetQuaThi | null {
   if (v === "PASSED" || v === "RETAKE") return v;
@@ -60,8 +60,32 @@ export async function POST(req: Request) {
 
   const nowIso = new Date().toISOString();
 
+  // Chặn cứng nếu học viên chưa hoàn thành 100% 4 điều kiện (khi điểm danh Đã thi hoặc chấm mới)
+  const checkElig = async (): Promise<NextResponse | null> => {
+    const { data: eligData } = await db.rpc("kiem_tra_dieu_kien_enrollment", {
+      p_enrollment: reg.enrollmentId,
+    });
+    const elig = (eligData ?? null) as DieuKienDuThi | null;
+    if (elig && !elig.allMet) {
+      const missing = missingEligibilityLabels(elig);
+      return NextResponse.json(
+        {
+          message: `Học viên chưa đạt 100% đủ 4 điều kiện dự thi (${missing.join(", ")}). Không thể điểm danh Đã thi hoặc ghi kết quả — vui lòng bấm "Dời qua khóa sau".`,
+          code: "INELIGIBLE",
+          missing,
+        },
+        { status: 400 },
+      );
+    }
+    return null;
+  };
+
   // Trường hợp chỉ đánh dấu "Đã thi" / bỏ đánh dấu (trước khi ghi kết quả Đậu/Trượt)
   if (typeof body.attended === "boolean" && !directResult && !theoryArg && !saHinhArg) {
+    if (body.attended && reg.result === null) {
+      const blocked = await checkElig();
+      if (blocked) return blocked;
+    }
     if (!body.attended && reg.result !== null) {
       return NextResponse.json(
         { message: "Học viên này đã được ghi kết quả thi, không thể bỏ đánh dấu đã thi." },
@@ -103,6 +127,10 @@ export async function POST(req: Request) {
 
   // Nếu kết quả đã chốt trước đó: bắt buộc nhập lý do đính chính & chặn sửa Tốt nghiệp nếu đã đậu Sát hạch
   const isEdit = reg.result !== null;
+  if (!isEdit) {
+    const blocked = await checkElig();
+    if (blocked) return blocked;
+  }
   if (isEdit) {
     if (editReason.length < 5) {
       return NextResponse.json(
@@ -202,16 +230,52 @@ export async function POST(req: Request) {
     return NextResponse.json({ message: `Không lưu được kết quả thi: ${updErr.message}` }, { status: 500 });
   }
 
-  const { data: postData } = await db.rpc("xu_ly_sau_ket_qua_thi", {
+  let licensingExamDateArg: string | null = null;
+  let licensingLocationArg: string | null = null;
+  if (session.kind === "GRADUATION" && finalResult === "PASSED") {
+    const rawLicDate = String(body.licensingExamDate ?? "").trim().slice(0, 10);
+    const rawLicLoc = String(body.licensingLocation ?? "").trim().slice(0, 300);
+    if (rawLicDate) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(rawLicDate)) {
+        return NextResponse.json({ message: "Ngày Thi sát hạch không đúng định dạng YYYY-MM-DD." }, { status: 400 });
+      }
+      const gradYmd = String(session.examDate ?? "").slice(0, 10);
+      if (gradYmd && rawLicDate <= gradYmd) {
+        return NextResponse.json(
+          { message: "Ngày Thi sát hạch phải sau ngày Thi tốt nghiệp (mặc định cách 14 ngày)." },
+          { status: 400 },
+        );
+      }
+      licensingExamDateArg = rawLicDate;
+    }
+    if (rawLicLoc) licensingLocationArg = rawLicLoc;
+  }
+
+  const { data: postData, error: postErr } = await db.rpc("xu_ly_sau_ket_qua_thi" as never, {
     p_reg_id: registrationId,
     p_actor_id: auth.actor.id,
-  });
+    p_licensing_date: licensingExamDateArg,
+    p_licensing_location: licensingLocationArg,
+  } as never);
+
+  if (postErr) {
+    return NextResponse.json({ message: `Không thể xử lý sau kết quả thi: ${postErr.message}` }, { status: 400 });
+  }
 
   const postObj = (postData && typeof postData === "object" ? postData : null) as {
     expectedLicensingDate?: string | null;
     autoScheduled?: { examDate?: string | null; kind?: string | null } | null;
     enrollmentStatus?: string | null;
     retakeKind?: string | null;
+    licensingSession?: {
+      id: number;
+      examDate: string;
+      location: string | null;
+      daysAfterGrad: number;
+      created: boolean;
+      updated: boolean;
+      notifiedOthers: number;
+    } | null;
   } | null;
 
   // Thông báo duy nhất được gửi trong SQL `xu_ly_sau_ket_qua_thi` (tránh gửi trùng 2 thông báo)
@@ -237,6 +301,7 @@ export async function POST(req: Request) {
       resultNote: resultNoteInput || null,
       editReason: isEdit ? editReason : null,
       expectedLicensingDate: postObj?.expectedLicensingDate ?? null,
+      licensingSession: postObj?.licensingSession ?? null,
     },
   });
 
@@ -249,6 +314,7 @@ export async function POST(req: Request) {
     failedLabel,
     expectedLicensingDate: postObj?.expectedLicensingDate ?? null,
     autoScheduled: postObj?.autoScheduled ?? null,
+    licensingSession: postObj?.licensingSession ?? null,
     postData: postData ?? null,
   });
 }

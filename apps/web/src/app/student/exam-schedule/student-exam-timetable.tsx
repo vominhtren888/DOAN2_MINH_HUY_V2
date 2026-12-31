@@ -98,7 +98,10 @@ export function ThoiKhoaBieuLichThi({
   exams: DangKyThi[];
   initialTodayYmd: string;
   focusDateYmd?: string | null;
-  enrollmentMeta?: Record<number, { status: string; retakeClassCode: string | null }>;
+  enrollmentMeta?: Record<
+    number,
+    { status: string; retakeClassCode: string | null; retakeReason?: "FAILED" | "INELIGIBLE" | null }
+  >;
 }) {
   const sortedExams = useMemo(
     () =>
@@ -108,13 +111,19 @@ export function ThoiKhoaBieuLichThi({
     [exams],
   );
 
-  // Tổng hợp trạng thái tiến trình (Đậu TN +14d Sát hạch / Đậu cả 2 được cấp bằng / Trượt chờ khóa mới)
+  // Tổng hợp trạng thái tiến trình (Đậu TN + lịch Sát hạch / Đậu cả 2 cấp bằng / Trượt / Chưa đủ 4 ĐK dời khóa sau)
   const progressionSummaries = useMemo(() => {
     const byEnr = new Map<number, DangKyThi[]>();
     for (const e of sortedExams) {
       const list = byEnr.get(e.enrollmentId) ?? [];
       list.push(e);
       byEnr.set(e.enrollmentId, list);
+    }
+    for (const idStr of Object.keys(enrollmentMeta)) {
+      const id = Number(idStr);
+      if (!byEnr.has(id) && enrollmentMeta[id]?.retakeReason === "INELIGIBLE") {
+        byEnr.set(id, []);
+      }
     }
     return [...byEnr.entries()].map(([enrollmentId, list]) => {
       const meta = enrollmentMeta[enrollmentId];
@@ -130,6 +139,7 @@ export function ThoiKhoaBieuLichThi({
         })),
         meta?.status,
         meta?.retakeClassCode ? { id: 0, code: meta.retakeClassCode } : null,
+        meta?.retakeReason ?? null,
       );
       return { enrollmentId, prog };
     });
@@ -368,7 +378,17 @@ export function ThoiKhoaBieuLichThi({
                         <span>
                           {e.session.kind === "LICENSING"
                             ? "Admin xác nhận: ĐẬU cả 2 kỳ thi (Tốt nghiệp & Sát hạch) — Bạn được cấp bằng!"
-                            : `Admin xác nhận: ĐẬU Thi tốt nghiệp — Hãy đợi kỳ Thi sát hạch cách 14 ngày (dự kiến ${formatDdMmYyyy(addDaysYmd(ymd, 14))}). Đậu cả 2 kỳ bạn sẽ được cấp bằng!`}
+                            : (() => {
+                                const realLic = sortedExams.find(
+                                  (x) =>
+                                    x.enrollmentId === e.enrollmentId &&
+                                    x.session.kind === "LICENSING" &&
+                                    examDateYmd(x.session.examDate) > ymd,
+                                );
+                                const licYmd = realLic ? examDateYmd(realLic.session.examDate) : addDaysYmd(ymd, 14);
+                                const gap = diffDaysYmd(ymd, licYmd);
+                                return `Admin xác nhận: ĐẬU Thi tốt nghiệp — Kỳ Thi sát hạch tiếp theo (${realLic ? "đã xếp lịch" : "dự kiến"} ngày ${formatDdMmYyyy(licYmd)}, cách ${gap} ngày). Đậu cả 2 kỳ bạn sẽ được cấp bằng!`;
+                              })()}
                         </span>
                       </p>
                     ) : e.result === "RETAKE" ? (

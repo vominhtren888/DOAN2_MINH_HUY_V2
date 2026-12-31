@@ -1,4 +1,28 @@
-import type { KetQuaThi, LoaiKyThi, TrangThaiHoSo } from "./groupa";
+import type { DieuKienDuThi, KetQuaThi, LoaiKyThi, TrangThaiHoSo } from "./groupa";
+
+export type RetakeReason = "FAILED" | "INELIGIBLE";
+
+/** Liệt kê ngắn gọn các điều kiện còn thiếu trong 4 điều kiện dự thi bắt buộc */
+export function missingEligibilityLabels(e: DieuKienDuThi | null | undefined): string[] {
+  if (!e) return ["Chưa tính được điều kiện dự thi"];
+  const missing: string[] = [];
+  if (!e.theory.ok) {
+    missing.push(`Lý thuyết (${e.theory.done}/${e.theory.total} đề đạt)`);
+  }
+  const kmOk = e.dat.kmOk ?? e.dat.ok;
+  if (!kmOk) {
+    missing.push(`DAT km (${e.dat.km ?? 0}/${e.dat.minKm ?? 0} km)`);
+  }
+  const nightOk = e.dat.nightOk ?? e.dat.ok;
+  if (!nightOk) {
+    missing.push(`DAT ban đêm (${e.dat.nightHours ?? 0}/${e.dat.minNightHours ?? 2} giờ)`);
+  }
+  const saHinhOk = e.saHinh?.ok ?? false;
+  if (!saHinhOk) {
+    missing.push(`Sa hình (${e.saHinh?.hours ?? 0}/${e.saHinh?.minHours ?? 2} giờ)`);
+  }
+  return missing;
+}
 
 export type ExamRegSummary = {
   id: number;
@@ -51,6 +75,7 @@ export type ExamProgressionStage =
   | "READY_FOR_LICENSING"
   | "RETAKE_GRADUATION_SCHEDULED"
   | "RETAKE_GRADUATION_WAITING"
+  | "DEFERRED_INELIGIBLE"
   | "SCHEDULED_GRADUATION"
   | "NONE";
 
@@ -77,6 +102,8 @@ export type ExamProgression = {
   expectedLicensingDate: string | null;
   /** Mã khóa mới đã được Admin ghép để thi lại chung (nếu có) */
   retakeClassCode: string | null;
+  /** Lý do dời khóa: 'FAILED' (thi trượt) hoặc 'INELIGIBLE' (chưa đủ 100% 4 điều kiện) */
+  retakeReason: RetakeReason | null;
   /** Đủ điều kiện dự thi sát hạch (đã đậu cả 2 phần Tốt nghiệp) */
   canTakeLicensing: boolean;
   /** Đã kết thúc toàn bộ (đậu Sát hạch & được cấp bằng) */
@@ -115,6 +142,7 @@ export function tinhTrangThaiThi(
   regs: ExamRegSummary[],
   enrollmentStatus?: string | null,
   retakeClass?: RetakeClassInfo | null,
+  retakeReason?: RetakeReason | null,
 ): ExamProgression {
   const approved = regs
     .filter((r) => r.status === "APPROVED")
@@ -141,8 +169,33 @@ export function tinhTrangThaiThi(
       nextRetakeDate: null,
       expectedLicensingDate: null,
       retakeClassCode: null,
+      retakeReason: null,
       canTakeLicensing: true,
       isFinished: true,
+    };
+  }
+
+  // 1b. Chưa đủ 100% 4 điều kiện -> Dời qua khóa sau (khác với trượt thi)
+  if (retakeReason === "INELIGIBLE") {
+    const hasPassedGrad = Boolean(passedGrad);
+    return {
+      stage: "DEFERRED_INELIGIBLE",
+      badgeLabel: retakeClass?.code
+        ? `Đã dời khóa ${retakeClass.code} — Chưa đủ 4 ĐK`
+        : "Chưa đủ 4 ĐK — Dời khóa sau",
+      detail: retakeClass?.code
+        ? `Chưa đạt 100% đủ 4 điều kiện dự thi nên đã được dời sang khóa ${retakeClass.code}. Vui lòng hoàn thành đủ 100% 4 điều kiện trước ngày thi của khóa mới.`
+        : "Chưa đạt 100% đủ 4 điều kiện dự thi nên không được dự thi đợt này và sẽ dời sang khóa sau. Cần hoàn thành đủ 4 điều kiện trước ngày thi khóa mới.",
+      tone: retakeClass?.code ? "amber" : "red",
+      retakeKind: hasPassedGrad ? "LICENSING" : "GRADUATION",
+      retakePartsLabel: null,
+      lastFailedDate: null,
+      nextRetakeDate: null,
+      expectedLicensingDate: null,
+      retakeClassCode: retakeClass?.code ?? null,
+      retakeReason: "INELIGIBLE",
+      canTakeLicensing: hasPassedGrad,
+      isFinished: false,
     };
   }
 
@@ -165,6 +218,7 @@ export function tinhTrangThaiThi(
         nextRetakeDate: ymd(pendingLicAfterFail.examDate),
         expectedLicensingDate: null,
         retakeClassCode: retakeClass?.code ?? null,
+        retakeReason: "FAILED",
         canTakeLicensing: true,
         isFinished: false,
       };
@@ -186,6 +240,7 @@ export function tinhTrangThaiThi(
         nextRetakeDate: null,
         expectedLicensingDate: null,
         retakeClassCode: retakeClass?.code ?? null,
+        retakeReason: "FAILED",
         canTakeLicensing: true,
         isFinished: false,
       };
@@ -209,6 +264,7 @@ export function tinhTrangThaiThi(
       nextRetakeDate: null,
       expectedLicensingDate: licDateYmd,
       retakeClassCode: null,
+      retakeReason: null,
       canTakeLicensing: true,
       isFinished: false,
     };
@@ -236,6 +292,7 @@ export function tinhTrangThaiThi(
         nextRetakeDate: ymd(pendingGradAfterFail.examDate),
         expectedLicensingDate: null,
         retakeClassCode: retakeClass?.code ?? null,
+        retakeReason: "FAILED",
         canTakeLicensing: false,
         isFinished: false,
       };
@@ -258,6 +315,7 @@ export function tinhTrangThaiThi(
       nextRetakeDate: null,
       expectedLicensingDate: null,
       retakeClassCode: retakeClass?.code ?? null,
+      retakeReason: "FAILED",
       canTakeLicensing: false,
       isFinished: false,
     };
@@ -277,6 +335,7 @@ export function tinhTrangThaiThi(
       nextRetakeDate: null,
       expectedLicensingDate: null,
       retakeClassCode: null,
+      retakeReason: null,
       canTakeLicensing: false,
       isFinished: false,
     };
@@ -293,6 +352,7 @@ export function tinhTrangThaiThi(
     nextRetakeDate: null,
     expectedLicensingDate: null,
     retakeClassCode: null,
+    retakeReason: null,
     canTakeLicensing: false,
     isFinished: false,
   };
