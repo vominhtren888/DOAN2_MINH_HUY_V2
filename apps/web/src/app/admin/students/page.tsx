@@ -205,6 +205,12 @@ export default async function TrangQuanLyHocVien() {
             Quản lý hồ sơ học viên theo khóa, theo dõi kết quả Thi tốt nghiệp / Thi sát hạch và xếp lịch thi lại cùng khóa sau (chỉ thi lại phần trượt, không học lại).
           </p>
         </div>
+        <a
+          href="/admin/retake-students"
+          className="rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-700"
+        >
+          Danh sách thi trượt &amp; dời khóa →
+        </a>
       </div>
       <DanhSachHocVienTheoKhoa
         rows={rows}

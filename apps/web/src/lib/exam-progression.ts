@@ -37,23 +37,25 @@ export type ExamRegSummary = {
 export type GraduationPartsEval = {
   /** PASSED nếu đậu cả 2 phần; RETAKE nếu rớt ít nhất 1 phần; null nếu chưa điền đủ */
   result: KetQuaThi | null;
-  failedParts: ("Lý thuyết" | "Sa hình")[];
+  failedParts: string[];
   failedLabel: string | null;
 };
 
 /**
- * Quy tắc Thi tốt nghiệp gồm 2 phần (Lý thuyết & Sa hình):
- * - Đậu cả 2 -> PASSED (được thi Sát hạch tiếp)
- * - Rớt 1 trong 2 hoặc cả 2 -> RETAKE (kết thúc khóa gốc, vào danh sách khóa sau thi lại phần rớt)
+ * Quy tắc 2 phần (Lý thuyết & Thực hành) áp dụng cho CẢ Thi tốt nghiệp & Thi sát hạch:
+ * - Đậu cả 2 -> PASSED
+ * - Rớt 1 trong 2 hoặc cả 2 -> RETAKE (chuyển khóa sau, rớt phần nào thi lại phần đó)
  * - Mới điền 1 phần Đậu -> null (chưa hoàn tất điền 2 phần)
  */
-export function tinhKetQuaTotNghiep(
+export function tinhKetQuaKyThi(
   theoryResult?: KetQuaThi | null,
   saHinhResult?: KetQuaThi | null,
+  kind: LoaiKyThi = "GRADUATION",
 ): GraduationPartsEval {
-  const failedParts: ("Lý thuyết" | "Sa hình")[] = [];
+  const practiceLabel = kind === "GRADUATION" ? "Thực hành (Sa hình)" : "Thực hành";
+  const failedParts: string[] = [];
   if (theoryResult === "RETAKE") failedParts.push("Lý thuyết");
-  if (saHinhResult === "RETAKE") failedParts.push("Sa hình");
+  if (saHinhResult === "RETAKE") failedParts.push(practiceLabel);
 
   if (failedParts.length > 0) {
     return {
@@ -66,6 +68,13 @@ export function tinhKetQuaTotNghiep(
     return { result: "PASSED", failedParts: [], failedLabel: null };
   }
   return { result: null, failedParts: [], failedLabel: null };
+}
+
+export function tinhKetQuaTotNghiep(
+  theoryResult?: KetQuaThi | null,
+  saHinhResult?: KetQuaThi | null,
+): GraduationPartsEval {
+  return tinhKetQuaKyThi(theoryResult, saHinhResult, "GRADUATION");
 }
 
 export type ExamProgressionStage =
@@ -127,8 +136,8 @@ function fmtVn(iso: string): string {
 }
 
 function effectiveResult(r: ExamRegSummary): KetQuaThi | null {
-  if (r.kind === "GRADUATION" && (r.theoryResult != null || r.saHinhResult != null)) {
-    return tinhKetQuaTotNghiep(r.theoryResult, r.saHinhResult).result;
+  if (r.theoryResult != null || r.saHinhResult != null) {
+    return tinhKetQuaKyThi(r.theoryResult, r.saHinhResult, r.kind).result;
   }
   return r.result;
 }
@@ -201,19 +210,23 @@ export function tinhTrangThaiThi(
 
   // 2. Đã đậu cả 2 phần Tốt nghiệp -> Đợi Sát hạch (+14 ngày) / Thi lại Sát hạch cùng khóa mới
   if (passedGrad) {
-    const failedLic = [...licRegs].reverse().find((r) => r.result === "RETAKE") ?? null;
+    const failedLic = [...licRegs].reverse().find((r) => effectiveResult(r) === "RETAKE") ?? null;
     const pendingLicAfterFail = failedLic
-      ? licRegs.find((r) => r.result === null && ymd(r.examDate) > ymd(failedLic.examDate)) ?? null
+      ? licRegs.find((r) => effectiveResult(r) === null && ymd(r.examDate) > ymd(failedLic.examDate)) ?? null
       : null;
 
     if (failedLic && pendingLicAfterFail) {
+      const licFailedParts = tinhKetQuaKyThi(failedLic.theoryResult, failedLic.saHinhResult, "LICENSING").failedLabel;
+      const partText = licFailedParts ? `phần ${licFailedParts}` : "Thi sát hạch";
       return {
         stage: "RETAKE_LICENSING_SCHEDULED",
-        badgeLabel: `Thi lại Sát hạch (${fmtVn(pendingLicAfterFail.examDate)})`,
-        detail: `Đã trượt Thi sát hạch ngày ${fmtVn(failedLic.examDate)} và được xếp lịch thi lại Sát hạch chung với ${retakeClass?.code ? `khóa ${retakeClass.code}` : "khóa mới"} vào ngày ${fmtVn(pendingLicAfterFail.examDate)} (chỉ đi thi chung, không cần học lại).`,
+        badgeLabel: licFailedParts
+          ? `Thi lại SH ${licFailedParts} (${fmtVn(pendingLicAfterFail.examDate)})`
+          : `Thi lại Sát hạch (${fmtVn(pendingLicAfterFail.examDate)})`,
+        detail: `Đã trượt ${partText} ngày ${fmtVn(failedLic.examDate)} và được xếp lịch thi lại ${partText} chung với ${retakeClass?.code ? `khóa ${retakeClass.code}` : "khóa mới"} vào ngày ${fmtVn(pendingLicAfterFail.examDate)} (rớt phần nào thi lại phần đó, không cần học lại).`,
         tone: "amber",
         retakeKind: null,
-        retakePartsLabel: null,
+        retakePartsLabel: licFailedParts,
         lastFailedDate: ymd(failedLic.examDate),
         nextRetakeDate: ymd(pendingLicAfterFail.examDate),
         expectedLicensingDate: null,
@@ -225,17 +238,21 @@ export function tinhTrangThaiThi(
     }
 
     if (failedLic) {
+      const licFailedParts = tinhKetQuaKyThi(failedLic.theoryResult, failedLic.saHinhResult, "LICENSING").failedLabel;
+      const partText = licFailedParts ? `phần ${licFailedParts}` : "Thi sát hạch";
       return {
         stage: "RETAKE_LICENSING_WAITING",
         badgeLabel: retakeClass?.code
-          ? `Đã dời khóa ${retakeClass.code} — Chờ lịch Sát hạch`
-          : "Trượt Sát hạch — Chờ dời khóa mới",
+          ? `Đã chuyển khóa ${retakeClass.code} — Thi lại ${licFailedParts ?? "SH"}`
+          : licFailedParts
+            ? `Trượt SH ${licFailedParts} — Chờ chuyển khóa`
+            : "Trượt Sát hạch — Chờ chuyển khóa",
         detail: retakeClass?.code
-          ? `Trượt Thi sát hạch ngày ${fmtVn(failedLic.examDate)}. Đã được Admin thêm vào khóa ${retakeClass.code} để thi lại chung kỳ Thi sát hạch (không cần học lại, chờ ngày thi).`
-          : `Trượt Thi sát hạch ngày ${fmtVn(failedLic.examDate)} (giữ kết quả Đậu Tốt nghiệp). Không cần học lại — chờ Admin mở khóa mới và thêm vào thi chung kỳ Thi sát hạch.`,
+          ? `Trượt ${partText} ngày ${fmtVn(failedLic.examDate)}. Đã được Admin chuyển vào khóa ${retakeClass.code} để thi lại ${partText} (bảo lưu phần Đạt, không cần học lại).`
+          : `Trượt ${partText} ngày ${fmtVn(failedLic.examDate)} (giữ Đậu Tốt nghiệp). Rớt phần nào thi lại phần đó — chờ Admin chuyển vào khóa mới.`,
         tone: retakeClass?.code ? "amber" : "red",
         retakeKind: "LICENSING",
-        retakePartsLabel: null,
+        retakePartsLabel: licFailedParts,
         lastFailedDate: ymd(failedLic.examDate),
         nextRetakeDate: null,
         expectedLicensingDate: null,

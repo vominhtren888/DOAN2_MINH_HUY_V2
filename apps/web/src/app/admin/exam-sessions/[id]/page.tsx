@@ -169,7 +169,7 @@ export default async function ChiTietKyThi({ params }: { params: Promise<{ id: s
                 </div>
               ) : null}
               <BangDieuKien e={r.eligibility} />
-              {s.kind === "GRADUATION" ? (
+              {r.theoryResult || r.saHinhResult ? (
                 <div className="mt-2 flex flex-wrap gap-2 text-xs font-bold">
                   <span
                     className={`rounded-full px-2.5 py-1 ring-1 ${
@@ -191,7 +191,8 @@ export default async function ChiTietKyThi({ params }: { params: Promise<{ id: s
                           : "bg-slate-50 text-slate-600 ring-slate-200"
                     }`}
                   >
-                    Sa hình: {r.saHinhResult === "PASSED" ? "✓ Đậu" : r.saHinhResult === "RETAKE" ? "✕ Trượt" : "Chưa chấm"}
+                    {s.kind === "GRADUATION" ? "Thực hành (Sa hình)" : "Thực hành"}:{" "}
+                    {r.saHinhResult === "PASSED" ? "✓ Đậu" : r.saHinhResult === "RETAKE" ? "✕ Trượt" : "Chưa chấm"}
                   </span>
                 </div>
               ) : null}

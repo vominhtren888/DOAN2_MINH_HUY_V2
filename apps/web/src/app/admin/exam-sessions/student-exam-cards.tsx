@@ -259,7 +259,8 @@ export function LichThiHocVienGrid({
             }
           : {
               registrationId: selectedItem.registrationId,
-              result: licensingVal,
+              theoryResult: theoryVal,
+              saHinhResult: saHinhVal,
               ...(resultNote.trim() ? { resultNote: resultNote.trim() } : {}),
               ...(isFinalized ? { editReason: editReason.trim() } : {}),
             };
@@ -306,8 +307,8 @@ export function LichThiHocVienGrid({
                 ? `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: ĐẬU Thi tốt nghiệp (đạt cả Lý thuyết & Sa hình).${licActionMsg}`
                 : `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: TRƯỢT Thi tốt nghiệp (trượt ${data.failedLabel ?? "1 trong 2 phần"}) — chờ Admin mở khóa mới & thêm vào thi chung (không học lại). Đã gửi 1 thông báo sang học viên.`
               : passed
-                ? `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: ĐẬU Thi sát hạch (đậu cả 2 kỳ — ĐƯỢC CẤP BẰNG) và đã gửi 1 thông báo sang học viên.`
-                : `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: TRƯỢT Thi sát hạch — giữ kết quả Đậu Tốt nghiệp, chờ Admin mở khóa mới & thêm vào thi chung (không học lại). Đã gửi 1 thông báo sang học viên.`,
+                ? `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: ĐẬU cả Lý thuyết & Thực hành Thi sát hạch (đậu cả 2 kỳ — ĐƯỢC CẤP BẰNG) và đã gửi 1 thông báo sang học viên.`
+                : `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: TRƯỢT Thi sát hạch (trượt ${data.failedLabel ?? "1 trong 2 phần"}) — bảo lưu phần Đạt & Đậu Tốt nghiệp, chuyển sang khóa sau chỉ thi lại phần rớt. Đã gửi 1 thông báo sang học viên.`,
         });
         router.refresh();
       }
@@ -334,8 +335,8 @@ export function LichThiHocVienGrid({
         c.id !== selectedItem.classId,
     );
   }, [courses, selectedItem]);
-  const carryTheory = Boolean(selectedItem && selectedItem.kind === "GRADUATION" && selectedItem.result === null && selectedItem.theoryResult === "PASSED");
-  const carrySaHinh = Boolean(selectedItem && selectedItem.kind === "GRADUATION" && selectedItem.result === null && selectedItem.saHinhResult === "PASSED");
+  const carryTheory = Boolean(selectedItem && selectedItem.result === null && selectedItem.theoryResult === "PASSED");
+  const carrySaHinh = Boolean(selectedItem && selectedItem.result === null && selectedItem.saHinhResult === "PASSED");
   const gradPassNow = Boolean(selectedItem && selectedItem.kind === "GRADUATION" && theoryVal === "PASSED" && saHinhVal === "PASSED");
   const licGapDays = selectedItem && nextLicDate ? diffDaysYmd(selectedItem.examDate, nextLicDate) : 14;
 
@@ -564,10 +565,11 @@ export function LichThiHocVienGrid({
                 <span className="font-bold text-slate-900">
                   Đã chốt kết quả: {selectedItem.result === "PASSED" ? "✓ ĐẬU" : "✕ TRƯỢT"}
                 </span>
-                {selectedItem.kind === "GRADUATION" ? (
+                {selectedItem.theoryResult || selectedItem.saHinhResult ? (
                   <span className="text-slate-600">
-                    (Lý thuyết: {selectedItem.theoryResult === "PASSED" ? "Đạt" : "Trượt"} · Sa hình:{" "}
-                    {selectedItem.saHinhResult === "PASSED" ? "Đạt" : "Trượt"})
+                    (Lý thuyết: {selectedItem.theoryResult === "PASSED" ? "Đạt" : selectedItem.theoryResult === "RETAKE" ? "Trượt" : "—"} ·{" "}
+                    {selectedItem.kind === "GRADUATION" ? "Thực hành (Sa hình)" : "Thực hành"}:{" "}
+                    {selectedItem.saHinhResult === "PASSED" ? "Đạt" : selectedItem.saHinhResult === "RETAKE" ? "Trượt" : "—"})
                   </span>
                 ) : null}
               </div>
@@ -735,34 +737,98 @@ export function LichThiHocVienGrid({
                     <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-800">
                       <Lock className="mt-0.5 size-4 shrink-0" />
                       <span>
-                        Học viên này chưa đậu Thi tốt nghiệp (cần đạt cả Lý thuyết &amp; Sa hình) nên không thể dự Thi sát hạch — phải xếp thi lại Tốt nghiệp cùng khóa sau.
+                        Học viên này chưa đậu Thi tốt nghiệp (cần đạt cả Lý thuyết &amp; Thực hành) nên không thể dự Thi sát hạch — phải xếp thi lại Tốt nghiệp cùng khóa sau.
                       </span>
                     </div>
                   ) : (
-                    <div className="flex max-w-sm gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setLicensingVal("PASSED")}
-                        className={`flex-1 cursor-pointer rounded-lg px-3 py-2 text-xs font-bold ${
-                          licensingVal === "PASSED"
-                            ? "bg-emerald-600 text-white"
-                            : "border border-slate-200 bg-white text-slate-700"
+                    <>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="rounded-lg border border-slate-200 bg-white p-3">
+                          <p className="flex items-center justify-between gap-2 text-xs font-bold text-slate-700">
+                            <span>1. Phần Lý thuyết</span>
+                            {carryTheory ? (
+                              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                                Bảo lưu: Đạt
+                              </span>
+                            ) : null}
+                          </p>
+                          <div className="mt-2 flex gap-2">
+                            <button
+                              type="button"
+                              disabled={carryTheory}
+                              onClick={() => setTheoryVal("PASSED")}
+                              className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold ${
+                                theoryVal === "PASSED"
+                                  ? "bg-emerald-600 text-white"
+                                  : "border border-slate-200 bg-slate-50 text-slate-700"
+                              } ${carryTheory ? "cursor-not-allowed opacity-85" : "cursor-pointer"}`}
+                            >
+                              ✓ Đạt
+                            </button>
+                            <button
+                              type="button"
+                              disabled={carryTheory}
+                              onClick={() => setTheoryVal("RETAKE")}
+                              className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold ${
+                                theoryVal === "RETAKE"
+                                  ? "bg-rose-600 text-white"
+                                  : "border border-slate-200 bg-slate-50 text-slate-700"
+                              } ${carryTheory ? "cursor-not-allowed opacity-40" : "cursor-pointer"}`}
+                            >
+                              ✕ Trượt
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="rounded-lg border border-slate-200 bg-white p-3">
+                          <p className="flex items-center justify-between gap-2 text-xs font-bold text-slate-700">
+                            <span>2. Phần Thực hành</span>
+                            {carrySaHinh ? (
+                              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                                Bảo lưu: Đạt
+                              </span>
+                            ) : null}
+                          </p>
+                          <div className="mt-2 flex gap-2">
+                            <button
+                              type="button"
+                              disabled={carrySaHinh}
+                              onClick={() => setSaHinhVal("PASSED")}
+                              className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold ${
+                                saHinhVal === "PASSED"
+                                  ? "bg-emerald-600 text-white"
+                                  : "border border-slate-200 bg-slate-50 text-slate-700"
+                              } ${carrySaHinh ? "cursor-not-allowed opacity-85" : "cursor-pointer"}`}
+                            >
+                              ✓ Đạt
+                            </button>
+                            <button
+                              type="button"
+                              disabled={carrySaHinh}
+                              onClick={() => setSaHinhVal("RETAKE")}
+                              className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold ${
+                                saHinhVal === "RETAKE"
+                                  ? "bg-rose-600 text-white"
+                                  : "border border-slate-200 bg-slate-50 text-slate-700"
+                              } ${carrySaHinh ? "cursor-not-allowed opacity-40" : "cursor-pointer"}`}
+                            >
+                              ✕ Trượt
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                      <div
+                        className={`rounded-lg px-3 py-2 text-xs font-semibold ${
+                          theoryVal === "PASSED" && saHinhVal === "PASSED"
+                            ? "bg-emerald-100/80 text-emerald-900"
+                            : "bg-rose-100/80 text-rose-900"
                         }`}
                       >
-                        ✓ Đậu Sát hạch (Cấp bằng)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setLicensingVal("RETAKE")}
-                        className={`flex-1 cursor-pointer rounded-lg px-3 py-2 text-xs font-bold ${
-                          licensingVal === "RETAKE"
-                            ? "bg-rose-600 text-white"
-                            : "border border-slate-200 bg-white text-slate-700"
-                        }`}
-                      >
-                        ✕ Trượt (Thi lại khóa sau)
-                      </button>
-                    </div>
+                        {theoryVal === "PASSED" && saHinhVal === "PASSED"
+                          ? "Kết luận tự động: ĐẬU cả 2 phần Thi sát hạch (đậu cả 2 kỳ Tốt nghiệp & Sát hạch) — ĐƯỢC CẤP BẰNG!"
+                          : "Kết luận tự động: TRƯỢT Thi sát hạch (rớt ít nhất 1 trong 2 phần) — bảo lưu phần Đạt & Đậu Tốt nghiệp, chuyển sang khóa sau chỉ thi lại phần rớt."}
+                      </div>
+                    </>
                   )}
                 </div>
               )}
@@ -895,7 +961,7 @@ export function LichThiHocVienGrid({
                 </div>
 
                 <div className="space-y-1 border-t border-slate-100 pt-2">
-                  {item.kind === "GRADUATION" && (item.theoryResult || item.saHinhResult) ? (
+                  {item.theoryResult || item.saHinhResult ? (
                     <div className="flex flex-wrap gap-1 text-[10px] font-bold">
                       <span
                         className={
@@ -918,7 +984,8 @@ export function LichThiHocVienGrid({
                               : "text-slate-400"
                         }
                       >
-                        SH: {item.saHinhResult === "PASSED" ? "Đạt" : item.saHinhResult === "RETAKE" ? "Trượt" : "—"}
+                        {item.kind === "GRADUATION" ? "SH" : "TH"}:{" "}
+                        {item.saHinhResult === "PASSED" ? "Đạt" : item.saHinhResult === "RETAKE" ? "Trượt" : "—"}
                       </span>
                     </div>
                   ) : null}

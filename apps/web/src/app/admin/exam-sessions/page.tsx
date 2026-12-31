@@ -279,15 +279,19 @@ export default async function TrangKyThi() {
             ) : null}
           </ul>
           <p className="mt-2 text-xs">
-            Admin có thể{" "}
-            <Link href="/admin/courses" className="font-bold text-sign underline">
-              mở khóa mới &amp; thêm HV thi lại
+            Mở{" "}
+            <Link href="/admin/retake-students" className="font-bold text-sign underline">
+              Danh sách thi trượt &amp; dời khóa sau
             </Link>{" "}
-            hoặc thao tác tại{" "}
+            để lọc theo hạng/kỳ/phần rớt và chuyển thẳng vào khóa mới mở hoặc đang học; hoặc thao tác tại{" "}
+            <Link href="/admin/courses" className="font-bold text-sign underline">
+              Quản lý khóa học
+            </Link>{" "}
+            /{" "}
             <Link href="/admin/students" className="font-bold text-sign underline">
               Quản lý học viên
             </Link>
-            . Khi tạo kỳ thi cho khóa đã ghép, hệ thống sẽ tự xếp họ vào danh sách dự thi &amp; gửi thông báo.
+            .
           </p>
         </div>
       ) : null}

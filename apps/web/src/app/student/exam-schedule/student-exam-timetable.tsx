@@ -342,8 +342,8 @@ export function ThoiKhoaBieuLichThi({
                     </p>
                   ) : null}
 
-                  {/* Kết quả từng phần (Thi tốt nghiệp) */}
-                  {e.session.kind === "GRADUATION" && (e.theoryResult || e.saHinhResult) ? (
+                  {/* Kết quả từng phần (cả Thi tốt nghiệp & Thi sát hạch) */}
+                  {e.theoryResult || e.saHinhResult ? (
                     <div className="mt-2.5 flex flex-wrap gap-2 text-xs font-semibold">
                       <span
                         className={`rounded px-2 py-0.5 ${
@@ -365,7 +365,8 @@ export function ThoiKhoaBieuLichThi({
                               : "bg-slate-100 text-slate-600"
                         }`}
                       >
-                        Sa hình: {e.saHinhResult === "PASSED" ? "Đạt" : e.saHinhResult === "RETAKE" ? "Trượt" : "Chưa có"}
+                        {e.session.kind === "GRADUATION" ? "Thực hành (Sa hình)" : "Thực hành"}:{" "}
+                        {e.saHinhResult === "PASSED" ? "Đạt" : e.saHinhResult === "RETAKE" ? "Trượt" : "Chưa có"}
                       </span>
                     </div>
                   ) : null}

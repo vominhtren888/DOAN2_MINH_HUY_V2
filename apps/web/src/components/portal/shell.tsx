@@ -112,6 +112,7 @@ function menuGroupsFor(
         },
         { href: "/admin/schedules", label: "Xếp lịch dạy và học", icon: "calendar" },
         { href: "/admin/exam-sessions", label: "Quản lý kỳ thi", icon: "calendarClock" },
+        { href: "/admin/retake-students", label: "Thi trượt & Dời khóa", icon: "shieldAlert" },
         { href: "/admin/vehicles", label: "Xe tập lái", icon: "car" },
         { href: "/admin/payments", label: "Học phí & Hóa đơn", icon: "wallet" },
       ],

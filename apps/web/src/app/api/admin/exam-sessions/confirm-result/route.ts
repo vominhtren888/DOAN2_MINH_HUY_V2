@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { xacThucPhienServer } from "@/app/api/dat/_auth";
-import { missingEligibilityLabels, tinhKetQuaTotNghiep } from "@/lib/exam-progression";
+import { missingEligibilityLabels, tinhKetQuaKyThi } from "@/lib/exam-progression";
 import type { DieuKienDuThi, KetQuaThi } from "@/lib/groupa";
 
 function parsePart(v: unknown): KetQuaThi | null {
@@ -164,27 +164,21 @@ export async function POST(req: Request) {
   if (session.kind === "GRADUATION") {
     if (!theoryArg || !saHinhArg) {
       return NextResponse.json(
-        { message: "Vui lòng chọn đầy đủ kết quả cả Lý thuyết và Sa hình (Đạt / Trượt)." },
+        { message: "Vui lòng chọn đầy đủ kết quả cả Lý thuyết và Thực hành (Sa hình) (Đạt / Trượt)." },
         { status: 400 },
       );
     }
     // Bảo lưu phần đã đạt khi học viên đang thi lại (chưa chốt result nhưng đã có phần PASSED)
     nextTheory = !isEdit && reg.theoryResult === "PASSED" ? "PASSED" : theoryArg;
     nextSaHinh = !isEdit && reg.saHinhResult === "PASSED" ? "PASSED" : saHinhArg;
-    const ev = tinhKetQuaTotNghiep(nextTheory, nextSaHinh);
+    const ev = tinhKetQuaKyThi(nextTheory, nextSaHinh, "GRADUATION");
     finalResult = ev.result;
     failedLabel = ev.failedLabel;
     note =
       finalResult === "PASSED"
-        ? "Admin xác nhận: Đạt cả Lý thuyết và Sa hình — Đậu Thi tốt nghiệp"
-        : `Admin xác nhận: Trượt phần ${failedLabel ?? "Thi tốt nghiệp"} — Kết thúc khóa hiện tại, không được thi Sát hạch, xếp thi lại cùng khóa sau`;
+        ? "Admin xác nhận: Đạt cả Lý thuyết và Thực hành (Sa hình) — Đậu Thi tốt nghiệp"
+        : `Admin xác nhận: Trượt phần ${failedLabel ?? "Thi tốt nghiệp"} — Kết thúc đợt thi, sang khóa sau chỉ thi lại phần đó`;
   } else {
-    if (!directResult) {
-      return NextResponse.json(
-        { message: "Vui lòng chọn kết quả Thi sát hạch (Đậu hoặc Trượt)." },
-        { status: 400 },
-      );
-    }
     const { data: gradRows } = await db
       .from("dang_ky_du_thi")
       .select("id, result, ky_thi!inner(kind)")
@@ -197,16 +191,38 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           message:
-            "Học viên chưa đậu Thi tốt nghiệp (cần đạt cả Lý thuyết và Sa hình) nên không thể dự Thi sát hạch — phải xếp thi lại cùng khóa sau.",
+            "Học viên chưa đậu Thi tốt nghiệp (cần đạt cả Lý thuyết và Thực hành) nên không thể dự Thi sát hạch — phải xếp thi lại cùng khóa sau.",
         },
         { status: 400 },
       );
     }
-    finalResult = directResult;
+
+    if (theoryArg && saHinhArg) {
+      nextTheory = !isEdit && reg.theoryResult === "PASSED" ? "PASSED" : theoryArg;
+      nextSaHinh = !isEdit && reg.saHinhResult === "PASSED" ? "PASSED" : saHinhArg;
+      const ev = tinhKetQuaKyThi(nextTheory, nextSaHinh, "LICENSING");
+      finalResult = ev.result;
+      failedLabel = ev.failedLabel;
+    } else if (directResult) {
+      finalResult = directResult;
+      if (directResult === "PASSED") {
+        nextTheory = "PASSED";
+        nextSaHinh = "PASSED";
+      } else {
+        nextTheory = reg.theoryResult;
+        nextSaHinh = reg.saHinhResult;
+      }
+    } else {
+      return NextResponse.json(
+        { message: "Vui lòng chọn đầy đủ kết quả cả Lý thuyết và Thực hành Thi sát hạch (Đạt / Trượt)." },
+        { status: 400 },
+      );
+    }
+
     note =
-      directResult === "PASSED"
-        ? "Admin xác nhận: Đậu Thi sát hạch"
-        : "Admin xác nhận: Trượt Thi sát hạch — xếp thi lại cùng khóa sau";
+      finalResult === "PASSED"
+        ? "Admin xác nhận: Đạt cả Lý thuyết và Thực hành — Đậu Thi sát hạch (Được cấp bằng)"
+        : `Admin xác nhận: Trượt phần ${failedLabel ?? "Thi sát hạch"} — Bảo lưu phần đã đạt & Đậu Tốt nghiệp, chuyển sang khóa sau chỉ thi lại phần rớt`;
   }
 
   if (resultNoteInput) note = `${note} · Biên bản: ${resultNoteInput}`;
