@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { xacThucPhienServer } from "@/app/api/dat/_auth";
-import { parseTeacherSpecialty, specialtyLabel, teacherMatchesCourse } from "@/lib/teacher-specialty";
 
 export async function POST(req: Request) {
   const auth = await xacThucPhienServer(req, ["ADMIN"]);
@@ -41,16 +40,6 @@ export async function POST(req: Request) {
   const gvUsr = Array.isArray(tp.nguoi_dung) ? tp.nguoi_dung[0] : tp.nguoi_dung;
   if (!gvUsr || gvUsr.isActive === false) {
     return NextResponse.json({ message: "Giáo viên phụ trách của khóa đã bị khóa." }, { status: 400 });
-  }
-
-  const spec = parseTeacherSpecialty(tp.note);
-  if (!teacherMatchesCourse(spec, cls.licenseClassCode, cls.transmission)) {
-    return NextResponse.json(
-      {
-        message: `Sai chuyên môn: ${gvUsr.name} (${specialtyLabel(spec)}) không khớp hạng ${cls.licenseClassCode} (${cls.transmission === "AUTO" ? "Số tự động" : "Số sàn"}) của khóa ${cls.code}.`,
-      },
-      { status: 400 },
-    );
   }
 
   const [{ data: enrollments }, { data: activeAssigns }] = await Promise.all([

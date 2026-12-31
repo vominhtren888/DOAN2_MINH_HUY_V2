@@ -197,24 +197,7 @@ export function QuanLyKhoaHocClient({
     );
   }, [retakeCandidates, fCombo]);
 
-  const { matchingTeachers, mismatchedTeachers } = useMemo(() => {
-    const [lic, tx] = fCombo.split("-") as ["B" | "C1", "AUTO" | "MANUAL"];
-    const active = teachers.filter((t) => t.isActive);
-    return {
-      matchingTeachers: active.filter((t) => t.licenseClassCode === lic && t.transmission === tx),
-      mismatchedTeachers: active.filter((t) => t.licenseClassCode !== lic || t.transmission !== tx),
-    };
-  }, [teachers, fCombo]);
-
-  const selectedTeacherObj = useMemo(
-    () => teachers.find((t) => String(t.id) === fTeacherId) ?? null,
-    [teachers, fTeacherId],
-  );
-  const selectedTeacherMismatch = useMemo(() => {
-    if (!selectedTeacherObj) return false;
-    const [lic, tx] = fCombo.split("-") as ["B" | "C1", "AUTO" | "MANUAL"];
-    return selectedTeacherObj.licenseClassCode !== lic || selectedTeacherObj.transmission !== tx;
-  }, [selectedTeacherObj, fCombo]);
+  const activeTeachers = useMemo(() => teachers.filter((t) => t.isActive), [teachers]);
 
   const matchingRetakeForModal = useMemo(() => {
     if (!retakeTargetCourse) return [];
@@ -316,10 +299,8 @@ export function QuanLyKhoaHocClient({
     setFCode(`K${String(yr).slice(-2)}${String(mo).padStart(2, "0")}-B-AUTO`);
     setFName(`Khóa ${String(mo).padStart(2, "0")}/${yr} - Hạng B Tự động`);
     setFCombo("B-AUTO");
-    const firstBAuto = teachers.find(
-      (t) => t.isActive && t.licenseClassCode === "B" && t.transmission === "AUTO",
-    );
-    setFTeacherId(firstBAuto ? String(firstBAuto.id) : "");
+    const firstActive = teachers.find((t) => t.isActive);
+    setFTeacherId(firstActive ? String(firstActive.id) : "");
     setFIntakeId("AUTO");
     setFMaxSlots(9);
     setFRegOpen(d.regOpenDate);
@@ -549,11 +530,10 @@ export function QuanLyKhoaHocClient({
                   setFCombo(next);
                   setSelectedRetakeIds([]);
                   setFIntakeId("AUTO");
-                  const [lic, tx] = next.split("-") as ["B" | "C1", "AUTO" | "MANUAL"];
-                  const firstMatch = teachers.find(
-                    (t) => t.isActive && t.licenseClassCode === lic && t.transmission === tx,
-                  );
-                  setFTeacherId(firstMatch ? String(firstMatch.id) : "");
+                  if (!fTeacherId) {
+                    const firstActive = teachers.find((t) => t.isActive);
+                    setFTeacherId(firstActive ? String(firstActive.id) : "");
+                  }
                 }}
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
               >
@@ -564,40 +544,20 @@ export function QuanLyKhoaHocClient({
             </label>
 
             <label className="block text-sm font-semibold sm:col-span-2">
-              Giáo viên phụ trách (đúng hạng &amp; hộp số) *
+              Giáo viên phụ trách (dạy được B số sàn, B tự động &amp; C1) *
               <select
                 required={!editingId}
                 value={fTeacherId}
                 onChange={(e) => setFTeacherId(e.target.value)}
-                className={`mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm font-normal ${
-                  selectedTeacherMismatch ? "border-rose-500 ring-1 ring-rose-300" : "border-slate-300"
-                }`}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal"
               >
                 <option value="">-- Chọn giáo viên phụ trách --</option>
-                {matchingTeachers.length > 0 ? (
-                  <optgroup label="Đúng hạng & hộp số (hợp lệ)">
-                    {matchingTeachers.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} ({t.note || "Đúng chuyên môn"})
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null}
-                {mismatchedTeachers.length > 0 ? (
-                  <optgroup label="Khác hạng / hộp số (không hợp lệ — sẽ bị chặn)">
-                    {mismatchedTeachers.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        [Sai chuyên môn] {t.name} ({t.note || "Chưa rõ hạng"})
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null}
+                {activeTeachers.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
               </select>
-              {selectedTeacherMismatch && selectedTeacherObj ? (
-                <span className="mt-1 block text-xs font-semibold text-rose-700">
-                  Giáo viên {selectedTeacherObj.name} ({selectedTeacherObj.note || "chưa rõ hạng"}) không khớp với hạng khóa học đang chọn. Hệ thống sẽ từ chối khi lưu.
-                </span>
-              ) : null}
             </label>
 
             <label className="block text-sm font-semibold">

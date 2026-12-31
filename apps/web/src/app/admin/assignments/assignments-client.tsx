@@ -166,17 +166,6 @@ export function PhanCongClient({
       const aLead = a.id === selectedCourseObj.teacherId ? 0 : 1;
       const bLead = b.id === selectedCourseObj.teacherId ? 0 : 1;
       if (aLead !== bLead) return aLead - bLead;
-      const aMatch =
-        a.licenseClassCode === selectedCourseObj.licenseClassCode &&
-        a.transmission === selectedCourseObj.transmission
-          ? 0
-          : 1;
-      const bMatch =
-        b.licenseClassCode === selectedCourseObj.licenseClassCode &&
-        b.transmission === selectedCourseObj.transmission
-          ? 0
-          : 1;
-      if (aMatch !== bMatch) return aMatch - bMatch;
       return a.id - b.id;
     });
   }, [activeTeachers, selectedCourseObj]);
@@ -367,10 +356,6 @@ export function PhanCongClient({
             const list = studentsByTeacherInScope.get(t.id) ?? [];
             const isSelected = selectedTeacherId === t.id;
             const isLead = selectedCourseObj?.teacherId === t.id;
-            const isMatch =
-              !selectedCourseObj ||
-              (t.licenseClassCode === selectedCourseObj.licenseClassCode &&
-                t.transmission === selectedCourseObj.transmission);
             return (
               <div
                 key={t.id}
@@ -388,9 +373,7 @@ export function PhanCongClient({
                     ? "border-sky-600 bg-sky-50/70 ring-2 ring-sky-200"
                     : isLead
                       ? "border-sky-300 bg-sky-50/40 hover:border-sky-500"
-                      : isMatch
-                        ? "border-slate-200 bg-slate-50/70 hover:border-sky-300 hover:bg-white"
-                        : "border-slate-200/70 bg-slate-50/40 opacity-70 hover:opacity-100"
+                      : "border-slate-200 bg-slate-50/70 hover:border-sky-300 hover:bg-white"
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -403,17 +386,9 @@ export function PhanCongClient({
                           GV phụ trách khóa
                         </span>
                       ) : null}
-                      {selectedCourseObj ? (
-                        <span
-                          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                            isMatch ? "bg-emerald-50 text-emerald-700" : "bg-slate-200 text-slate-600"
-                          }`}
-                        >
-                          {t.note || (isMatch ? "Đúng chuyên môn" : "Khác chuyên môn")}
-                        </span>
-                      ) : t.note ? (
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">{t.note}</span>
-                      ) : null}
+                      <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                        B số sàn · B tự động · C1
+                      </span>
                     </div>
                   </div>
                   <span

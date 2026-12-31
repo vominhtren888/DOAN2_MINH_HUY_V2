@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { xacThucPhienServer } from "@/app/api/dat/_auth";
-import { parseTeacherSpecialty, specialtyLabel, teacherMatchesCourse } from "@/lib/teacher-specialty";
 
 const VALID_STATUS = new Set(["UPCOMING", "OPEN", "IN_PROGRESS", "COMPLETED"]);
 
@@ -11,12 +10,12 @@ async function validateCourseTeacher(
       : never
     : never,
   teacherId: number,
-  licenseClassCode: string,
-  transmission: "AUTO" | "MANUAL",
+  _licenseClassCode: string,
+  _transmission: "AUTO" | "MANUAL",
 ): Promise<{ ok: true; teacherName: string } | { ok: false; message: string }> {
   const { data: tp, error } = await db
     .from("ho_so_giao_vien")
-    .select("id, note, nguoi_dung(name, isActive)")
+    .select("id, nguoi_dung(name, isActive)")
     .eq("id", teacherId)
     .maybeSingle();
 
@@ -26,19 +25,6 @@ async function validateCourseTeacher(
   const usr = Array.isArray(tp.nguoi_dung) ? tp.nguoi_dung[0] : tp.nguoi_dung;
   if (!usr || usr.isActive === false) {
     return { ok: false, message: "Giáo viên phụ trách đã bị khóa hoặc ngừng hoạt động." };
-  }
-  const spec = parseTeacherSpecialty(tp.note);
-  if (!teacherMatchesCourse(spec, licenseClassCode, transmission)) {
-    const courseLabel =
-      licenseClassCode === "C1"
-        ? "Hạng C1 (Số sàn)"
-        : transmission === "AUTO"
-          ? "Hạng B (Tự động)"
-          : "Hạng B (Số sàn)";
-    return {
-      ok: false,
-      message: `Sai chuyên môn giáo viên: ${usr.name} phụ trách ${specialtyLabel(spec)}, không khớp với khóa ${courseLabel}. Vui lòng chọn giáo viên đúng hạng & hộp số.`,
-    };
   }
   return { ok: true, teacherName: String(usr.name ?? "") };
 }
@@ -80,7 +66,7 @@ export async function POST(req: Request) {
   const transmission: "AUTO" | "MANUAL" = rawTx;
   if (!Number.isInteger(teacherId) || teacherId <= 0) {
     return NextResponse.json(
-      { message: "Vui lòng chọn giáo viên phụ trách tương ứng với hạng bằng và hộp số của khóa học." },
+      { message: "Vui lòng chọn giáo viên phụ trách cho khóa học." },
       { status: 400 },
     );
   }

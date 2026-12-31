@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { xacThucPhienServer } from "@/app/api/dat/_auth";
 import { parseCsv, parseXlsx } from "@/app/api/dat/_spreadsheet";
-import { parseTeacherSpecialty, specialtyLabel, teacherMatchesCourse } from "@/lib/teacher-specialty";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
@@ -331,16 +330,6 @@ export async function POST(req: Request) {
         reason: ambiguous
           ? `Có nhiều giáo viên trùng tên "${teacherRef}". Vui lòng điền Email giáo viên.`
           : `Không tìm thấy giáo viên đang hoạt động: "${teacherRef}".`,
-      });
-      continue;
-    }
-
-    const spec = parseTeacherSpecialty(teacher.note);
-    if (!teacherMatchesCourse(spec, enrollment.licenseClassCode, enrollment.transmission)) {
-      errors.push({
-        row: rowNum,
-        student: enrollment.studentName,
-        reason: `Sai chuyên môn: ${teacher.name} (${specialtyLabel(spec)}) không phụ trách hạng ${enrollment.licenseClassCode} (${enrollment.transmission === "AUTO" ? "Số tự động" : "Số sàn"}).`,
       });
       continue;
     }
