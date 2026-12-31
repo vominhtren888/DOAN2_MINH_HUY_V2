@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { xacThucPhienServer } from "@/app/api/dat/_auth";
+import {
+  provisionCourseStudentAccounts,
+  type ProvisionAccountsResult,
+} from "@/lib/provision-course-accounts";
 
 export async function POST(req: Request) {
   const auth = await xacThucPhienServer(req, ["ADMIN"]);
@@ -54,6 +58,7 @@ export async function POST(req: Request) {
     .filter((id) => !assignedSet.has(id));
 
   let finalized = false;
+  let provisionedAccounts: ProvisionAccountsResult | null = null;
   const finalizeIfRequested = async () => {
     if (!finalizeCourse) return;
     const { data: u } = await db
@@ -63,7 +68,10 @@ export async function POST(req: Request) {
       .in("status", ["UPCOMING", "OPEN", "IN_PROGRESS"])
       .select("id")
       .maybeSingle();
-    if (u) finalized = true;
+    if (u) {
+      finalized = true;
+      provisionedAccounts = await provisionCourseStudentAccounts(db, classId, auth.actor.id);
+    }
   };
 
   if (unassignedIds.length === 0) {
@@ -74,6 +82,7 @@ export async function POST(req: Request) {
       teacherName: gvUsr.name,
       courseCode: cls.code,
       finalized,
+      provisionedAccounts,
       message: finalized
         ? `Đã chốt khóa ${cls.code} sang Đang đào tạo (tất cả học viên đã được phân công GV).`
         : `Tất cả học viên trong khóa ${cls.code} đã được phân công giáo viên.`,
@@ -120,5 +129,6 @@ export async function POST(req: Request) {
     teacherName: gvUsr.name,
     courseCode: cls.code,
     finalized,
+    provisionedAccounts,
   });
 }

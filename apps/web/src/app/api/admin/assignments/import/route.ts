@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { xacThucPhienServer } from "@/app/api/dat/_auth";
 import { parseCsv, parseXlsx } from "@/app/api/dat/_spreadsheet";
+import {
+  provisionCourseStudentAccounts,
+  type ProvisionAccountsResult,
+} from "@/lib/provision-course-accounts";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
@@ -435,6 +439,7 @@ export async function POST(req: Request) {
 
   let finalized = false;
   let finalizedCourseCode: string | null = null;
+  let provisionedAccounts: ProvisionAccountsResult | null = null;
   if (shouldFinalize && numericClassId !== null && errors.length === 0) {
     const { data: updatedCls, error: finErr } = await auth.adminDb
       .from("lop_hoc")
@@ -446,6 +451,11 @@ export async function POST(req: Request) {
     if (!finErr && updatedCls) {
       finalized = true;
       finalizedCourseCode = String(updatedCls.code);
+      provisionedAccounts = await provisionCourseStudentAccounts(
+        auth.adminDb,
+        numericClassId,
+        auth.actor.id,
+      );
     }
   }
 
@@ -462,6 +472,8 @@ export async function POST(req: Request) {
       errors: errors.length,
       finalized,
       finalizedCourseCode,
+      accountsCreated: provisionedAccounts?.created.length ?? 0,
+      accountsActivated: provisionedAccounts?.activated.length ?? 0,
     },
   });
 
@@ -472,5 +484,6 @@ export async function POST(req: Request) {
     errors,
     finalized,
     courseCode: finalizedCourseCode,
+    provisionedAccounts,
   });
 }

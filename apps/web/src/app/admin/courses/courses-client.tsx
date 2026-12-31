@@ -186,6 +186,13 @@ export function QuanLyKhoaHocClient({
     errors: { row: number; student: string; reason: string }[];
     finalized: boolean;
     message?: string;
+    provisionedAccounts?: {
+      created: { enrollmentId: number; name: string; email: string }[];
+      activated: { enrollmentId: number; name: string; email: string }[];
+      alreadyActive: number;
+      errors: { enrollmentId: number; name: string; email: string; reason: string }[];
+      defaultPassword: string;
+    } | null;
   } | null>(null);
 
   // Tìm kiếm danh sách khóa học
@@ -1145,6 +1152,7 @@ export function QuanLyKhoaHocClient({
                             errors: [],
                             finalized: Boolean(data?.finalized),
                             message: data?.message,
+                            provisionedAccounts: data?.provisionedAccounts ?? null,
                           });
                           router.refresh();
                         }
@@ -1189,6 +1197,7 @@ export function QuanLyKhoaHocClient({
                         skipped: Array.isArray(data?.skipped) ? data.skipped : [],
                         errors: Array.isArray(data?.errors) ? data.errors : [],
                         finalized: Boolean(data?.finalized),
+                        provisionedAccounts: data?.provisionedAccounts ?? null,
                       });
                       setAssignFile(null);
                       router.refresh();
@@ -1219,7 +1228,7 @@ export function QuanLyKhoaHocClient({
                     onChange={(e) => setAssignFinalize(e.target.checked)}
                     className="size-4"
                   />
-                  Chốt khóa ngay (chuyển sang Đã chốt sổ / Đang đào tạo) khi không có lỗi
+                  Chốt khóa ngay (chuyển sang Đang đào tạo) &amp; tự động tạo tài khoản hàng loạt cho học viên (MK mặc định: <code>MinhHuy@2026</code>)
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -1257,6 +1266,34 @@ export function QuanLyKhoaHocClient({
                       }${assignRes.errors.length ? ` · Lỗi ${assignRes.errors.length}` : ""}`}
                     {assignRes.finalized ? ` · Đã chốt khóa ${assignCourse.code} sang Đang đào tạo!` : ""}
                   </p>
+                  {assignRes.provisionedAccounts ? (
+                    <div className="mt-1 rounded border border-emerald-200 bg-white/80 px-2.5 py-2 text-[11px] text-slate-700">
+                      <p className="font-bold text-emerald-800">
+                        Tài khoản học viên: Tạo mới {assignRes.provisionedAccounts.created.length} · Kích hoạt lại{" "}
+                        {assignRes.provisionedAccounts.activated.length} · Đã có sẵn{" "}
+                        {assignRes.provisionedAccounts.alreadyActive} (MK mặc định:{" "}
+                        <code>{assignRes.provisionedAccounts.defaultPassword}</code>)
+                      </p>
+                      {assignRes.provisionedAccounts.created.length > 0 ? (
+                        <ul className="mt-1 list-disc pl-4">
+                          {assignRes.provisionedAccounts.created.slice(0, 10).map((acc) => (
+                            <li key={acc.enrollmentId}>
+                              {acc.name} — <strong>{acc.email}</strong>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      {assignRes.provisionedAccounts.errors.length > 0 ? (
+                        <ul className="mt-1 list-disc pl-4 text-rose-700">
+                          {assignRes.provisionedAccounts.errors.slice(0, 6).map((er) => (
+                            <li key={er.enrollmentId}>
+                              {er.name} ({er.email || "không email"}): {er.reason}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
+                  ) : null}
                   {assignRes.errors.length > 0 ? (
                     <ul className="list-disc pl-5 text-rose-700">
                       {assignRes.errors.slice(0, 8).map((er, i) => (

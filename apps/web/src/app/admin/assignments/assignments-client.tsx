@@ -100,6 +100,13 @@ export function PhanCongClient({
     errors: { row: number; student: string; reason: string }[];
     finalized?: boolean;
     courseCode?: string | null;
+    provisionedAccounts?: {
+      created: { enrollmentId: number; name: string; email: string }[];
+      activated: { enrollmentId: number; name: string; email: string }[];
+      alreadyActive: number;
+      errors: { enrollmentId: number; name: string; email: string; reason: string }[];
+      defaultPassword: string;
+    } | null;
   } | null>(null);
 
   const classEnrollments = useMemo(() => {
@@ -486,7 +493,7 @@ export function PhanCongClient({
                 onChange={(e) => setFinalizeOnImport(e.target.checked)}
                 className="size-4"
               />
-              Chốt khóa (chuyển sang Đã chốt sổ / Đang đào tạo) ngay sau khi nhập file Excel không lỗi
+              Chốt khóa &amp; tự động tạo tài khoản hàng loạt cho học viên (MK: <code>MinhHuy@2026</code>) sau khi nhập file Excel không lỗi
             </label>
           ) : null}
         </form>
@@ -513,6 +520,34 @@ export function PhanCongClient({
                 </span>
               ) : null}
             </div>
+            {uploadResult.provisionedAccounts ? (
+              <div className="rounded-md border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-slate-800">
+                <p className="font-bold text-emerald-900">
+                  Tài khoản học viên: Tạo mới {uploadResult.provisionedAccounts.created.length} · Kích hoạt lại{" "}
+                  {uploadResult.provisionedAccounts.activated.length} · Đã có sẵn{" "}
+                  {uploadResult.provisionedAccounts.alreadyActive} (MK mặc định:{" "}
+                  <code>{uploadResult.provisionedAccounts.defaultPassword}</code>)
+                </p>
+                {uploadResult.provisionedAccounts.created.length > 0 ? (
+                  <ul className="mt-1 list-disc pl-5 text-emerald-900">
+                    {uploadResult.provisionedAccounts.created.slice(0, 10).map((acc) => (
+                      <li key={acc.enrollmentId}>
+                        {acc.name} — <strong>{acc.email}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {uploadResult.provisionedAccounts.errors.length > 0 ? (
+                  <ul className="mt-1 list-disc pl-5 text-rose-700">
+                    {uploadResult.provisionedAccounts.errors.slice(0, 6).map((er) => (
+                      <li key={er.enrollmentId}>
+                        {er.name} ({er.email || "không email"}): {er.reason}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
             {uploadResult.assigned.length > 0 ? (
               <ul className="list-disc space-y-1 pl-5 text-xs text-emerald-800">
                 {uploadResult.assigned.slice(0, 15).map((item, idx) => (
