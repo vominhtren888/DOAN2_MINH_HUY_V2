@@ -244,7 +244,11 @@ export function PhanCongClient({
         <div>
           <h1 className="text-2xl font-extrabold">Phân công giáo viên</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Tải file mẫu Excel theo khóa, điền giáo viên phụ trách cho từng học viên rồi nhập một file duy nhất để phân công.
+            Quy tắc: <strong>Mỗi đợt tuyển sinh</strong> có nhiều khóa · <strong>Mỗi khóa (1–10 HV) chỉ có 1 giáo viên phụ trách duy nhất</strong> (dạy được B số sàn, B tự động &amp; C1). Muốn đổi GV của cả khóa, cập nhật tại{" "}
+            <a href="/admin/courses" className="font-semibold text-sky-700 underline">
+              Quản lý khóa học
+            </a>
+            .
           </p>
         </div>
 
@@ -301,9 +305,9 @@ export function PhanCongClient({
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 text-xs">
             <div className="space-y-0.5 text-slate-700">
               <p>
-                <strong>Đợt:</strong>{" "}
+                <strong>Đợt tuyển sinh:</strong>{" "}
                 {selectedCourseObj.startDate
-                  ? `${selectedCourseObj.startDate.slice(5, 7)}/${selectedCourseObj.startDate.slice(0, 4)}`
+                  ? `Đợt tuyển sinh tháng ${Number(selectedCourseObj.startDate.slice(5, 7))} năm ${selectedCourseObj.startDate.slice(0, 4)}`
                   : "—"}{" "}
                 · <strong>Hạng:</strong>{" "}
                 {selectedCourseObj.licenseClassCode === "C1"
@@ -312,10 +316,9 @@ export function PhanCongClient({
                     ? "B (Tự động)"
                     : "B (Số sàn)"}{" "}
                 · <strong>Chỉ tiêu khóa:</strong> {classEnrollments.length}/{selectedCourseObj.maxSlots} HV
-                {selectedCourseObj.maxSlots > 10 ? " (khóa cũ >10)" : ""}
               </p>
               <p>
-                <strong>GV phụ trách khóa:</strong>{" "}
+                <strong>GV phụ trách duy nhất của khóa:</strong>{" "}
                 {courseLeadTeacher ? (
                   <span className="font-bold text-sky-900">{courseLeadTeacher.name}</span>
                 ) : (

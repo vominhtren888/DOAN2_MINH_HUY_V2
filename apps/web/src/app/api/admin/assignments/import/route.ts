@@ -96,7 +96,7 @@ export async function POST(req: Request) {
     auth.adminDb
       .from("ghi_danh")
       .select(
-        "id, classId, status, ho_so_hoc_vien(nguoi_dung(name, email)), ho_so_dang_ky(fullName, khoa_hoc(licenseClassCode, transmission)), lop_hoc!enrollments_classId_fkey(licenseClassCode, transmission)",
+        "id, classId, status, ho_so_hoc_vien(nguoi_dung(name, email)), ho_so_dang_ky(fullName, khoa_hoc(licenseClassCode, transmission)), lop_hoc!enrollments_classId_fkey(code, teacherId, licenseClassCode, transmission)",
       )
       .neq("status", "DROPPED"),
     auth.adminDb
@@ -146,6 +146,8 @@ export async function POST(req: Request) {
   type EnrollmentInfo = {
     id: number;
     classId: number | null;
+    classCode: string | null;
+    classTeacherId: number | null;
     studentName: string;
     studentEmail: string;
     licenseClassCode: string;
@@ -179,8 +181,8 @@ export async function POST(req: Request) {
         }[]
       | null;
     lop_hoc:
-      | { licenseClassCode: string; transmission: string }
-      | { licenseClassCode: string; transmission: string }[]
+      | { code: string; teacherId: number | null; licenseClassCode: string; transmission: string }
+      | { code: string; teacherId: number | null; licenseClassCode: string; transmission: string }[]
       | null;
   };
 
@@ -193,6 +195,8 @@ export async function POST(req: Request) {
     const info: EnrollmentInfo = {
       id: Number(e.id),
       classId: e.classId === null || e.classId === undefined ? null : Number(e.classId),
+      classCode: cls?.code ?? null,
+      classTeacherId: cls?.teacherId ? Number(cls.teacherId) : null,
       studentName: String(u?.name ?? reg?.fullName ?? `HV #${e.id}`),
       studentEmail: String(u?.email ?? ""),
       licenseClassCode: String(cls?.licenseClassCode ?? kh?.licenseClassCode ?? "B"),
@@ -332,6 +336,26 @@ export async function POST(req: Request) {
           : `Không tìm thấy giáo viên đang hoạt động: "${teacherRef}".`,
       });
       continue;
+    }
+
+    // Bắt buộc: 1 khóa chỉ có 1 giáo viên phụ trách duy nhất
+    if (enrollment.classId !== null) {
+      if (enrollment.classTeacherId !== null && enrollment.classTeacherId !== teacher.id) {
+        const leadName = teacherById.get(enrollment.classTeacherId)?.name ?? `#${enrollment.classTeacherId}`;
+        errors.push({
+          row: rowNum,
+          student: enrollment.studentName,
+          reason: `Khóa ${enrollment.classCode ?? enrollment.classId} chỉ có 1 giáo viên phụ trách duy nhất là ${leadName}. Muốn đổi giáo viên, vui lòng cập nhật tại Quản lý khóa học.`,
+        });
+        continue;
+      }
+      if (enrollment.classTeacherId === null) {
+        await auth.adminDb
+          .from("lop_hoc")
+          .update({ teacherId: teacher.id, updatedAt: now })
+          .eq("id", enrollment.classId);
+        enrollment.classTeacherId = teacher.id;
+      }
     }
 
     const current = currentAssignByEnrollment.get(enrollment.id);

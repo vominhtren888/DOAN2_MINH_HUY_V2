@@ -234,7 +234,7 @@ export function QuanLyKhoaHocClient({
       const [y, m] = ym.split("-");
       const cur = map.get(ym) ?? {
         key: ym,
-        label: `Đợt ${m}/${y}`,
+        label: `Đợt tuyển sinh tháng ${Number(m)} năm ${y}`,
         capacity: 0,
         usedSlots: 0,
         courses: [],
@@ -247,7 +247,7 @@ export function QuanLyKhoaHocClient({
       const [y, m] = ym.split("-");
       const cur = map.get(ym) ?? {
         key: ym,
-        label: `Đợt ${m}/${y}`,
+        label: `Đợt tuyển sinh tháng ${Number(m)} năm ${y}`,
         capacity: 30,
         usedSlots: 0,
         courses: [],
@@ -638,11 +638,11 @@ export function QuanLyKhoaHocClient({
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal"
               >
                 <option value="AUTO">
-                  Tự động gắn / tạo đợt tháng {fStart.slice(5, 7)}/{fStart.slice(0, 4)} (chuẩn ~30 HV/đợt)
+                  Tự động gắn / tạo Đợt tuyển sinh tháng {Number(fStart.slice(5, 7))} năm {fStart.slice(0, 4)}
                 </option>
                 {matchingIntakesForForm.map((i) => (
                   <option key={i.id} value={String(i.id)}>
-                    Đợt {i.startDate.slice(5, 7)}/{i.startDate.slice(0, 4)} — Hạng {i.licenseClassCode} (KG {fmtDate(i.startDate)} · {i.capacity} HV)
+                    Đợt tuyển sinh tháng {Number(i.startDate.slice(5, 7))} năm {i.startDate.slice(0, 4)} — Hạng {i.licenseClassCode} (KG {fmtDate(i.startDate)} · {i.capacity} HV)
                   </option>
                 ))}
               </select>
@@ -736,7 +736,7 @@ export function QuanLyKhoaHocClient({
             </div>
           </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {intakeGroups.slice(0, 6).map((g) => {
+            {intakeGroups.slice(0, 8).map((g) => {
               const over = g.usedSlots > g.capacity;
               const pct = Math.min(100, Math.round((g.usedSlots / Math.max(1, g.capacity)) * 100));
               return (
@@ -748,8 +748,8 @@ export function QuanLyKhoaHocClient({
                 >
                   <div className="flex items-center justify-between gap-2 font-bold">
                     <span className="text-slate-900">{g.label}</span>
-                    <span className={over ? "text-amber-800" : "text-emerald-700"}>
-                      {g.usedSlots}/{g.capacity} slot ({g.courses.length} khóa)
+                    <span className="shrink-0 text-emerald-700">
+                      {g.courses.length} khóa · {g.usedSlots} slot
                     </span>
                   </div>
                   <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
@@ -838,7 +838,7 @@ export function QuanLyKhoaHocClient({
                       </div>
                       <div className="text-xs text-slate-600">{c.name}</div>
                       <div className="mt-0.5 text-[11px] text-slate-400">
-                        Đợt {c.startDate.slice(5, 7)}/{c.startDate.slice(0, 4)}
+                        Đợt tuyển sinh tháng {Number(c.startDate.slice(5, 7))} năm {c.startDate.slice(0, 4)}
                         {c.maxSlots > 10 ? " · Khóa cũ (>10 slot)" : ""}
                       </div>
                     </td>

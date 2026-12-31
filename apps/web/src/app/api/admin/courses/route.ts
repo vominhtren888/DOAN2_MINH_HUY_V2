@@ -334,15 +334,70 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ message: error.code === "23505" ? "Mã khóa bị trùng." : error.message }, { status: 400 });
   }
 
+  // Đồng bộ 1 khóa = 1 giáo viên phụ trách cho toàn bộ học viên đang học trong khóa
+  let syncedStudents = 0;
+  if (patch.teacherId !== undefined && patch.teacherId !== null) {
+    const newTeacherId = patch.teacherId;
+    const { data: classEnrollments } = await db
+      .from("ghi_danh")
+      .select("id")
+      .eq("classId", id)
+      .neq("status", "DROPPED");
+    const enrIds = (classEnrollments ?? []).map((e) => Number(e.id));
+    if (enrIds.length > 0) {
+      const { data: activeAssigns } = await db
+        .from("phan_cong_giao_vien")
+        .select("id, enrollmentId, teacherId")
+        .in("enrollmentId", enrIds)
+        .is("endedAt", null);
+      const activeByEnr = new Map<number, { id: number; teacherId: number }>();
+      for (const a of activeAssigns ?? []) {
+        activeByEnr.set(Number(a.enrollmentId), { id: Number(a.id), teacherId: Number(a.teacherId) });
+      }
+      const nowIso = new Date().toISOString();
+      const closeIds: number[] = [];
+      const newRows: {
+        enrollmentId: number;
+        teacherId: number;
+        assignedById: number;
+        startedAt: string;
+        endedAt: null;
+        reason: string;
+        updatedAt: string;
+      }[] = [];
+      for (const enrId of enrIds) {
+        const cur = activeByEnr.get(enrId);
+        if (cur?.teacherId === newTeacherId) continue;
+        if (cur) closeIds.push(cur.id);
+        newRows.push({
+          enrollmentId: enrId,
+          teacherId: newTeacherId,
+          assignedById: auth.actor.id,
+          startedAt: nowIso,
+          endedAt: null,
+          reason: `Đồng bộ giáo viên phụ trách duy nhất của khóa ${data.code}`,
+          updatedAt: nowIso,
+        });
+      }
+      if (closeIds.length > 0) {
+        await db.from("phan_cong_giao_vien").update({ endedAt: nowIso, updatedAt: nowIso }).in("id", closeIds);
+      }
+      if (newRows.length > 0) {
+        await db.from("phan_cong_giao_vien").insert(newRows);
+        syncedStudents = newRows.length;
+      }
+    }
+  }
+
   await db.from("nhat_ky_thao_tac").insert({
     actorId: auth.actor.id,
     action: "UPDATE_COURSE_COHORT",
     entity: "Class",
     entityId: String(id),
-    after: patch,
+    after: { ...patch, syncedStudents },
   });
 
-  return NextResponse.json(data);
+  return NextResponse.json({ ...data, syncedStudents });
 }
 
 export async function DELETE(req: Request) {
