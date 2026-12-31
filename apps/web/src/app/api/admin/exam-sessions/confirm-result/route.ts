@@ -207,6 +207,13 @@ export async function POST(req: Request) {
     p_actor_id: auth.actor.id,
   });
 
+  const postObj = (postData && typeof postData === "object" ? postData : null) as {
+    expectedLicensingDate?: string | null;
+    autoScheduled?: { examDate?: string | null; kind?: string | null } | null;
+    enrollmentStatus?: string | null;
+    retakeKind?: string | null;
+  } | null;
+
   // Thông báo duy nhất được gửi trong SQL `xu_ly_sau_ket_qua_thi` (tránh gửi trùng 2 thông báo)
   await db.from("nhat_ky_thao_tac").insert({
     actorId: auth.actor.id,
@@ -229,6 +236,7 @@ export async function POST(req: Request) {
       failedLabel,
       resultNote: resultNoteInput || null,
       editReason: isEdit ? editReason : null,
+      expectedLicensingDate: postObj?.expectedLicensingDate ?? null,
     },
   });
 
@@ -239,6 +247,8 @@ export async function POST(req: Request) {
     theoryResult: nextTheory,
     saHinhResult: nextSaHinh,
     failedLabel,
+    expectedLicensingDate: postObj?.expectedLicensingDate ?? null,
+    autoScheduled: postObj?.autoScheduled ?? null,
     postData: postData ?? null,
   });
 }

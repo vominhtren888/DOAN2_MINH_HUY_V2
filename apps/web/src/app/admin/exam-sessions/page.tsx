@@ -26,7 +26,7 @@ export default async function TrangKyThi() {
     sb
       .from("dang_ky_du_thi")
       .select(
-        "id, enrollmentId, status, attended, result, theoryResult, saHinhResult, ky_thi!inner(id, kind, licenseClassCode, examDate, location), ghi_danh!inner(status, ho_so_hoc_vien(nguoi_dung(name, email)), lop_hoc(code))",
+        "id, enrollmentId, status, attended, result, theoryResult, saHinhResult, ky_thi!inner(id, kind, licenseClassCode, examDate, location), ghi_danh!inner(status, retakeClassId, ho_so_hoc_vien(nguoi_dung(name, email)), lop_hoc!enrollments_classId_fkey(code))" as never,
       ),
     sb
       .from("lop_hoc")
@@ -42,6 +42,7 @@ export default async function TrangKyThi() {
     name: String(c.name ?? ""),
     licenseClassCode: String(c.licenseClassCode ?? "B"),
   }));
+  const courseCodeById = new Map<number, string>(courses.map((c) => [c.id, c.code]));
 
   type ExamRegRawRow = {
     id: number;
@@ -58,6 +59,7 @@ export default async function TrangKyThi() {
     ghi_danh:
       | {
           status: string | null;
+          retakeClassId?: number | null;
           ho_so_hoc_vien:
             | { nguoi_dung: { name: string | null; email: string | null } | { name: string | null; email: string | null }[] | null }
             | { nguoi_dung: { name: string | null; email: string | null } | { name: string | null; email: string | null }[] | null }[]
@@ -66,6 +68,7 @@ export default async function TrangKyThi() {
         }
       | {
           status: string | null;
+          retakeClassId?: number | null;
           ho_so_hoc_vien:
             | { nguoi_dung: { name: string | null; email: string | null } | { name: string | null; email: string | null }[] | null }
             | { nguoi_dung: { name: string | null; email: string | null } | { name: string | null; email: string | null }[] | null }[]
@@ -77,7 +80,7 @@ export default async function TrangKyThi() {
   const examRegRows = (examRegsRes.data ?? []) as unknown as ExamRegRawRow[];
   const byEnroll = new Map<
     number,
-    { name: string; classCode: string; licenseClassCode: string; enrollmentStatus: string; regs: ExamRegSummary[] }
+    { name: string; classCode: string; retakeClassCode: string | null; licenseClassCode: string; enrollmentStatus: string; regs: ExamRegSummary[] }
   >();
   for (const r of examRegRows) {
     const ky = Array.isArray(r.ky_thi) ? r.ky_thi[0] : r.ky_thi;
@@ -89,6 +92,7 @@ export default async function TrangKyThi() {
     const entry = byEnroll.get(r.enrollmentId) ?? {
       name: usr?.name ?? `HV #${r.enrollmentId}`,
       classCode: cls?.code ?? "",
+      retakeClassCode: gd.retakeClassId ? (courseCodeById.get(Number(gd.retakeClassId)) ?? null) : null,
       licenseClassCode: String(ky.licenseClassCode ?? ""),
       enrollmentStatus: String(gd.status ?? ""),
       regs: [] as ExamRegSummary[],
@@ -105,10 +109,14 @@ export default async function TrangKyThi() {
     byEnroll.set(r.enrollmentId, entry);
   }
 
-  const waitingGradRetake: { id: number; name: string; classCode: string; licenseClassCode: string; parts: string | null }[] = [];
-  const waitingLicRetake: { id: number; name: string; classCode: string; licenseClassCode: string }[] = [];
+  const waitingGradRetake: { id: number; name: string; classCode: string; retakeClassCode: string | null; licenseClassCode: string; parts: string | null }[] = [];
+  const waitingLicRetake: { id: number; name: string; classCode: string; retakeClassCode: string | null; licenseClassCode: string }[] = [];
   for (const [id, info] of byEnroll.entries()) {
-    const prog = tinhTrangThaiThi(info.regs, info.enrollmentStatus);
+    const prog = tinhTrangThaiThi(
+      info.regs,
+      info.enrollmentStatus,
+      info.retakeClassCode ? { id: 0, code: info.retakeClassCode } : null,
+    );
     if (prog.retakeKind === "GRADUATION") waitingGradRetake.push({ id, ...info, parts: prog.retakePartsLabel });
     else if (prog.retakeKind === "LICENSING") waitingLicRetake.push({ id, ...info });
   }
@@ -163,7 +171,7 @@ export default async function TrangKyThi() {
       {waitingGradRetake.length > 0 || waitingLicRetake.length > 0 ? (
         <div className="rounded-xl border border-amber-300 bg-amber-50/80 p-4 text-sm text-amber-950 shadow-2xs">
           <p className="font-extrabold">
-            Học viên chờ xếp lịch thi lại cùng khóa sau (chỉ thi lại phần đã trượt, không cần học lại):
+            Học viên chờ dời / thi lại cùng khóa mới (chỉ thi chung, không cần học lại):
           </p>
           <ul className="mt-2 space-y-1 text-xs">
             {waitingGradRetake.length > 0 ? (
@@ -172,27 +180,39 @@ export default async function TrangKyThi() {
                 {waitingGradRetake
                   .map(
                     (x) =>
-                      `${x.name} (${x.classCode || `Hạng ${x.licenseClassCode}`}${x.parts ? ` · rớt ${x.parts}` : ""})`,
+                      `${x.name} (${x.classCode || `Hạng ${x.licenseClassCode}`}${x.parts ? ` · rớt ${x.parts}` : ""}${
+                        x.retakeClassCode ? ` → đã ghép khóa ${x.retakeClassCode}` : " · chưa ghép khóa mới"
+                      })`,
                   )
                   .join(", ")}{" "}
-                —{" "}
-                <em>không được dự Thi sát hạch cho đến khi đậu Tốt nghiệp</em>.
+                — <em>chưa được dự Thi sát hạch cho đến khi đậu Tốt nghiệp</em>.
               </li>
             ) : null}
             {waitingLicRetake.length > 0 ? (
               <li>
                 <strong>Chờ thi lại Sát hạch ({waitingLicRetake.length}):</strong>{" "}
-                {waitingLicRetake.map((x) => `${x.name} (${x.classCode || `Hạng ${x.licenseClassCode}`})`).join(", ")} —{" "}
-                <em>vào lịch Thi sát hạch chung với khóa sau</em>.
+                {waitingLicRetake
+                  .map(
+                    (x) =>
+                      `${x.name} (${x.classCode || `Hạng ${x.licenseClassCode}`}${
+                        x.retakeClassCode ? ` → đã ghép khóa ${x.retakeClassCode}` : " · chưa ghép khóa mới"
+                      })`,
+                  )
+                  .join(", ")}{" "}
+                — <em>thi lại chung kỳ Sát hạch với khóa mới</em>.
               </li>
             ) : null}
           </ul>
           <p className="mt-2 text-xs">
-            Mở kỳ thi tương ứng bên dưới (hoặc tạo kỳ thi khóa sau) để xếp lịch thi lại, hoặc thao tác nhanh tại{" "}
+            Admin có thể{" "}
+            <Link href="/admin/courses" className="font-bold text-sign underline">
+              mở khóa mới &amp; thêm HV thi lại
+            </Link>{" "}
+            hoặc thao tác tại{" "}
             <Link href="/admin/students" className="font-bold text-sign underline">
               Quản lý học viên
             </Link>
-            .
+            . Khi tạo kỳ thi cho khóa đã ghép, hệ thống sẽ tự xếp họ vào danh sách dự thi &amp; gửi thông báo.
           </p>
         </div>
       ) : null}

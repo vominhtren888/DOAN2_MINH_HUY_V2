@@ -31,17 +31,17 @@ export default async function TrangQuanLyHocVien() {
     sb
       .from("ghi_danh")
       .select(
-        "id, status, classId, registrationId, ho_so_hoc_vien(userId, nguoi_dung(id, name, email, isActive)), ho_so_dang_ky(id, phone, courseId), lop_hoc(id, code, name, status)",
+        "id, status, classId, retakeClassId, retakeKind, registrationId, ho_so_hoc_vien(userId, nguoi_dung(id, name, email, isActive)), ho_so_dang_ky(id, phone, courseId), lop_hoc!enrollments_classId_fkey(id, code, name, status)" as never,
       )
       .order("id", { ascending: false }),
     sb.from("lop_hoc").select("id, code, name, licenseClassCode, transmission, maxSlots, status").order("startDate", { ascending: false }),
     sb.from("khoa_hoc").select("id, licenseClassCode, transmission"),
     sb
       .from("dang_ky_du_thi")
-      .select("id, enrollmentId, status, result, theoryResult, saHinhResult, ky_thi!inner(id, kind, examDate)"),
+      .select("id, enrollmentId, status, result, theoryResult, saHinhResult, ky_thi!inner(id, kind, classId, licenseClassCode, examDate)"),
     sb
       .from("ky_thi")
-      .select("id, kind, licenseClassCode, examDate, location")
+      .select("id, kind, classId, licenseClassCode, examDate, location")
       .order("examDate", { ascending: true }),
     sb
       .from("yeu_cau_cap_lai_mat_khau" as never)
@@ -87,21 +87,44 @@ export default async function TrangQuanLyHocVien() {
   type SessionOptRow = {
     id: number;
     kind: string;
+    classId: number | null;
     licenseClassCode: string | null;
     examDate: string | null;
     location: string | null;
   };
+  const classTransmissionById = new Map<number, string>();
+  const classCodeById = new Map<number, string>();
+  for (const c of classesRes.data ?? []) {
+    classTransmissionById.set(Number(c.id), String(c.transmission ?? "MANUAL"));
+    classCodeById.set(Number(c.id), String(c.code ?? ""));
+  }
   const examSessions: RetakeExamSessionOption[] = ((sessionsRes.data ?? []) as unknown as SessionOptRow[]).map((s) => ({
     id: s.id,
     kind: s.kind as LoaiKyThi,
     licenseClassCode: String(s.licenseClassCode ?? ""),
+    transmission: s.classId ? (classTransmissionById.get(Number(s.classId)) ?? null) : null,
     examDate: String(s.examDate ?? "").slice(0, 10),
     location: s.location ?? null,
   }));
 
   const courseById = new Map((coursesRes.data ?? []).map((c) => [c.id, c]));
   const countByClass = new Map<number, number>();
-  for (const e of enrRes.data ?? []) {
+  type EnrTyped = {
+    id: number;
+    status: string;
+    classId: number | null;
+    retakeClassId?: number | null;
+    retakeKind?: string | null;
+    registrationId: number;
+    ho_so_hoc_vien:
+      | { userId: number; nguoi_dung: { id: number; name: string; email: string; isActive: boolean } | { id: number; name: string; email: string; isActive: boolean }[] | null }
+      | { userId: number; nguoi_dung: { id: number; name: string; email: string; isActive: boolean } | { id: number; name: string; email: string; isActive: boolean }[] | null }[]
+      | null;
+    ho_so_dang_ky: { id: number; phone: string; courseId: number } | { id: number; phone: string; courseId: number }[] | null;
+    lop_hoc: { id: number; code: string; name: string; status: string } | { id: number; code: string; name: string; status: string }[] | null;
+  };
+  const enrRows = (enrRes.data ?? []) as unknown as EnrTyped[];
+  for (const e of enrRows) {
     if (e.classId && e.status !== "DROPPED") {
       countByClass.set(e.classId, (countByClass.get(e.classId) ?? 0) + 1);
     }
@@ -118,14 +141,19 @@ export default async function TrangQuanLyHocVien() {
     status: c.status ?? "OPEN",
   }));
 
-  const rows: StudentListRow[] = (enrRes.data ?? []).map((e) => {
+  const rows: StudentListRow[] = enrRows.map((e) => {
     const sp = Array.isArray(e.ho_so_hoc_vien) ? e.ho_so_hoc_vien[0] : e.ho_so_hoc_vien;
     const usr = sp ? (Array.isArray(sp.nguoi_dung) ? sp.nguoi_dung[0] : sp.nguoi_dung) : null;
     const reg = Array.isArray(e.ho_so_dang_ky) ? e.ho_so_dang_ky[0] : e.ho_so_dang_ky;
     const cls = Array.isArray(e.lop_hoc) ? e.lop_hoc[0] : e.lop_hoc;
     const course = reg ? courseById.get(reg.courseId) : null;
     const cohort = extractCohort(cls ? { code: cls.code, name: cls.name } : null);
-    const exam = tinhTrangThaiThi(regsByEnroll.get(e.id) ?? [], e.status);
+    const retakeClassCode = e.retakeClassId ? (classCodeById.get(Number(e.retakeClassId)) ?? null) : null;
+    const exam = tinhTrangThaiThi(
+      regsByEnroll.get(e.id) ?? [],
+      e.status,
+      e.retakeClassId && retakeClassCode ? { id: Number(e.retakeClassId), code: retakeClassCode } : null,
+    );
     const hasPaid = paidRegIds.has(Number(e.registrationId));
     const isCompleted =
       e.status === "COMPLETED" ||
@@ -151,7 +179,10 @@ export default async function TrangQuanLyHocVien() {
       cohortKey: cohort.key,
       cohortLabel: cohort.label,
       licenseClassCode: course?.licenseClassCode ?? "",
+      transmission: String(course?.transmission ?? ""),
       transmissionLabel: course ? gearbox[course.transmission as "AUTO" | "MANUAL"] : "",
+      retakeClassId: e.retakeClassId ?? null,
+      retakeClassCode,
       status: e.status,
       statusLabel: trangThaiGhiDanh[e.status] ?? e.status,
       hasPaid,

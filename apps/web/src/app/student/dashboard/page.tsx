@@ -37,6 +37,7 @@ import {
 import { tinhTrangThaiThi } from "@/lib/exam-progression";
 import { type BuoiLyThuyet, type Schedule, slot } from "@/lib/practice";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
+import { supabaseServer } from "@/lib/supabase";
 import { type Overview, percent } from "@/lib/student";
 import { tenTrangThai } from "@/components/student/status";
 
@@ -111,6 +112,20 @@ export default async function BangDieuKhienHocVien() {
   });
   const datOf = new Map(dat.map((d) => [d.id, d.dat]));
   const primaryCourse = courses[0];
+  let primaryRetakeClass: { id: number; code: string } | null = null;
+  if (primaryCourse) {
+    const sb = await supabaseServer();
+    const { data: enrRow } = await sb
+      .from("ghi_danh")
+      .select("retakeClassId" as never)
+      .eq("id", primaryCourse.id)
+      .maybeSingle();
+    const rcId = (enrRow as { retakeClassId?: number | null } | null)?.retakeClassId ?? null;
+    if (rcId) {
+      const { data: clsRow } = await sb.from("lop_hoc").select("id, code").eq("id", rcId).maybeSingle();
+      if (clsRow) primaryRetakeClass = { id: Number(clsRow.id), code: String(clsRow.code) };
+    }
+  }
   const primaryDat = primaryCourse ? datOf.get(primaryCourse.id) : undefined;
   const primaryElig = primaryCourse ? eligOf.get(primaryCourse.id) : undefined;
   const primaryFee = fees[0];
@@ -554,6 +569,7 @@ export default async function BangDieuKhienHocVien() {
                       saHinhResult: e.saHinhResult ?? null,
                     })),
                   primaryCourse?.status,
+                  primaryRetakeClass,
                 );
 
                 const steps: {
@@ -577,7 +593,7 @@ export default async function BangDieuKhienHocVien() {
                     done: examProg.isFinished,
                     partial: !examProg.isFinished && examProg.stage !== "NONE",
                     subLabel: examProg.isFinished
-                      ? "Kết thúc"
+                      ? "Được cấp bằng"
                       : examProg.stage !== "NONE"
                         ? examProg.badgeLabel
                         : undefined,

@@ -4,6 +4,7 @@ import {
   type CourseItem,
   type CourseStatus,
   type CourseStudentItem,
+  type RetakeCandidateItem,
   QuanLyKhoaHocClient,
 } from "./courses-client";
 
@@ -11,14 +12,23 @@ export default async function Page() {
   await yeuCauDangNhap("ADMIN");
   const sb = await supabaseServer();
 
-  // Tối ưu hiệu năng: chỉ tải danh sách khóa học và bản ghi ghi_danh gọn nhẹ để đếm sĩ số (loại bỏ 50+ N+1 RPC thừa)
-  const [coursesRes, enrollmentsRes] = await Promise.all([
+  // Tối ưu hiệu năng: tải khóa học, ghi_danh gọn nhẹ + danh sách học viên chờ/đang ghép thi lại
+  const [coursesRes, enrollmentsRes, coursesMetaRes, examRegsRes] = await Promise.all([
     sb
       .from("lop_hoc")
       .select("id, code, name, licenseClassCode, transmission, maxSlots, regOpenDate, regCloseDate, startDate, endDate, status")
       .order("startDate", { ascending: false })
       .order("code", { ascending: true }),
-    sb.from("ghi_danh").select("id, classId, status").neq("status", "DROPPED"),
+    sb
+      .from("ghi_danh")
+      .select(
+        "id, classId, status, registrationId, retakeClassId, retakeKind, ho_so_hoc_vien(nguoi_dung(name, email)), ho_so_dang_ky(courseId)" as never,
+      )
+      .neq("status", "DROPPED"),
+    sb.from("khoa_hoc").select("id, licenseClassCode, transmission"),
+    sb
+      .from("dang_ky_du_thi")
+      .select("enrollmentId, result, theoryResult, saHinhResult, status, ky_thi!inner(kind, examDate)"),
   ]);
 
   type CourseRow = {
@@ -54,8 +64,58 @@ export default async function Page() {
     };
   });
 
-  type EnrollmentRow = { id: number; classId: number | null; status: CourseStudentItem["status"] };
-  const students: CourseStudentItem[] = ((enrollmentsRes.data ?? []) as EnrollmentRow[]).map((e) => ({
+  const courseCodeById = new Map<number, string>(courses.map((c) => [c.id, c.code]));
+  const metaByCourseId = new Map<number, { licenseClassCode: string; transmission: string }>();
+  for (const cm of (coursesMetaRes.data ?? []) as { id: number; licenseClassCode: string; transmission: string }[]) {
+    metaByCourseId.set(Number(cm.id), cm);
+  }
+
+  // Xác định kết quả trượt gần nhất để hiển thị phần trượt (Lý thuyết / Sa hình)
+  type RegRow = {
+    enrollmentId: number;
+    result: string | null;
+    theoryResult: string | null;
+    saHinhResult: string | null;
+    status: string;
+    ky_thi: { kind: string; examDate: string | null } | { kind: string; examDate: string | null }[] | null;
+  };
+  const failedPartsByEnroll = new Map<number, { kind: "GRADUATION" | "LICENSING"; examDate: string; parts: string | null }>();
+  for (const r of (examRegsRes.data ?? []) as unknown as RegRow[]) {
+    if (r.status !== "APPROVED" || r.result !== "RETAKE") continue;
+    const ky = Array.isArray(r.ky_thi) ? r.ky_thi[0] : r.ky_thi;
+    if (!ky) continue;
+    const d = String(ky.examDate ?? "").slice(0, 10);
+    const prev = failedPartsByEnroll.get(Number(r.enrollmentId));
+    if (!prev || d >= prev.examDate) {
+      const partsArr: string[] = [];
+      if (ky.kind === "GRADUATION") {
+        if (r.theoryResult === "RETAKE") partsArr.push("Lý thuyết");
+        if (r.saHinhResult === "RETAKE") partsArr.push("Sa hình");
+      }
+      failedPartsByEnroll.set(Number(r.enrollmentId), {
+        kind: ky.kind as "GRADUATION" | "LICENSING",
+        examDate: d,
+        parts: partsArr.length ? partsArr.join(" & ") : null,
+      });
+    }
+  }
+
+  type EnrollmentRow = {
+    id: number;
+    classId: number | null;
+    status: CourseStudentItem["status"];
+    retakeClassId?: number | null;
+    retakeKind?: "GRADUATION" | "LICENSING" | null;
+    ho_so_hoc_vien:
+      | { nguoi_dung: { name: string | null; email: string | null } | { name: string | null; email: string | null }[] | null }
+      | { nguoi_dung: { name: string | null; email: string | null } | { name: string | null; email: string | null }[] | null }[]
+      | null;
+    ho_so_dang_ky: { courseId: number | null } | { courseId: number | null }[] | null;
+  };
+
+  const rawEnrollments = (enrollmentsRes.data ?? []) as unknown as EnrollmentRow[];
+
+  const students: CourseStudentItem[] = rawEnrollments.map((e) => ({
     enrollmentId: e.id,
     registrationId: 0,
     registrationCode: "",
@@ -85,5 +145,29 @@ export default async function Page() {
     },
   }));
 
-  return <QuanLyKhoaHocClient courses={courses} students={students} />;
+  const retakeCandidates: RetakeCandidateItem[] = rawEnrollments
+    .filter((e) => e.status !== "LICENSED" && Boolean(e.retakeKind))
+    .map((e) => {
+      const hv = Array.isArray(e.ho_so_hoc_vien) ? e.ho_so_hoc_vien[0] : e.ho_so_hoc_vien;
+      const usr = hv ? (Array.isArray(hv.nguoi_dung) ? hv.nguoi_dung[0] : hv.nguoi_dung) : null;
+      const reg = Array.isArray(e.ho_so_dang_ky) ? e.ho_so_dang_ky[0] : e.ho_so_dang_ky;
+      const meta = reg?.courseId ? metaByCourseId.get(Number(reg.courseId)) : null;
+      const failInfo = failedPartsByEnroll.get(Number(e.id));
+      return {
+        enrollmentId: Number(e.id),
+        studentName: String(usr?.name ?? `HV #${e.id}`),
+        studentEmail: String(usr?.email ?? ""),
+        originalClassId: e.classId ?? null,
+        originalClassCode: e.classId ? (courseCodeById.get(Number(e.classId)) ?? "") : "",
+        licenseClassCode: (meta?.licenseClassCode === "C1" ? "C1" : "B") as "B" | "C1",
+        transmission: (meta?.transmission === "AUTO" ? "AUTO" : "MANUAL") as "AUTO" | "MANUAL",
+        retakeKind: e.retakeKind as "GRADUATION" | "LICENSING",
+        retakePartsLabel: failInfo?.parts ?? null,
+        retakeClassId: e.retakeClassId ?? null,
+        retakeClassCode: e.retakeClassId ? (courseCodeById.get(Number(e.retakeClassId)) ?? "") : null,
+      };
+    })
+    .sort((a, b) => Number(Boolean(a.retakeClassId)) - Number(Boolean(b.retakeClassId)) || a.studentName.localeCompare(b.studentName, "vi"));
+
+  return <QuanLyKhoaHocClient courses={courses} students={students} retakeCandidates={retakeCandidates} />;
 }

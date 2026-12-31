@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { tinhKetQuaTotNghiep, tinhTrangThaiThi } from "./exam-progression.ts";
+import { addDaysYmd, tinhKetQuaTotNghiep, tinhTrangThaiThi } from "./exam-progression.ts";
 
 // 0. Kiểm tra quy tắc 2 phần Thi tốt nghiệp (Lý thuyết & Sa hình)
 assert.deepEqual(tinhKetQuaTotNghiep("PASSED", "PASSED"), { result: "PASSED", failedParts: [], failedLabel: null });
@@ -65,19 +65,35 @@ assert.deepEqual(tinhKetQuaTotNghiep("RETAKE", "RETAKE"), {
   assert.equal(p.nextRetakeDate, "2027-04-06");
 }
 
-// 5. Đậu cả 2 phần (Lý thuyết & Sa hình) -> mở khóa & tiếp tục thi Sát hạch
+// 5. Đậu cả 2 phần (Lý thuyết & Sa hình) -> đợi Thi sát hạch cách đúng 14 ngày
+{
+  const p = tinhTrangThaiThi([
+    { id: 1, kind: "GRADUATION", examDate: "2027-01-01", status: "APPROVED", result: "PASSED", theoryResult: "PASSED", saHinhResult: "PASSED" },
+  ]);
+  assert.equal(p.stage, "READY_FOR_LICENSING");
+  assert.equal(p.canTakeLicensing, true);
+  assert.equal(p.expectedLicensingDate, "2027-01-15");
+  assert.equal(addDaysYmd("2027-01-01", 14), "2027-01-15");
+  assert.match(p.detail, /14 ngày/);
+  assert.match(p.detail, /cấp bằng/);
+  assert.equal(p.retakeKind, null);
+  assert.equal(p.isFinished, false);
+}
+
+// 5b. Đậu Tốt nghiệp và đã có lịch Thi sát hạch +14 ngày
 {
   const p = tinhTrangThaiThi([
     { id: 1, kind: "GRADUATION", examDate: "2027-01-01", status: "APPROVED", result: "PASSED", theoryResult: "PASSED", saHinhResult: "PASSED" },
     { id: 2, kind: "LICENSING", examDate: "2027-01-15", status: "APPROVED", result: null },
   ]);
   assert.equal(p.stage, "READY_FOR_LICENSING");
+  assert.equal(p.expectedLicensingDate, "2027-01-15");
   assert.equal(p.canTakeLicensing, true);
   assert.equal(p.retakeKind, null);
   assert.equal(p.isFinished, false);
 }
 
-// 6. Đậu Tốt nghiệp, rớt Sát hạch -> chờ vào lịch thi sát hạch chung với khóa sau
+// 6. Đậu Tốt nghiệp, rớt Sát hạch -> chờ Admin mở khóa mới và ghép thi chung
 {
   const p = tinhTrangThaiThi(
     [
@@ -89,8 +105,26 @@ assert.deepEqual(tinhKetQuaTotNghiep("RETAKE", "RETAKE"), {
   assert.equal(p.stage, "RETAKE_LICENSING_WAITING");
   assert.equal(p.canTakeLicensing, true);
   assert.equal(p.retakeKind, "LICENSING");
+  assert.equal(p.retakeClassCode, null);
   assert.equal(p.lastFailedDate, "2027-01-15");
   assert.equal(p.isFinished, false);
+}
+
+// 6b. Trượt Sát hạch, đã được Admin thêm vào khóa mới (chưa mở ngày thi)
+{
+  const p = tinhTrangThaiThi(
+    [
+      { id: 1, kind: "GRADUATION", examDate: "2027-01-01", status: "APPROVED", result: "PASSED", theoryResult: "PASSED", saHinhResult: "PASSED" },
+      { id: 2, kind: "LICENSING", examDate: "2027-01-15", status: "APPROVED", result: "RETAKE" },
+    ],
+    "COMPLETED",
+    { id: 99, code: "K2704-B-AUTO", name: "Khóa 04/2027" },
+  );
+  assert.equal(p.stage, "RETAKE_LICENSING_WAITING");
+  assert.equal(p.retakeClassCode, "K2704-B-AUTO");
+  assert.equal(p.tone, "amber");
+  assert.match(p.detail, /K2704-B-AUTO/);
+  assert.match(p.detail, /không cần học lại/);
 }
 
 // 7. Rớt Sát hạch & đã được xếp lịch thi lại Sát hạch cùng khóa sau
@@ -106,7 +140,7 @@ assert.deepEqual(tinhKetQuaTotNghiep("RETAKE", "RETAKE"), {
   assert.equal(p.nextRetakeDate, "2027-04-20");
 }
 
-// 8. Thi lại phần rớt Tốt nghiệp đậu -> đậu Sát hạch -> Kết thúc
+// 8. Thi lại phần rớt Tốt nghiệp đậu -> đậu Sát hạch -> Kết thúc & được cấp bằng
 {
   const p = tinhTrangThaiThi([
     { id: 1, kind: "GRADUATION", examDate: "2027-01-01", status: "APPROVED", result: "RETAKE", theoryResult: "PASSED", saHinhResult: "RETAKE" },
@@ -116,6 +150,7 @@ assert.deepEqual(tinhKetQuaTotNghiep("RETAKE", "RETAKE"), {
   assert.equal(p.stage, "LICENSED");
   assert.equal(p.isFinished, true);
   assert.equal(p.retakeKind, null);
+  assert.match(p.badgeLabel, /cấp bằng/);
 }
 
 console.log("All 2-part graduation & licensing exam-progression tests passed!");

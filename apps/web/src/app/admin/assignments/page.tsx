@@ -27,7 +27,7 @@ export default async function Page({
     sb
       .from("ghi_danh")
       .select(
-        "id, status, classId, lop_hoc(code, name), ho_so_hoc_vien(nguoi_dung(name, email)), ho_so_dang_ky(fullName, phone)",
+        "id, status, classId, lop_hoc!enrollments_classId_fkey(code, name), ho_so_hoc_vien(nguoi_dung(name, email)), ho_so_dang_ky(fullName, phone)",
       )
       .neq("status", "DROPPED")
       .order("id", { ascending: true }),

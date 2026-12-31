@@ -32,7 +32,7 @@ export default async function TrangDatGiaoVien() {
   const [, sb] = await Promise.all([yeuCauDangNhap("TEACHER"), supabaseServer()]);
   const [rows, enrsRes] = await Promise.all([
     layDuLieuXacThuc<DatEnrollment[]>("dat/progress"),
-    sb.from("ghi_danh").select("id, classes:lop_hoc(code, name)"),
+    sb.from("ghi_danh").select("id, classes:lop_hoc!enrollments_classId_fkey(code, name)"),
   ]);
   const activeIds = new Set(rows.map((r) => r.id));
   const rowById = new Map(rows.map((r) => [r.id, r]));

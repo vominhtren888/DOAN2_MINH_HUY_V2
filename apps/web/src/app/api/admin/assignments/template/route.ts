@@ -12,7 +12,7 @@ export async function GET(req: Request) {
   let enrollQuery = auth.adminDb
     .from("ghi_danh")
     .select(
-      "id, classId, lop_hoc(code, name), ho_so_hoc_vien(nguoi_dung(name, email)), ho_so_dang_ky(fullName)",
+      "id, classId, lop_hoc!enrollments_classId_fkey(code, name), ho_so_hoc_vien(nguoi_dung(name, email)), ho_so_dang_ky(fullName)",
     )
     .neq("status", "DROPPED")
     .order("id", { ascending: true });

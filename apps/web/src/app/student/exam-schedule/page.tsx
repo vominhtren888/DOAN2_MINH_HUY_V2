@@ -3,6 +3,7 @@ import { BangDieuKien } from "@/components/portal/eligibility";
 import { gearbox } from "@/lib/api";
 import { type DangKyThi, type DieuKienDuThi } from "@/lib/groupa";
 import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
+import { supabaseServer } from "@/lib/supabase";
 import { ngayVietNam } from "@/lib/teaching-schedule-requests";
 import { ThoiKhoaBieuLichThi } from "./student-exam-timetable";
 
@@ -20,10 +21,11 @@ export default async function TrangLichThi({
   searchParams: Promise<{ week?: string }>;
 }) {
   await yeuCauDangNhap("STUDENT");
-  const [sp, allRows, eligList] = await Promise.all([
+  const [sp, allRows, eligList, sb] = await Promise.all([
     searchParams,
     layDuLieuXacThuc<DangKyThi[]>("student/exam-registrations"),
     layDuLieuXacThuc<StudentEligibilityRow[]>("student/eligibility").catch(() => [] as StudentEligibilityRow[]),
+    supabaseServer(),
   ]);
 
   // Học viên chỉ xem các lịch thi chính thức đã được Admin duyệt
@@ -31,13 +33,38 @@ export default async function TrangLichThi({
   const focusDateYmd = sp.week && /^\d{4}-\d{2}-\d{2}$/.test(sp.week) ? sp.week : null;
   const initialTodayYmd = ngayVietNam(new Date());
 
+  // Đọc thông tin khóa mới ghép thi lại (nếu có) và trạng thái cấp bằng từ ghi_danh
+  const enrollmentIds = [...new Set([...rows.map((r) => r.enrollmentId), ...eligList.map((e) => e.enrollmentId)])];
+  const enrollmentMeta: Record<number, { status: string; retakeClassCode: string | null }> = {};
+  if (enrollmentIds.length > 0) {
+    const { data: enrRows } = await sb
+      .from("ghi_danh")
+      .select("id, status, retakeClassId" as never)
+      .in("id", enrollmentIds);
+    const typedEnr = (enrRows ?? []) as unknown as { id: number; status: string; retakeClassId?: number | null }[];
+    const retakeClassIds = [...new Set(typedEnr.map((e) => e.retakeClassId).filter((v): v is number => Boolean(v)))];
+    const classCodeById = new Map<number, string>();
+    if (retakeClassIds.length > 0) {
+      const { data: clsRows } = await sb.from("lop_hoc").select("id, code").in("id", retakeClassIds);
+      for (const c of (clsRows ?? []) as { id: number; code: string }[]) {
+        classCodeById.set(Number(c.id), String(c.code));
+      }
+    }
+    for (const e of typedEnr) {
+      enrollmentMeta[Number(e.id)] = {
+        status: String(e.status ?? ""),
+        retakeClassCode: e.retakeClassId ? (classCodeById.get(Number(e.retakeClassId)) ?? null) : null,
+      };
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Lịch thi và điều kiện dự thi</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Theo dõi lịch <strong>Thi tốt nghiệp</strong>, lịch <strong>Thi sát hạch</strong>, nhắc nhở trước ngày thi <strong>1 tuần</strong> và kết quả Đậu / Trượt do <strong>Admin xác nhận</strong> (đạt cả Lý thuyết lẫn Sa hình mới đậu Tốt nghiệp; trượt 1 trong 2 sẽ kết thúc khóa hiện tại, không được thi Sát hạch và xếp thi lại cùng khóa sau).
+            Theo dõi lịch <strong>Thi tốt nghiệp</strong>, lịch <strong>Thi sát hạch (+14 ngày sau Tốt nghiệp)</strong> và kết quả do <strong>Admin xác nhận</strong>. Đậu cả 2 kỳ bạn sẽ <strong>được cấp bằng</strong>; trượt kỳ nào sẽ được Admin thêm vào khóa mới để thi chung (<strong>không cần học lại</strong>).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -61,6 +88,7 @@ export default async function TrangLichThi({
         exams={rows}
         initialTodayYmd={initialTodayYmd}
         focusDateYmd={focusDateYmd}
+        enrollmentMeta={enrollmentMeta}
       />
 
       {/* Bảng kiểm tra điều kiện dự thi trực tiếp */}

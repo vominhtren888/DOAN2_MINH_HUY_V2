@@ -69,6 +69,20 @@ export type CourseTeacherOption = {
   isActive: boolean;
 };
 
+export type RetakeCandidateItem = {
+  enrollmentId: number;
+  studentName: string;
+  studentEmail: string;
+  originalClassId: number | null;
+  originalClassCode: string;
+  licenseClassCode: "B" | "C1";
+  transmission: "AUTO" | "MANUAL";
+  retakeKind: "GRADUATION" | "LICENSING";
+  retakePartsLabel: string | null;
+  retakeClassId: number | null;
+  retakeClassCode: string | null;
+};
+
 const STATUS_META: Record<CourseStatus, { label: string; badge: string }> = {
   UPCOMING: { label: "Sắp mở", badge: "bg-slate-200 text-slate-700" },
   OPEN: { label: "Đang tuyển sinh", badge: "bg-emerald-100 text-emerald-800" },
@@ -106,11 +120,13 @@ const defaultMonthDates = (year: number, month: number) => {
 export function QuanLyKhoaHocClient({
   courses,
   students,
+  retakeCandidates = [],
 }: {
   courses: CourseItem[];
   students: CourseStudentItem[];
   teachers?: CourseTeacherOption[];
   theorySessions?: CourseTheorySession[];
+  retakeCandidates?: RetakeCandidateItem[];
 }) {
   const router = useRouter();
 
@@ -131,11 +147,49 @@ export function QuanLyKhoaHocClient({
   const [fStatus, setFStatus] = useState<CourseStatus>("OPEN");
   const [formPending, setFormPending] = useState(false);
   const [formErr, setFormErr] = useState("");
+  const [selectedRetakeIds, setSelectedRetakeIds] = useState<number[]>([]);
+
+  // Modal thêm học viên thi lại vào khóa đã tồn tại
+  const [retakeTargetCourse, setRetakeTargetCourse] = useState<CourseItem | null>(null);
+  const [modalRetakeIds, setModalRetakeIds] = useState<number[]>([]);
+  const [retakeModalPending, setRetakeModalPending] = useState(false);
 
   // Tìm kiếm danh sách khóa học
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [actionPending, setActionPending] = useState(false);
+
+  const retakeCountByClass = useMemo(() => {
+    const map = new Map<number, RetakeCandidateItem[]>();
+    for (const rc of retakeCandidates) {
+      if (!rc.retakeClassId) continue;
+      const list = map.get(rc.retakeClassId) ?? [];
+      list.push(rc);
+      map.set(rc.retakeClassId, list);
+    }
+    return map;
+  }, [retakeCandidates]);
+
+  const matchingRetakeForCreate = useMemo(() => {
+    const [lic, tx] = fCombo.split("-") as ["B" | "C1", "AUTO" | "MANUAL"];
+    return retakeCandidates.filter(
+      (rc) => rc.licenseClassCode === lic && rc.transmission === tx && !rc.retakeClassId,
+    );
+  }, [retakeCandidates, fCombo]);
+
+  const matchingRetakeForModal = useMemo(() => {
+    if (!retakeTargetCourse) return [];
+    return retakeCandidates.filter(
+      (rc) =>
+        rc.licenseClassCode === retakeTargetCourse.licenseClassCode &&
+        rc.transmission === retakeTargetCourse.transmission &&
+        rc.originalClassId !== retakeTargetCourse.id &&
+        rc.retakeClassId !== retakeTargetCourse.id,
+    );
+  }, [retakeCandidates, retakeTargetCourse]);
+
+  const toggleId = (list: number[], id: number) =>
+    list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
 
   const studentsByClass = useMemo(() => {
     const map = new Map<number, CourseStudentItem[]>();
@@ -176,6 +230,7 @@ export function QuanLyKhoaHocClient({
     setFStart(d.startDate);
     setFEnd(d.endDate);
     setFStatus("OPEN");
+    setSelectedRetakeIds([]);
     setFormErr("");
     setShowForm(true);
   };
@@ -216,6 +271,7 @@ export function QuanLyKhoaHocClient({
           startDate: fStart,
           endDate: fEnd,
           status: fStatus,
+          ...(!editingId && selectedRetakeIds.length > 0 ? { retakeEnrollmentIds: selectedRetakeIds } : {}),
         }),
       });
       const data = await res.json();
@@ -223,10 +279,16 @@ export function QuanLyKhoaHocClient({
         setFormErr(data.message ?? "Không lưu được khóa học.");
       } else {
         setShowForm(false);
+        const rr = data.retakeResult as { assignedCount?: number; scheduledCount?: number } | null | undefined;
+        const retakeSuffix =
+          rr && (rr.assignedCount ?? 0) > 0
+            ? ` Đã thêm ${rr.assignedCount} học viên thi lại (chỉ thi chung, không học lại).`
+            : "";
         setBannerMsg({
           type: "ok",
-          text: editingId ? `Đã cập nhật khóa ${data.code}.` : `Đã tạo mới khóa ${data.code}.`,
+          text: editingId ? `Đã cập nhật khóa ${data.code}.` : `Đã tạo mới khóa ${data.code}.${retakeSuffix}`,
         });
+        setSelectedRetakeIds([]);
         router.refresh();
       }
     } catch {
@@ -251,6 +313,40 @@ export function QuanLyKhoaHocClient({
       }
     } finally {
       setActionPending(false);
+    }
+  };
+
+  const handleAssignRetakeToCourse = async () => {
+    if (!retakeTargetCourse || modalRetakeIds.length === 0) return;
+    setRetakeModalPending(true);
+    setBannerMsg(null);
+    try {
+      const res = await fetch("/api/admin/courses/add-retake-students", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          classId: retakeTargetCourse.id,
+          enrollmentIds: modalRetakeIds,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBannerMsg({ type: "err", text: data.message ?? "Không thêm được học viên thi lại." });
+      } else {
+        setBannerMsg({
+          type: "ok",
+          text: `Đã thêm ${data.assignedCount ?? 0} học viên thi lại vào khóa ${retakeTargetCourse.code} (chỉ thi chung, không học lại)${
+            (data.scheduledCount ?? 0) > 0 ? ` — tự xếp ${data.scheduledCount} lượt vào kỳ thi đã mở.` : " — sẽ tự xếp khi tạo kỳ thi cho khóa."
+          }`,
+        });
+        setRetakeTargetCourse(null);
+        setModalRetakeIds([]);
+        router.refresh();
+      }
+    } catch {
+      setBannerMsg({ type: "err", text: "Không kết nối được máy chủ." });
+    } finally {
+      setRetakeModalPending(false);
     }
   };
 
@@ -417,6 +513,43 @@ export function QuanLyKhoaHocClient({
             </label>
           </div>
 
+          {!editingId && matchingRetakeForCreate.length > 0 ? (
+            <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50/70 p-4">
+              <p className="text-xs font-extrabold text-amber-950">
+                Thêm học viên trượt chờ thi lại vào khóa mới này ({matchingRetakeForCreate.length} học viên đúng hạng &amp; hộp số)
+              </p>
+              <p className="mt-0.5 text-xs text-amber-900">
+                Các học viên được chọn sẽ <strong>chỉ thi chung với khóa này (không cần học lại)</strong>. Khi tạo kỳ thi cho khóa, hệ thống sẽ tự xếp họ vào danh sách dự thi &amp; gửi thông báo.
+              </p>
+              <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                {matchingRetakeForCreate.map((rc) => {
+                  const checked = selectedRetakeIds.includes(rc.enrollmentId);
+                  return (
+                    <label
+                      key={rc.enrollmentId}
+                      className={`flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-xs transition ${
+                        checked ? "border-amber-600 bg-white font-bold text-amber-950" : "border-amber-200 bg-white/70 text-slate-800"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => setSelectedRetakeIds((prev) => toggleId(prev, rc.enrollmentId))}
+                        className="mt-0.5"
+                      />
+                      <span>
+                        {rc.studentName} ({rc.originalClassCode || `Hạng ${rc.licenseClassCode}`}) —{" "}
+                        {rc.retakeKind === "GRADUATION"
+                          ? `Thi lại Tốt nghiệp${rc.retakePartsLabel ? ` (${rc.retakePartsLabel})` : ""}`
+                          : "Thi lại Sát hạch"}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
           {formErr ? <p className="mt-3 text-sm font-semibold text-rose-700">{formErr}</p> : null}
 
           <div className="mt-4 flex gap-2">
@@ -476,13 +609,26 @@ export function QuanLyKhoaHocClient({
               {visibleCourses.map((c) => {
                 const list = studentsByClass.get(c.id) ?? [];
                 const cnt = list.filter((s) => s.status !== "DROPPED").length;
+                const retakeHere = retakeCountByClass.get(c.id) ?? [];
+                const waitingMatchCount = retakeCandidates.filter(
+                  (rc) =>
+                    rc.licenseClassCode === c.licenseClassCode &&
+                    rc.transmission === c.transmission &&
+                    rc.originalClassId !== c.id &&
+                    rc.retakeClassId !== c.id,
+                ).length;
                 const full = cnt >= c.maxSlots;
                 const pct = Math.min(100, Math.round((cnt / Math.max(1, c.maxSlots)) * 100));
                 return (
                   <tr key={c.id} className="border-b border-slate-100 align-middle transition hover:bg-slate-50">
                     <td className="p-2.5">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono text-xs font-extrabold text-sky-800">{c.code}</span>
+                        {retakeHere.length > 0 ? (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                            +{retakeHere.length} thi lại ghép
+                          </span>
+                        ) : null}
                       </div>
                       <div className="text-xs text-slate-600">{c.name}</div>
                     </td>
@@ -519,7 +665,7 @@ export function QuanLyKhoaHocClient({
                       </span>
                     </td>
                     <td className="p-2.5">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => openEditForm(c)}
@@ -527,7 +673,19 @@ export function QuanLyKhoaHocClient({
                         >
                           Sửa
                         </button>
-                        {cnt === 0 ? (
+                        {waitingMatchCount > 0 && c.status !== "COMPLETED" ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRetakeTargetCourse(c);
+                              setModalRetakeIds([]);
+                            }}
+                            className="rounded border border-amber-400 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                          >
+                            + HV thi lại ({waitingMatchCount})
+                          </button>
+                        ) : null}
+                        {cnt === 0 && retakeHere.length === 0 ? (
                           <button
                             type="button"
                             disabled={actionPending}
@@ -553,6 +711,83 @@ export function QuanLyKhoaHocClient({
           </table>
         </div>
       </section>
+
+      {/* Panel ghép thêm học viên thi lại vào khóa đã tạo */}
+      {retakeTargetCourse ? (
+        <section className="rounded-xl border-2 border-amber-500 bg-amber-50/70 p-5 shadow-sm">
+          <div className="flex items-center justify-between gap-2 border-b border-amber-200 pb-2">
+            <h2 className="text-base font-extrabold text-amber-950">
+              Thêm học viên thi lại vào khóa {retakeTargetCourse.code} — {CLASS_COMBO_LABEL(retakeTargetCourse.licenseClassCode, retakeTargetCourse.transmission)}
+            </h2>
+            <button
+              type="button"
+              onClick={() => {
+                setRetakeTargetCourse(null);
+                setModalRetakeIds([]);
+              }}
+              className="text-xs font-bold text-slate-600 hover:text-slate-900"
+            >
+              ✕ Đóng
+            </button>
+          </div>
+          <p className="mt-2 text-xs text-amber-900">
+            Học viên được thêm sẽ <strong>chỉ thi chung kỳ thi với khóa {retakeTargetCourse.code} (không cần học lại)</strong>. Nếu khóa này đã mở kỳ thi phù hợp, hệ thống tự xếp ngay vào danh sách dự thi; nếu chưa, sẽ tự xếp khi Admin tạo kỳ thi cho khóa.
+          </p>
+          {matchingRetakeForModal.length > 0 ? (
+            <>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {matchingRetakeForModal.map((rc) => {
+                  const checked = modalRetakeIds.includes(rc.enrollmentId);
+                  return (
+                    <label
+                      key={rc.enrollmentId}
+                      className={`flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-xs transition ${
+                        checked ? "border-amber-600 bg-white font-bold text-amber-950" : "border-amber-200 bg-white/80 text-slate-800"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => setModalRetakeIds((prev) => toggleId(prev, rc.enrollmentId))}
+                        className="mt-0.5"
+                      />
+                      <span>
+                        {rc.studentName} ({rc.originalClassCode || `Hạng ${rc.licenseClassCode}`}) —{" "}
+                        {rc.retakeKind === "GRADUATION"
+                          ? `Thi lại Tốt nghiệp${rc.retakePartsLabel ? ` (${rc.retakePartsLabel})` : ""}`
+                          : "Thi lại Sát hạch"}
+                        {rc.retakeClassCode ? ` · Đang ghép khóa ${rc.retakeClassCode}` : " · Chưa ghép khóa"}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+              <div className="mt-3 flex gap-2">
+                <button
+                  type="button"
+                  disabled={retakeModalPending || modalRetakeIds.length === 0}
+                  onClick={handleAssignRetakeToCourse}
+                  className="rounded-lg bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-50"
+                >
+                  {retakeModalPending ? "Đang thêm..." : `Xác nhận ghép ${modalRetakeIds.length} học viên`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRetakeTargetCourse(null);
+                    setModalRetakeIds([]);
+                  }}
+                  className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700"
+                >
+                  Hủy
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="mt-3 text-xs text-slate-600">Không có học viên chờ thi lại phù hợp hạng &amp; hộp số này.</p>
+          )}
+        </section>
+      ) : null}
     </div>
   );
 }

@@ -54,6 +54,12 @@ export type ExamProgressionStage =
   | "SCHEDULED_GRADUATION"
   | "NONE";
 
+export type RetakeClassInfo = {
+  id: number;
+  code: string;
+  name?: string | null;
+};
+
 export type ExamProgression = {
   stage: ExamProgressionStage;
   badgeLabel: string;
@@ -67,14 +73,25 @@ export type ExamProgression = {
   lastFailedDate: string | null;
   /** Ngày thi lại đã được xếp cùng khóa sau (YYYY-MM-DD) nếu có */
   nextRetakeDate: string | null;
+  /** Ngày dự kiến Thi sát hạch (= ngày đậu Tốt nghiệp + 14 ngày, YYYY-MM-DD) */
+  expectedLicensingDate: string | null;
+  /** Mã khóa mới đã được Admin ghép để thi lại chung (nếu có) */
+  retakeClassCode: string | null;
   /** Đủ điều kiện dự thi sát hạch (đã đậu cả 2 phần Tốt nghiệp) */
   canTakeLicensing: boolean;
-  /** Đã kết thúc toàn bộ (đậu Sát hạch) */
+  /** Đã kết thúc toàn bộ (đậu Sát hạch & được cấp bằng) */
   isFinished: boolean;
 };
 
 function ymd(iso: string): string {
   return iso.slice(0, 10);
+}
+
+export function addDaysYmd(isoDate: string, days: number): string {
+  const [y, m, d] = ymd(isoDate).split("-").map(Number);
+  if (!y || !m || !d) return ymd(isoDate);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return dt.toISOString().slice(0, 10);
 }
 
 function fmtVn(iso: string): string {
@@ -90,13 +107,14 @@ function effectiveResult(r: ExamRegSummary): KetQuaThi | null {
 }
 
 /**
- * Tính trạng thái tiến trình thi (Tốt nghiệp 2 phần -> Sát hạch -> Kết thúc / Thi lại khóa sau):
- * - Thi tốt nghiệp: đậu cả Lý thuyết & Sa hình mới ĐẬU và được thi Sát hạch; rớt 1 trong 2 -> kết thúc khóa, vào danh sách khóa sau thi lại phần rớt (không học lại).
- * - Thi sát hạch: rớt -> vào lịch thi chung khóa sau; đậu -> kết thúc (Đã cấp bằng).
+ * Tính trạng thái tiến trình thi (Tốt nghiệp 2 phần -> +14 ngày Sát hạch -> Được cấp bằng / Dời sang khóa mới):
+ * - Thi tốt nghiệp: đậu cả Lý thuyết & Sa hình -> ĐẬU, đợi kỳ Thi sát hạch cách đây 14 ngày. Rớt 1 trong 2 -> kết thúc khóa gốc, chờ Admin mở khóa mới & thêm vào thi chung (không học lại).
+ * - Thi sát hạch: đậu cả 2 kỳ -> được cấp bằng; rớt -> chờ Admin mở khóa mới & thêm vào thi lại chung (không học lại).
  */
 export function tinhTrangThaiThi(
   regs: ExamRegSummary[],
   enrollmentStatus?: string | null,
+  retakeClass?: RetakeClassInfo | null,
 ): ExamProgression {
   const approved = regs
     .filter((r) => r.status === "APPROVED")
@@ -108,25 +126,27 @@ export function tinhTrangThaiThi(
   const passedGrad = gradRegs.find((r) => effectiveResult(r) === "PASSED") ?? null;
   const passedLic = licRegs.find((r) => r.result === "PASSED") ?? null;
 
-  // 1. Đậu Sát hạch (hoặc đã cấp bằng) -> Kết thúc
+  // 1. Đậu cả 2 kỳ (Tốt nghiệp & Sát hạch) hoặc đã cấp bằng -> Kết thúc
   if (enrollmentStatus === "LICENSED" || (passedGrad && passedLic)) {
     return {
       stage: "LICENSED",
-      badgeLabel: "Đậu Sát hạch — Kết thúc",
+      badgeLabel: "Đậu cả 2 kỳ — Được cấp bằng",
       detail: passedLic
-        ? `Đã đậu Thi sát hạch ngày ${fmtVn(passedLic.examDate)}. Khóa đào tạo & sát hạch đã hoàn tất.`
-        : "Đã hoàn tất Thi tốt nghiệp, Thi sát hạch và được cấp bằng.",
+        ? `Bạn đã đậu cả 2 kỳ thi (Thi tốt nghiệp và Thi sát hạch ngày ${fmtVn(passedLic.examDate)}) — Bạn được cấp bằng lái xe!`
+        : "Bạn đã hoàn tất cả 2 kỳ thi (Thi tốt nghiệp & Thi sát hạch) và được cấp bằng lái xe!",
       tone: "emerald",
       retakeKind: null,
       retakePartsLabel: null,
       lastFailedDate: null,
       nextRetakeDate: null,
+      expectedLicensingDate: null,
+      retakeClassCode: null,
       canTakeLicensing: true,
       isFinished: true,
     };
   }
 
-  // 2. Đã đậu cả 2 phần Tốt nghiệp -> Tiếp tục Sát hạch / Thi lại Sát hạch cùng khóa sau
+  // 2. Đã đậu cả 2 phần Tốt nghiệp -> Đợi Sát hạch (+14 ngày) / Thi lại Sát hạch cùng khóa mới
   if (passedGrad) {
     const failedLic = [...licRegs].reverse().find((r) => r.result === "RETAKE") ?? null;
     const pendingLicAfterFail = failedLic
@@ -137,12 +157,14 @@ export function tinhTrangThaiThi(
       return {
         stage: "RETAKE_LICENSING_SCHEDULED",
         badgeLabel: `Thi lại Sát hạch (${fmtVn(pendingLicAfterFail.examDate)})`,
-        detail: `Đã rớt Thi sát hạch ngày ${fmtVn(failedLic.examDate)} và được xếp lịch thi lại Sát hạch chung với khóa sau vào ngày ${fmtVn(pendingLicAfterFail.examDate)} (không cần học lại).`,
+        detail: `Đã trượt Thi sát hạch ngày ${fmtVn(failedLic.examDate)} và được xếp lịch thi lại Sát hạch chung với ${retakeClass?.code ? `khóa ${retakeClass.code}` : "khóa mới"} vào ngày ${fmtVn(pendingLicAfterFail.examDate)} (chỉ đi thi chung, không cần học lại).`,
         tone: "amber",
         retakeKind: null,
         retakePartsLabel: null,
         lastFailedDate: ymd(failedLic.examDate),
         nextRetakeDate: ymd(pendingLicAfterFail.examDate),
+        expectedLicensingDate: null,
+        retakeClassCode: retakeClass?.code ?? null,
         canTakeLicensing: true,
         isFinished: false,
       };
@@ -151,32 +173,42 @@ export function tinhTrangThaiThi(
     if (failedLic) {
       return {
         stage: "RETAKE_LICENSING_WAITING",
-        badgeLabel: "Rớt Sát hạch — Chờ thi lại khóa sau",
-        detail: `Rớt Thi sát hạch ngày ${fmtVn(failedLic.examDate)}. Không cần học lại, chờ xếp vào lịch Thi sát hạch chung với khóa sau.`,
-        tone: "red",
+        badgeLabel: retakeClass?.code
+          ? `Đã dời khóa ${retakeClass.code} — Chờ lịch Sát hạch`
+          : "Trượt Sát hạch — Chờ dời khóa mới",
+        detail: retakeClass?.code
+          ? `Trượt Thi sát hạch ngày ${fmtVn(failedLic.examDate)}. Đã được Admin thêm vào khóa ${retakeClass.code} để thi lại chung kỳ Thi sát hạch (không cần học lại, chờ ngày thi).`
+          : `Trượt Thi sát hạch ngày ${fmtVn(failedLic.examDate)} (giữ kết quả Đậu Tốt nghiệp). Không cần học lại — chờ Admin mở khóa mới và thêm vào thi chung kỳ Thi sát hạch.`,
+        tone: retakeClass?.code ? "amber" : "red",
         retakeKind: "LICENSING",
         retakePartsLabel: null,
         lastFailedDate: ymd(failedLic.examDate),
         nextRetakeDate: null,
+        expectedLicensingDate: null,
+        retakeClassCode: retakeClass?.code ?? null,
         canTakeLicensing: true,
         isFinished: false,
       };
     }
 
+    const expectedLicYmd = addDaysYmd(passedGrad.examDate, 14);
     const upcomingLic = licRegs.find((r) => r.result === null) ?? null;
+    const licDateYmd = upcomingLic ? ymd(upcomingLic.examDate) : expectedLicYmd;
     return {
       stage: "READY_FOR_LICENSING",
       badgeLabel: upcomingLic
-        ? `Đậu TN — Thi Sát hạch (${fmtVn(upcomingLic.examDate)})`
-        : "Đậu Tốt nghiệp — Chờ Thi sát hạch",
+        ? `Đậu TN — Đợi Sát hạch (${fmtVn(upcomingLic.examDate)})`
+        : `Đậu TN — Đợi Sát hạch (${fmtVn(expectedLicYmd)})`,
       detail: upcomingLic
-        ? `Đã đậu cả Lý thuyết & Sa hình Thi tốt nghiệp (${fmtVn(passedGrad.examDate)}), tiếp tục dự Thi sát hạch vào ngày ${fmtVn(upcomingLic.examDate)}.`
-        : `Đã đậu cả Lý thuyết & Sa hình Thi tốt nghiệp (${fmtVn(passedGrad.examDate)}), đủ điều kiện xếp lịch Thi sát hạch.`,
+        ? `Đã đậu cả Lý thuyết & Sa hình Thi tốt nghiệp (${fmtVn(passedGrad.examDate)}). Hãy đợi kỳ Thi sát hạch cách 14 ngày vào ngày ${fmtVn(upcomingLic.examDate)}. Đậu cả 2 kỳ bạn sẽ được cấp bằng.`
+        : `Đã đậu cả Lý thuyết & Sa hình Thi tốt nghiệp (${fmtVn(passedGrad.examDate)}). Hãy đợi kỳ thi tiếp theo cách đây 14 ngày là kỳ Thi sát hạch (dự kiến ${fmtVn(expectedLicYmd)}). Đậu cả 2 kỳ bạn sẽ được cấp bằng.`,
       tone: "sky",
       retakeKind: null,
       retakePartsLabel: null,
       lastFailedDate: null,
       nextRetakeDate: null,
+      expectedLicensingDate: licDateYmd,
+      retakeClassCode: null,
       canTakeLicensing: true,
       isFinished: false,
     };
@@ -196,12 +228,14 @@ export function tinhTrangThaiThi(
         badgeLabel: failedPartsLabel
           ? `Thi lại ${failedPartsLabel} (${fmtVn(pendingGradAfterFail.examDate)})`
           : `Thi lại Tốt nghiệp (${fmtVn(pendingGradAfterFail.examDate)})`,
-        detail: `Rớt ${partText} ngày ${fmtVn(failedGrad.examDate)} nên không được thi Sát hạch đợt cũ. Đã kết thúc khóa gốc (không cần học lại) và được xếp lịch thi lại ${partText} cùng khóa sau vào ngày ${fmtVn(pendingGradAfterFail.examDate)}.`,
+        detail: `Trượt ${partText} ngày ${fmtVn(failedGrad.examDate)} nên chưa được dự Thi sát hạch. Đã được ghép thi lại ${partText} chung với ${retakeClass?.code ? `khóa ${retakeClass.code}` : "khóa mới"} vào ngày ${fmtVn(pendingGradAfterFail.examDate)} (không cần học lại).`,
         tone: "amber",
         retakeKind: null,
         retakePartsLabel: failedPartsLabel,
         lastFailedDate: ymd(failedGrad.examDate),
         nextRetakeDate: ymd(pendingGradAfterFail.examDate),
+        expectedLicensingDate: null,
+        retakeClassCode: retakeClass?.code ?? null,
         canTakeLicensing: false,
         isFinished: false,
       };
@@ -209,15 +243,21 @@ export function tinhTrangThaiThi(
 
     return {
       stage: "RETAKE_GRADUATION_WAITING",
-      badgeLabel: failedPartsLabel
-        ? `Rớt ${failedPartsLabel} — Chờ thi lại khóa sau`
-        : "Trượt TN — Chờ thi lại khóa sau",
-      detail: `Rớt ${partText} ngày ${fmtVn(failedGrad.examDate)} nên không được thi Sát hạch. Học viên kết thúc khóa hiện tại, chỉ xếp lịch thi lại ${partText} vào khóa sau (không cần học lại).`,
-      tone: "red",
+      badgeLabel: retakeClass?.code
+        ? `Đã dời khóa ${retakeClass.code} — Chờ thi lại ${failedPartsLabel ?? "TN"}`
+        : failedPartsLabel
+          ? `Trượt ${failedPartsLabel} — Chờ dời khóa mới`
+          : "Trượt TN — Chờ dời khóa mới",
+      detail: retakeClass?.code
+        ? `Trượt ${partText} ngày ${fmtVn(failedGrad.examDate)}. Đã được Admin thêm vào khóa ${retakeClass.code} để thi lại chung kỳ Thi tốt nghiệp (không cần học lại, chờ ngày thi).`
+        : `Trượt ${partText} ngày ${fmtVn(failedGrad.examDate)} nên chưa được dự Thi sát hạch. Không cần học lại — chờ Admin mở khóa mới và thêm vào thi chung kỳ Thi tốt nghiệp.`,
+      tone: retakeClass?.code ? "amber" : "red",
       retakeKind: "GRADUATION",
       retakePartsLabel: failedPartsLabel,
       lastFailedDate: ymd(failedGrad.examDate),
       nextRetakeDate: null,
+      expectedLicensingDate: null,
+      retakeClassCode: retakeClass?.code ?? null,
       canTakeLicensing: false,
       isFinished: false,
     };
@@ -229,12 +269,14 @@ export function tinhTrangThaiThi(
     return {
       stage: "SCHEDULED_GRADUATION",
       badgeLabel: `Lịch Thi tốt nghiệp (${fmtVn(upcomingGrad.examDate)})`,
-      detail: `Đã xếp lịch Thi tốt nghiệp ngày ${fmtVn(upcomingGrad.examDate)}. Cần đậu cả Lý thuyết & Sa hình để tiếp tục dự Thi sát hạch.`,
+      detail: `Đã xếp lịch Thi tốt nghiệp ngày ${fmtVn(upcomingGrad.examDate)}. Đậu cả Lý thuyết & Sa hình để đợi Thi sát hạch (+14 ngày); đậu cả 2 kỳ sẽ được cấp bằng.`,
       tone: "sky",
       retakeKind: null,
       retakePartsLabel: null,
       lastFailedDate: null,
       nextRetakeDate: null,
+      expectedLicensingDate: null,
+      retakeClassCode: null,
       canTakeLicensing: false,
       isFinished: false,
     };
@@ -249,6 +291,8 @@ export function tinhTrangThaiThi(
     retakePartsLabel: null,
     lastFailedDate: null,
     nextRetakeDate: null,
+    expectedLicensingDate: null,
+    retakeClassCode: null,
     canTakeLicensing: false,
     isFinished: false,
   };

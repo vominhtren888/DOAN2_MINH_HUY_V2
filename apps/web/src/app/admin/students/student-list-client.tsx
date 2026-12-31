@@ -20,6 +20,7 @@ export type RetakeExamSessionOption = {
   id: number;
   kind: LoaiKyThi;
   licenseClassCode: string;
+  transmission?: string | null;
   examDate: string;
   location: string | null;
 };
@@ -37,7 +38,10 @@ export type StudentListRow = {
   cohortKey: string;
   cohortLabel: string;
   licenseClassCode: string;
+  transmission?: string;
   transmissionLabel: string;
+  retakeClassId?: number | null;
+  retakeClassCode?: string | null;
   status: string;
   statusLabel: string;
   hasPaid: boolean;
@@ -95,9 +99,10 @@ export function DanhSachHocVienTheoKhoa({
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
 
-  // Retake scheduling state (chỉ xếp lịch thi lại phần đã trượt vào khóa sau, không đổi lớp/học lại)
+  // Retake scheduling state (ghép vào khóa mới hoặc xếp lịch thi lại vào kỳ thi khóa sau — chỉ thi chung, không học lại)
   const [retaking, setRetaking] = useState<StudentListRow | null>(null);
   const [retakeSessionId, setRetakeSessionId] = useState("");
+  const [retakeCourseId, setRetakeCourseId] = useState("");
 
   // Password reset state
   const [resetting, setResetting] = useState<StudentListRow | null>(null);
@@ -196,7 +201,18 @@ export function DanhSachHocVienTheoKhoa({
       (s) =>
         s.kind === r.exam.retakeKind &&
         s.licenseClassCode === r.licenseClassCode &&
+        (!s.transmission || !r.transmission || s.transmission === r.transmission) &&
         (!r.exam.lastFailedDate || s.examDate > r.exam.lastFailedDate),
+    );
+  }
+
+  function matchingRetakeCourses(r: StudentListRow): OpenCourseOption[] {
+    return courses.filter(
+      (c) =>
+        c.status !== "COMPLETED" &&
+        c.licenseClassCode === r.licenseClassCode &&
+        (!r.transmission || c.transmission === r.transmission) &&
+        c.id !== r.classId,
     );
   }
 
@@ -206,6 +222,8 @@ export function DanhSachHocVienTheoKhoa({
     setRetaking(r);
     const matches = matchingRetakeSessions(r);
     setRetakeSessionId(matches[0] ? String(matches[0].id) : "");
+    const courseMatches = matchingRetakeCourses(r);
+    setRetakeCourseId(r.retakeClassId ? String(r.retakeClassId) : courseMatches[0] ? String(courseMatches[0].id) : "");
     setFeedback(null);
   }
 
@@ -273,6 +291,38 @@ export function DanhSachHocVienTheoKhoa({
       }
       setFeedback({ text: j.message ?? "Đã đóng yêu cầu cấp lại mật khẩu." });
       router.refresh();
+    } catch {
+      setFeedback({ text: "Lỗi kết nối máy chủ.", err: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveRetakeCourse() {
+    if (!retaking || !retakeCourseId) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/admin/courses/add-retake-students", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          classId: Number(retakeCourseId),
+          enrollmentIds: [retaking.id],
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setFeedback({ text: data?.message ?? "Không ghép được học viên vào khóa mới.", err: true });
+      } else {
+        setFeedback({
+          text: `Đã thêm ${retaking.name} vào khóa ${data?.courseCode ?? "mới"} để thi lại chung (chỉ thi chung, không học lại)${
+            (data?.scheduledCount ?? 0) > 0 ? " và tự động xếp vào kỳ thi đã mở." : ". Hệ thống sẽ tự xếp khi tạo kỳ thi cho khóa."
+          }`,
+        });
+        setRetaking(null);
+        router.refresh();
+      }
     } catch {
       setFeedback({ text: "Lỗi kết nối máy chủ.", err: true });
     } finally {
@@ -649,60 +699,96 @@ export function DanhSachHocVienTheoKhoa({
 
       {retaking ? (() => {
         const candidates = matchingRetakeSessions(retaking);
+        const courseCandidates = matchingRetakeCourses(retaking);
         const kindLabel = retaking.exam.retakeKind ? tenLoaiKyThi[retaking.exam.retakeKind] : "";
         return (
-          <form onSubmit={saveRetake} className="rounded-xl border-2 border-amber-500 bg-amber-50/60 p-5 shadow-sm print:hidden">
+          <form onSubmit={saveRetake} className="space-y-4 rounded-xl border-2 border-amber-500 bg-amber-50/60 p-5 shadow-sm print:hidden">
             <div className="flex items-center justify-between gap-2 border-b border-amber-200 pb-2">
               <h3 className="text-base font-extrabold text-amber-950">
-                Xếp lịch thi lại {kindLabel} — {retaking.name} (Hạng {retaking.licenseClassCode})
+                Dời khóa mới / Xếp thi lại {kindLabel} — {retaking.name} (Hạng {retaking.licenseClassCode} {retaking.transmissionLabel})
               </h3>
               <button type="button" onClick={() => setRetaking(null)} className="cursor-pointer rounded p-1 text-slate-500 hover:bg-white">
                 <X className="size-4" aria-hidden="true" />
               </button>
             </div>
-            <p className="mt-2 text-xs text-amber-900">
-              {retaking.exam.detail} Học viên giữ nguyên hồ sơ khóa <strong>{retaking.classCode || "gốc"}</strong>, chỉ xếp lịch thi lại phần đã trượt cùng khóa sau (<strong>không cần học lại</strong>).
+            <p className="text-xs text-amber-900">
+              {retaking.exam.detail} Học viên giữ nguyên hồ sơ khóa gốc <strong>{retaking.classCode || "gốc"}</strong>, chỉ đi thi chung với khóa mới (<strong>không cần học lại</strong>).
             </p>
-            {candidates.length > 0 ? (
-              <div className="mt-3 flex flex-wrap items-end gap-3">
-                <label className="block flex-1 text-xs font-bold text-slate-700">
-                  Chọn kỳ {kindLabel} khóa sau (Hạng {retaking.licenseClassCode})
-                  <select
-                    required
-                    value={retakeSessionId}
-                    onChange={(e) => setRetakeSessionId(e.target.value)}
-                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal"
+
+            {/* Cách 1: Ghép vào khóa mới (kể cả khi chưa tạo kỳ thi cho khóa đó) */}
+            <div className="rounded-lg border border-amber-300 bg-white p-3.5">
+              <p className="text-xs font-extrabold text-slate-900">Cách 1 (Khuyên dùng): Thêm vào khóa mới để thi chung</p>
+              {courseCandidates.length > 0 ? (
+                <div className="mt-2 flex flex-wrap items-end gap-3">
+                  <label className="block flex-1 text-xs font-semibold text-slate-700">
+                    Chọn khóa mới cùng hạng &amp; hộp số
+                    <select
+                      value={retakeCourseId}
+                      onChange={(e) => setRetakeCourseId(e.target.value)}
+                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal"
+                    >
+                      {courseCandidates.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.code} — {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={busy || !retakeCourseId}
+                    onClick={saveRetakeCourse}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0279b8] px-4 py-2 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50"
                   >
-                    {candidates.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {tenLoaiKyThi[s.kind]} hạng {s.licenseClassCode} · Ngày {fmtVnYmd(s.examDate)}
-                        {s.location ? ` · ${s.location}` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  type="submit"
-                  disabled={busy || !retakeSessionId}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-50"
-                >
-                  <CalendarClock className="size-3.5" aria-hidden="true" />
-                  {busy ? "Đang xếp lịch..." : "Xác nhận xếp thi lại"}
-                </button>
+                    <CalendarClock className="size-3.5" aria-hidden="true" />
+                    {busy ? "Đang ghép..." : "Thêm vào khóa mới (Chỉ thi chung)"}
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                  <span>Chưa có khóa mới phù hợp hạng &amp; hộp số. Mở khóa mới trước để ghép học viên vào.</span>
+                  <Link href="/admin/courses" className="rounded-lg bg-[#0279b8] px-3 py-1.5 font-bold text-white hover:opacity-95">
+                    Mở khóa mới →
+                  </Link>
+                </div>
+              )}
+            </div>
+
+            {/* Cách 2: Xếp thẳng vào một kỳ thi khóa sau đã mở */}
+            {candidates.length > 0 ? (
+              <div className="rounded-lg border border-amber-200 bg-white/90 p-3.5">
+                <p className="text-xs font-extrabold text-slate-900">Cách 2: Xếp trực tiếp vào kỳ {kindLabel} đã tạo</p>
+                <div className="mt-2 flex flex-wrap items-end gap-3">
+                  <label className="block flex-1 text-xs font-semibold text-slate-700">
+                    Chọn kỳ {kindLabel} khóa sau (cùng hạng &amp; hộp số)
+                    <select
+                      required
+                      value={retakeSessionId}
+                      onChange={(e) => setRetakeSessionId(e.target.value)}
+                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal"
+                    >
+                      {candidates.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {tenLoaiKyThi[s.kind]} hạng {s.licenseClassCode} · Ngày {fmtVnYmd(s.examDate)}
+                          {s.location ? ` · ${s.location}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={busy || !retakeSessionId}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-50"
+                  >
+                    <CalendarClock className="size-3.5" aria-hidden="true" />
+                    {busy ? "Đang xếp lịch..." : "Xác nhận xếp thi lại"}
+                  </button>
+                </div>
               </div>
             ) : (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-white px-3.5 py-2.5 text-xs text-slate-700">
-                <span>
-                  Chưa có kỳ <strong>{kindLabel}</strong> khóa sau (hạng {retaking.licenseClassCode}
-                  {retaking.exam.lastFailedDate ? `, sau ngày ${fmtVnYmd(retaking.exam.lastFailedDate)}` : ""}). Vui lòng tạo kỳ thi cho khóa sau trước.
-                </span>
-                <Link
-                  href="/admin/exam-sessions"
-                  className="rounded-lg bg-[#0279b8] px-3 py-1.5 font-bold text-white hover:opacity-95"
-                >
-                  Tạo kỳ thi khóa sau →
-                </Link>
-              </div>
+              <p className="text-xs text-slate-600">
+                Hiện chưa có kỳ <strong>{kindLabel}</strong> khóa sau phù hợp (cùng hạng {retaking.licenseClassCode} {retaking.transmissionLabel}). Dùng <strong>Cách 1</strong> phía trên để ghép vào khóa mới trước — khi mở lịch thi sẽ tự xếp &amp; báo học viên.
+              </p>
             )}
           </form>
         );

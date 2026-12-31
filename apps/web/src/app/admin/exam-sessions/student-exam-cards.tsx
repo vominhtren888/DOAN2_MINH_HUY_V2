@@ -190,16 +190,22 @@ export function LichThiHocVienGrid({ items }: { items: StudentExamSquareItem[] }
         setEditMode(false);
         setEditReason("");
         setResultNote("");
+        const fmtVnYmd = (iso?: string | null) => {
+          if (!iso) return "";
+          const [y, m, d] = iso.slice(0, 10).split("-");
+          return y && m && d ? `${d}/${m}/${y}` : iso;
+        };
+        const expLic = fmtVnYmd(data.expectedLicensingDate);
         setFeedback({
           type: "ok",
           text:
             selectedItem.kind === "GRADUATION"
               ? passed
-                ? `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: ĐẬU Thi tốt nghiệp (đạt cả Lý thuyết & Sa hình) và gửi 1 thông báo sang học viên.`
-                : `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: TRƯỢT Thi tốt nghiệp (trượt ${data.failedLabel ?? "1 trong 2 phần"}) — kết thúc khóa hiện tại, xếp thi lại cùng hạng/hộp số & đã gửi 1 thông báo sang học viên.`
+                ? `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: ĐẬU Thi tốt nghiệp (đạt cả Lý thuyết & Sa hình). Đã thông báo học viên đợi kỳ Thi sát hạch cách 14 ngày${expLic ? ` (${expLic})` : ""}${data.autoScheduled ? " và đã tự động xếp vào kỳ Sát hạch" : ""}.`
+                : `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: TRƯỢT Thi tốt nghiệp (trượt ${data.failedLabel ?? "1 trong 2 phần"}) — chờ Admin mở khóa mới & thêm vào thi chung (không học lại). Đã gửi 1 thông báo sang học viên.`
               : passed
-                ? `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: ĐẬU Thi sát hạch và gửi 1 thông báo sang học viên.`
-                : `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: TRƯỢT Thi sát hạch — xếp thi lại cùng khóa sau & đã gửi 1 thông báo sang học viên.`,
+                ? `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: ĐẬU Thi sát hạch (đậu cả 2 kỳ — ĐƯỢC CẤP BẰNG) và đã gửi 1 thông báo sang học viên.`
+                : `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: TRƯỢT Thi sát hạch — giữ kết quả Đậu Tốt nghiệp, chờ Admin mở khóa mới & thêm vào thi chung (không học lại). Đã gửi 1 thông báo sang học viên.`,
         });
         router.refresh();
       }
@@ -483,8 +489,8 @@ export function LichThiHocVienGrid({ items }: { items: StudentExamSquareItem[] }
                     }`}
                   >
                     {theoryVal === "PASSED" && saHinhVal === "PASSED"
-                      ? "Kết luận tự động: ĐẬU Thi tốt nghiệp (đạt cả Lý thuyết & Sa hình) — đủ điều kiện dự Thi sát hạch."
-                      : "Kết luận tự động: TRƯỢT Thi tốt nghiệp (rớt ít nhất 1 trong 2 phần) — kết thúc khóa hiện tại, không được dự Thi sát hạch, xếp thi lại cùng khóa sau."}
+                      ? "Kết luận tự động: ĐẬU Thi tốt nghiệp (đạt cả Lý thuyết & Sa hình) — sẽ báo học viên đợi kỳ Thi sát hạch cách 14 ngày; đậu cả 2 kỳ được cấp bằng."
+                      : "Kết luận tự động: TRƯỢT Thi tốt nghiệp (rớt ít nhất 1 trong 2 phần) — chờ Admin mở khóa mới & thêm vào thi chung (không học lại)."}
                   </div>
                 </div>
               ) : (
@@ -510,7 +516,7 @@ export function LichThiHocVienGrid({ items }: { items: StudentExamSquareItem[] }
                             : "border border-slate-200 bg-white text-slate-700"
                         }`}
                       >
-                        ✓ Đậu Sát hạch
+                        ✓ Đậu Sát hạch (Cấp bằng)
                       </button>
                       <button
                         type="button"

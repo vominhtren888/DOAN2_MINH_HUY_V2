@@ -32,7 +32,7 @@ export default async function TrangBaoCaoDat() {
   const [rows, jobs, enrsRes] = await Promise.all([
     layDuLieuXacThuc<DatEnrollment[]>("dat/progress"),
     layDuLieuXacThuc<DatImportJob[]>("admin/dat/imports"),
-    sb.from("ghi_danh").select("id, classes:lop_hoc(code, name)"),
+    sb.from("ghi_danh").select("id, classes:lop_hoc!enrollments_classId_fkey(code, name)"),
   ]);
 
   const cohortMap = new Map<string, DatCohortOption>();

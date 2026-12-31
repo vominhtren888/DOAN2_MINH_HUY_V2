@@ -79,7 +79,21 @@ export async function POST(req: Request) {
     after: data,
   });
 
-  return NextResponse.json(data);
+  // Tùy chọn: ghép ngay các học viên chờ thi lại được Admin tick chọn khi mở khóa mới (chỉ thi chung, không học lại)
+  const rawRetakeIds = Array.isArray(body.retakeEnrollmentIds) ? body.retakeEnrollmentIds : [];
+  const retakeEnrollmentIds = [...new Set(rawRetakeIds.map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0))];
+  let retakeResult: unknown = null;
+  if (retakeEnrollmentIds.length > 0) {
+    const { data: rData, error: rErr } = await db.rpc("admin_ghep_thi_lai_vao_khoa" as never, {
+      p_enrollment_ids: retakeEnrollmentIds,
+      p_class_id: data.id,
+      p_actor_id: auth.actor.id,
+    } as never);
+    if (!rErr) retakeResult = rData;
+    else retakeResult = { error: rErr.message };
+  }
+
+  return NextResponse.json({ ...data, retakeResult });
 }
 
 export async function PATCH(req: Request) {

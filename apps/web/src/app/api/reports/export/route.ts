@@ -365,7 +365,7 @@ async function xuatBaoCao(req: Request) {
         adminDb
           .from("ghi_danh")
           .select(
-            "id, status, registrationId, classes:lop_hoc(code, name, licenseClassCode), student_profiles:ho_so_hoc_vien!inner(users:nguoi_dung!inner(name, email))",
+            "id, status, registrationId, classes:lop_hoc!enrollments_classId_fkey(code, name, licenseClassCode), student_profiles:ho_so_hoc_vien!inner(users:nguoi_dung!inner(name, email))",
           )
           .order("id", { ascending: true });
 

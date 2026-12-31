@@ -12,6 +12,7 @@ import {
   MapPin,
   XCircle,
 } from "lucide-react";
+import { tinhTrangThaiThi } from "@/lib/exam-progression";
 import { type DangKyThi, type LoaiKyThi, tenLoaiKyThi } from "@/lib/groupa";
 
 const DAY_LABELS = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"] as const;
@@ -92,10 +93,12 @@ export function ThoiKhoaBieuLichThi({
   exams,
   initialTodayYmd,
   focusDateYmd = null,
+  enrollmentMeta = {},
 }: {
   exams: DangKyThi[];
   initialTodayYmd: string;
   focusDateYmd?: string | null;
+  enrollmentMeta?: Record<number, { status: string; retakeClassCode: string | null }>;
 }) {
   const sortedExams = useMemo(
     () =>
@@ -104,6 +107,33 @@ export function ThoiKhoaBieuLichThi({
       ),
     [exams],
   );
+
+  // Tổng hợp trạng thái tiến trình (Đậu TN +14d Sát hạch / Đậu cả 2 được cấp bằng / Trượt chờ khóa mới)
+  const progressionSummaries = useMemo(() => {
+    const byEnr = new Map<number, DangKyThi[]>();
+    for (const e of sortedExams) {
+      const list = byEnr.get(e.enrollmentId) ?? [];
+      list.push(e);
+      byEnr.set(e.enrollmentId, list);
+    }
+    return [...byEnr.entries()].map(([enrollmentId, list]) => {
+      const meta = enrollmentMeta[enrollmentId];
+      const prog = tinhTrangThaiThi(
+        list.map((x) => ({
+          id: x.id,
+          kind: x.session.kind,
+          examDate: x.session.examDate,
+          status: x.status,
+          result: x.result,
+          theoryResult: x.theoryResult ?? null,
+          saHinhResult: x.saHinhResult ?? null,
+        })),
+        meta?.status,
+        meta?.retakeClassCode ? { id: 0, code: meta.retakeClassCode } : null,
+      );
+      return { enrollmentId, prog };
+    });
+  }, [sortedExams, enrollmentMeta]);
 
   // Nhắc nhở lịch thi trước 1 tuần (0 <= số ngày còn lại <= 7 ngày)
   const remindersWithin7Days = useMemo(() => {
@@ -235,6 +265,26 @@ export function ThoiKhoaBieuLichThi({
           </span>
         </div>
 
+        {progressionSummaries
+          .filter(({ prog }) => prog.stage !== "NONE" && prog.stage !== "SCHEDULED_GRADUATION")
+          .map(({ enrollmentId, prog }) => (
+            <div
+              key={`prog-${enrollmentId}`}
+              className={`mt-4 rounded-xl border-2 px-4 py-3 text-sm ${
+                prog.tone === "emerald"
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-950"
+                  : prog.tone === "sky"
+                    ? "border-sky-300 bg-sky-50 text-sky-950"
+                    : prog.tone === "amber"
+                      ? "border-amber-300 bg-amber-50 text-amber-950"
+                      : "border-rose-300 bg-rose-50 text-rose-950"
+              }`}
+            >
+              <p className="font-extrabold">{prog.badgeLabel}</p>
+              <p className="mt-0.5 text-xs font-medium">{prog.detail}</p>
+            </div>
+          ))}
+
         {sortedExams.length > 0 ? (
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             {sortedExams.map((e) => {
@@ -313,18 +363,24 @@ export function ThoiKhoaBieuLichThi({
                   {/* Kết luận từ Admin */}
                   <div className="mt-3 border-t border-slate-200/70 pt-2.5 text-xs">
                     {e.result === "PASSED" ? (
-                      <p className="inline-flex items-center gap-1.5 font-bold text-emerald-800">
-                        <CheckCircle2 className="size-4" />
-                        Admin xác nhận: ĐẬU {tenLoaiKyThi[e.session.kind]}
+                      <p className="inline-flex items-start gap-1.5 font-bold text-emerald-800">
+                        <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+                        <span>
+                          {e.session.kind === "LICENSING"
+                            ? "Admin xác nhận: ĐẬU cả 2 kỳ thi (Tốt nghiệp & Sát hạch) — Bạn được cấp bằng!"
+                            : `Admin xác nhận: ĐẬU Thi tốt nghiệp — Hãy đợi kỳ Thi sát hạch cách 14 ngày (dự kiến ${formatDdMmYyyy(addDaysYmd(ymd, 14))}). Đậu cả 2 kỳ bạn sẽ được cấp bằng!`}
+                        </span>
                       </p>
                     ) : e.result === "RETAKE" ? (
                       <p className="inline-flex items-start gap-1.5 font-bold text-rose-800">
                         <XCircle className="mt-0.5 size-4 shrink-0" />
                         <span>
                           Admin xác nhận: TRƯỢT —{" "}
-                          {e.session.kind === "GRADUATION"
-                            ? "kết thúc khóa hiện tại, không được dự Thi sát hạch, chờ xếp thi lại cùng khóa sau."
-                            : "chờ xếp lịch thi lại cùng khóa sau."}
+                          {enrollmentMeta[e.enrollmentId]?.retakeClassCode
+                            ? `đã được Admin thêm vào khóa ${enrollmentMeta[e.enrollmentId]?.retakeClassCode} để thi chung (không cần học lại).`
+                            : e.session.kind === "GRADUATION"
+                              ? "không được dự Thi sát hạch đợt này, chờ Admin mở khóa mới & thêm vào thi chung kỳ Thi tốt nghiệp (không cần học lại)."
+                              : "giữ kết quả Đậu Tốt nghiệp, chờ Admin mở khóa mới & thêm vào thi chung kỳ Thi sát hạch (không cần học lại)."}
                         </span>
                       </p>
                     ) : isLicensingBlocked ? (

@@ -74,7 +74,7 @@ export async function GET(req: Request) {
       db
         .from("ghi_danh")
         .select(
-          "id, status, registrationId, classId, classes:lop_hoc(code, name), student_profiles:ho_so_hoc_vien(users:nguoi_dung(name, email)), registrations:ho_so_dang_ky(id, code, fullName, phone, email, courseId, feeSchedule, status)",
+          "id, status, registrationId, classId, classes:lop_hoc!enrollments_classId_fkey(code, name), student_profiles:ho_so_hoc_vien(users:nguoi_dung(name, email)), registrations:ho_so_dang_ky(id, code, fullName, phone, email, courseId, feeSchedule, status)",
         )
         .order("id", { ascending: false }),
       db.from("khoa_hoc").select("id, licenseClassCode, transmission, tuition"),
