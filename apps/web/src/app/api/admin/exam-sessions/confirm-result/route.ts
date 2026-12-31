@@ -23,24 +23,36 @@ export async function POST(req: Request) {
     return NextResponse.json({ message: "Mã đăng ký dự thi không hợp lệ." }, { status: 400 });
   }
 
-  const { data: reg, error: regErr } = await db
+  const { data: regRaw, error: regErr } = await db
     .from("dang_ky_du_thi")
     .select(
-      "id, enrollmentId, status, result, theoryResult, saHinhResult, ky_thi!inner(id, kind, licenseClassCode, examDate), ghi_danh!inner(id, ho_so_hoc_vien!inner(userId, nguoi_dung!inner(name)))",
+      "id, enrollmentId, status, attended, result, theoryResult, saHinhResult, ky_thi!inner(id, kind, licenseClassCode, examDate), ghi_danh!inner(id, ho_so_hoc_vien!inner(userId, nguoi_dung!inner(name)))",
     )
     .eq("id", registrationId)
     .maybeSingle();
+
+  type RegRow = {
+    id: number;
+    enrollmentId: number;
+    status: string;
+    attended?: boolean | null;
+    result: KetQuaThi | null;
+    theoryResult: KetQuaThi | null;
+    saHinhResult: KetQuaThi | null;
+    ky_thi:
+      | { id: number; kind: string; licenseClassCode: string | null; examDate: string | null }
+      | { id: number; kind: string; licenseClassCode: string | null; examDate: string | null }[]
+      | null;
+  };
+  const reg = regRaw as unknown as RegRow | null;
 
   if (regErr || !reg) {
     return NextResponse.json({ message: "Không tìm thấy hồ sơ dự thi này." }, { status: 404 });
   }
 
   const session = Array.isArray(reg.ky_thi) ? reg.ky_thi[0] : reg.ky_thi;
-  const gd = Array.isArray(reg.ghi_danh) ? reg.ghi_danh[0] : reg.ghi_danh;
-  const hv = gd ? (Array.isArray(gd.ho_so_hoc_vien) ? gd.ho_so_hoc_vien[0] : gd.ho_so_hoc_vien) : null;
-  const studentUser = hv ? (Array.isArray(hv.nguoi_dung) ? hv.nguoi_dung[0] : hv.nguoi_dung) : null;
-  const studentUserId = hv?.userId ? Number(hv.userId) : null;
-  const studentName = studentUser?.name ? String(studentUser.name) : `HV #${reg.enrollmentId}`;
+  const resultNoteInput = String(body.resultNote ?? "").trim().slice(0, 400);
+  const editReason = String(body.editReason ?? "").trim().slice(0, 400);
 
   if (!session) {
     return NextResponse.json({ message: "Không tìm thấy thông tin kỳ thi." }, { status: 404 });
@@ -81,6 +93,40 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, attended: body.attended });
   }
 
+  // Bắt buộc đánh dấu "Đã thi" trước khi nhập kết quả chính thức
+  if (!reg.attended && reg.result === null) {
+    return NextResponse.json(
+      { message: "Học viên chưa được điểm danh Đã thi. Vui lòng hoàn thành Bước 1 trước khi lưu kết quả." },
+      { status: 400 },
+    );
+  }
+
+  // Nếu kết quả đã chốt trước đó: bắt buộc nhập lý do đính chính & chặn sửa Tốt nghiệp nếu đã đậu Sát hạch
+  const isEdit = reg.result !== null;
+  if (isEdit) {
+    if (editReason.length < 5) {
+      return NextResponse.json(
+        { message: "Kết quả đã được chốt trước đó. Vui lòng nhập lý do đính chính (tối thiểu 5 ký tự)." },
+        { status: 400 },
+      );
+    }
+    if (session.kind === "GRADUATION") {
+      const { data: passedLic } = await db
+        .from("dang_ky_du_thi")
+        .select("id, ky_thi!inner(kind)")
+        .eq("enrollmentId", reg.enrollmentId)
+        .eq("status", "APPROVED")
+        .eq("result", "PASSED")
+        .eq("ky_thi.kind", "LICENSING");
+      if (passedLic && passedLic.length > 0) {
+        return NextResponse.json(
+          { message: "Học viên đã ĐẬU Thi sát hạch, không thể chỉnh sửa kết quả Thi tốt nghiệp." },
+          { status: 400 },
+        );
+      }
+    }
+  }
+
   let nextTheory: KetQuaThi | null = null;
   let nextSaHinh: KetQuaThi | null = null;
   let finalResult: KetQuaThi | null = null;
@@ -94,16 +140,16 @@ export async function POST(req: Request) {
         { status: 400 },
       );
     }
-    nextTheory = theoryArg;
-    nextSaHinh = saHinhArg;
+    // Bảo lưu phần đã đạt khi học viên đang thi lại (chưa chốt result nhưng đã có phần PASSED)
+    nextTheory = !isEdit && reg.theoryResult === "PASSED" ? "PASSED" : theoryArg;
+    nextSaHinh = !isEdit && reg.saHinhResult === "PASSED" ? "PASSED" : saHinhArg;
     const ev = tinhKetQuaTotNghiep(nextTheory, nextSaHinh);
     finalResult = ev.result;
     failedLabel = ev.failedLabel;
-    if (finalResult === "PASSED") {
-      note = "Admin xác nhận: Đạt cả Lý thuyết và Sa hình — Đậu Thi tốt nghiệp";
-    } else {
-      note = `Admin xác nhận: Trượt phần ${failedLabel ?? "Thi tốt nghiệp"} — Kết thúc khóa hiện tại, không được thi Sát hạch, xếp thi lại cùng khóa sau`;
-    }
+    note =
+      finalResult === "PASSED"
+        ? "Admin xác nhận: Đạt cả Lý thuyết và Sa hình — Đậu Thi tốt nghiệp"
+        : `Admin xác nhận: Trượt phần ${failedLabel ?? "Thi tốt nghiệp"} — Kết thúc khóa hiện tại, không được thi Sát hạch, xếp thi lại cùng khóa sau`;
   } else {
     if (!directResult) {
       return NextResponse.json(
@@ -135,6 +181,9 @@ export async function POST(req: Request) {
         : "Admin xác nhận: Trượt Thi sát hạch — xếp thi lại cùng khóa sau";
   }
 
+  if (resultNoteInput) note = `${note} · Biên bản: ${resultNoteInput}`;
+  if (isEdit && editReason) note = `${note} · Lý do đính chính: ${editReason}`;
+
   const { error: updErr } = await db
     .from("dang_ky_du_thi")
     .update({
@@ -158,52 +207,34 @@ export async function POST(req: Request) {
     p_actor_id: auth.actor.id,
   });
 
-  // Gửi thông báo kết quả chính thức sang trang Học viên
-  if (studentUserId) {
-    const examDateStr = String(session.examDate ?? "").slice(0, 10).split("-").reverse().join("/");
-    let title = "";
-    let notifBody = "";
-    if (session.kind === "GRADUATION") {
-      if (finalResult === "PASSED") {
-        title = `Kết quả Thi tốt nghiệp (${examDateStr}): ĐẬU`;
-        notifBody = `Chúc mừng ${studentName}! Admin đã xác nhận bạn ĐẠT cả Lý thuyết và Sa hình kỳ Thi tốt nghiệp ngày ${examDateStr}. Bạn đủ điều kiện tiếp tục dự Thi sát hạch.`;
-      } else {
-        title = `Kết quả Thi tốt nghiệp (${examDateStr}): TRƯỢT — Thi lại khóa sau`;
-        notifBody = `Admin đã xác nhận kết quả Thi tốt nghiệp ngày ${examDateStr}: bạn chưa đạt phần ${failedLabel ?? "Thi tốt nghiệp"} (yêu cầu đạt cả Lý thuyết lẫn Sa hình). Khóa hiện tại kết thúc, bạn chưa được dự Thi sát hạch và sẽ được xếp thi lại cùng khóa sau.`;
-      }
-    } else if (finalResult === "PASSED") {
-      title = `Kết quả Thi sát hạch (${examDateStr}): ĐẬU`;
-      notifBody = `Chúc mừng ${studentName}! Admin đã xác nhận bạn ĐẬU kỳ Thi sát hạch ngày ${examDateStr}.`;
-    } else {
-      title = `Kết quả Thi sát hạch (${examDateStr}): TRƯỢT — Thi lại khóa sau`;
-      notifBody = `Admin đã xác nhận kết quả Thi sát hạch ngày ${examDateStr}: bạn chưa đạt và sẽ được xếp lịch thi lại cùng khóa sau.`;
-    }
-
-    await db.rpc("gui_thong_bao_he_thong", {
-      p_actor_id: auth.actor.id,
-      p_user_id: studentUserId,
-      p_title: title,
-      p_body: notifBody,
-    });
-  }
-
+  // Thông báo duy nhất được gửi trong SQL `xu_ly_sau_ket_qua_thi` (tránh gửi trùng 2 thông báo)
   await db.from("nhat_ky_thao_tac").insert({
     actorId: auth.actor.id,
-    action: "ADMIN_CONFIRM_EXAM_RESULT",
+    action: isEdit ? "ADMIN_EDIT_EXAM_RESULT" : "ADMIN_CONFIRM_EXAM_RESULT",
     entity: "ExamRegistration",
     entityId: String(registrationId),
     ip: auth.actor.ip,
+    before: isEdit
+      ? {
+          result: reg.result,
+          theoryResult: reg.theoryResult,
+          saHinhResult: reg.saHinhResult,
+        }
+      : null,
     after: {
       kind: session.kind,
       result: finalResult,
       theoryResult: nextTheory,
       saHinhResult: nextSaHinh,
       failedLabel,
+      resultNote: resultNoteInput || null,
+      editReason: isEdit ? editReason : null,
     },
   });
 
   return NextResponse.json({
     ok: true,
+    isEdit,
     result: finalResult,
     theoryResult: nextTheory,
     saHinhResult: nextSaHinh,
