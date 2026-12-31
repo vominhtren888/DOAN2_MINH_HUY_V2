@@ -109,6 +109,22 @@ export function dichDenThongBao(role: Role, title: string, body: string): DichTh
   if (full.includes("tập thêm") && (full.includes("không được duyệt") || full.includes("tự động hủy") || full.includes("quá 15 phút"))) {
     return { href: "/student/extra-practice#ds-don", label: "Xem trạng thái đơn tập thêm sa hình" };
   }
+  // Kết quả Thi tốt nghiệp / Thi sát hạch — kiểm tra TRƯỚC từ khóa "sa hình" để không nhảy nhầm sang TKB học
+  if (
+    full.includes("kết quả thi") ||
+    full.includes("thi tốt nghiệp") ||
+    full.includes("thi sát hạch") ||
+    full.includes("đậu thi") ||
+    full.includes("trượt thi") ||
+    full.includes("thi lại")
+  ) {
+    const qs = dateYmd ? `?week=${dateYmd}` : "";
+    return { href: `/student/exam-schedule${qs}#ket-qua-thi`, label: "Xem ngay khung Kết quả thi" };
+  }
+  if (full.includes("kỳ thi") || full.includes("dự thi") || full.includes("lịch thi")) {
+    const qs = dateYmd ? `?week=${dateYmd}` : "";
+    return { href: `/student/exam-schedule${qs}#ket-qua-thi`, label: "Mở Thời khóa biểu & Kết quả thi" };
+  }
   if (
     full.includes("lịch học") ||
     full.includes("lịch thực hành") ||
@@ -120,10 +136,6 @@ export function dichDenThongBao(role: Role, title: string, body: string): DichTh
   ) {
     const qs = dateYmd ? `?week=${dateYmd}` : "";
     return { href: `/student/schedule${qs}#thoi-khoa-bieu-tuan`, label: "Mở Thời khóa biểu đã cập nhật" };
-  }
-  if (full.includes("kỳ thi") || full.includes("dự thi") || full.includes("lịch thi")) {
-    const qs = dateYmd ? `?week=${dateYmd}` : "";
-    return { href: `/student/exam-schedule${qs}#thoi-khoa-bieu-lich-thi`, label: "Mở Thời khóa biểu Lịch thi" };
   }
   if (full.includes("học phí") || full.includes("thanh toán") || full.includes("công nợ") || full.includes("kích hoạt")) {
     return { href: "/student/payments", label: "Mở trang Học phí" };

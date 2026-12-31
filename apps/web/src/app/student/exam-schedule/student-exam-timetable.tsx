@@ -218,7 +218,11 @@ export function ThoiKhoaBieuLichThi({
       ) : null}
 
       {/* Danh sách lịch thi & kết quả do Admin xác nhận (chỉ xem) */}
-      <section className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm" aria-labelledby="ds-lich-thi">
+      <section
+        id="ket-qua-thi"
+        className="scroll-mt-20 rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm target:ring-2 target:ring-[#0279b8]/50"
+        aria-labelledby="ds-lich-thi"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2">
             <GraduationCap className="size-5 text-[#0279b8]" aria-hidden="true" />
