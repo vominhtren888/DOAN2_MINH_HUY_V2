@@ -1,5 +1,6 @@
 import { yeuCauDangNhap } from "@/lib/session";
 import { supabaseServer } from "@/lib/supabase";
+import { parseTeacherSpecialty } from "@/lib/teacher-specialty";
 import {
   type CourseOption,
   type EnrollmentAssignRow,
@@ -17,12 +18,12 @@ export default async function Page({
   const [coursesRes, teachersRes, enrollmentsRes, assignsRes] = await Promise.all([
     sb
       .from("lop_hoc")
-      .select("id, code, name, licenseClassCode, transmission, status, maxSlots")
+      .select("id, code, name, licenseClassCode, transmission, status, maxSlots, teacherId, intakeId, startDate")
       .order("startDate", { ascending: false })
       .order("code", { ascending: true }),
     sb
       .from("ho_so_giao_vien")
-      .select("id, nguoi_dung!inner(name, email, isActive)")
+      .select("id, note, nguoi_dung!inner(name, email, isActive)")
       .order("id", { ascending: true }),
     sb
       .from("ghi_danh")
@@ -50,20 +51,28 @@ export default async function Page({
     licenseClassCode: c.licenseClassCode,
     transmission: c.transmission ?? "MANUAL",
     status: c.status ?? "OPEN",
-    maxSlots: c.maxSlots ?? 30,
+    maxSlots: c.maxSlots ?? 9,
+    teacherId: c.teacherId ? Number(c.teacherId) : null,
+    intakeId: c.intakeId ? Number(c.intakeId) : null,
+    startDate: String(c.startDate ?? "").slice(0, 10),
   }));
 
   type RawTeacher = {
     id: number;
+    note: string | null;
     nguoi_dung: { name: string; email: string; isActive: boolean } | { name: string; email: string; isActive: boolean }[] | null;
   };
   const teachers: TeacherOption[] = ((teachersRes.data ?? []) as unknown as RawTeacher[]).map((t) => {
     const u = Array.isArray(t.nguoi_dung) ? t.nguoi_dung[0] : t.nguoi_dung;
+    const spec = parseTeacherSpecialty(t.note);
     return {
       id: t.id,
       name: u?.name ?? `GV #${t.id}`,
       email: u?.email ?? "",
       isActive: Boolean(u?.isActive),
+      note: t.note ?? null,
+      licenseClassCode: spec.licenseClassCode,
+      transmission: spec.transmission,
     };
   });
 

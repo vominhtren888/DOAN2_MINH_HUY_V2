@@ -12,6 +12,9 @@ export type CourseOption = {
   transmission: string;
   status: string;
   maxSlots: number;
+  teacherId?: number | null;
+  intakeId?: number | null;
+  startDate?: string;
 };
 
 export type TeacherOption = {
@@ -19,6 +22,9 @@ export type TeacherOption = {
   name: string;
   email: string;
   isActive: boolean;
+  note?: string | null;
+  licenseClassCode?: "B" | "C1" | null;
+  transmission?: "AUTO" | "MANUAL" | null;
 };
 
 export type AssignmentRecord = {
@@ -84,6 +90,8 @@ export function PhanCongClient({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkFeedback, setBulkFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [uploadResult, setUploadResult] = useState<{
     total: number;
     assigned: { row: number; enrollmentId: number; studentName: string; teacherName: string }[];
@@ -144,6 +152,65 @@ export function PhanCongClient({
     [courses, selectedClassId],
   );
 
+  const courseLeadTeacher = useMemo(
+    () =>
+      selectedCourseObj?.teacherId
+        ? activeTeachers.find((t) => t.id === selectedCourseObj.teacherId) ?? null
+        : null,
+    [selectedCourseObj, activeTeachers],
+  );
+
+  const orderedTeachers = useMemo(() => {
+    if (!selectedCourseObj) return activeTeachers;
+    return [...activeTeachers].sort((a, b) => {
+      const aLead = a.id === selectedCourseObj.teacherId ? 0 : 1;
+      const bLead = b.id === selectedCourseObj.teacherId ? 0 : 1;
+      if (aLead !== bLead) return aLead - bLead;
+      const aMatch =
+        a.licenseClassCode === selectedCourseObj.licenseClassCode &&
+        a.transmission === selectedCourseObj.transmission
+          ? 0
+          : 1;
+      const bMatch =
+        b.licenseClassCode === selectedCourseObj.licenseClassCode &&
+        b.transmission === selectedCourseObj.transmission
+          ? 0
+          : 1;
+      if (aMatch !== bMatch) return aMatch - bMatch;
+      return a.id - b.id;
+    });
+  }, [activeTeachers, selectedCourseObj]);
+
+  async function handleAssignCourseTeacher() {
+    if (!selectedCourseObj || !courseLeadTeacher) return;
+    setBulkBusy(true);
+    setBulkFeedback(null);
+    try {
+      const res = await fetch("/api/admin/assignments/assign-course-teacher", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ classId: selectedCourseObj.id }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setBulkFeedback({ type: "err", text: data?.message ?? "Không thể phân công theo giáo viên phụ trách khóa." });
+      } else {
+        setBulkFeedback({
+          type: "ok",
+          text:
+            (data?.assignedCount ?? 0) > 0
+              ? `Đã phân công ${data.assignedCount} học viên chưa PC của khóa ${data.courseCode} cho GV phụ trách ${data.teacherName}.`
+              : data?.message ?? "Không còn học viên nào chưa phân công trong khóa.",
+        });
+        router.refresh();
+      }
+    } catch {
+      setBulkFeedback({ type: "err", text: "Lỗi kết nối máy chủ." });
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
   const templateUrl = `/api/admin/assignments/template?classId=${encodeURIComponent(selectedClassId)}`;
 
   async function handleImportExcel(e: React.FormEvent) {
@@ -202,6 +269,7 @@ export function PhanCongClient({
             onChange={(e) => {
               setSelectedClassId(e.target.value);
               setSelectedTeacherId(null);
+              setBulkFeedback(null);
             }}
             className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800"
           >
@@ -231,17 +299,78 @@ export function PhanCongClient({
             </p>
           </div>
           <span className="text-xs font-semibold text-slate-600">
-            Tổng: {classEnrollments.length} HV · Đã phân công:{" "}
+            Tổng: {classEnrollments.length}
+            {selectedCourseObj ? ` / ${selectedCourseObj.maxSlots}` : ""} HV · Đã phân công:{" "}
             <strong className="text-emerald-700">{assignedInScope.length}</strong> · Chưa phân công:{" "}
             <strong className={classEnrollments.length - assignedInScope.length > 0 ? "text-amber-700" : "text-slate-600"}>
               {classEnrollments.length - assignedInScope.length}
             </strong>
           </span>
         </div>
+
+        {selectedCourseObj ? (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 text-xs">
+            <div className="space-y-0.5 text-slate-700">
+              <p>
+                <strong>Đợt:</strong>{" "}
+                {selectedCourseObj.startDate
+                  ? `${selectedCourseObj.startDate.slice(5, 7)}/${selectedCourseObj.startDate.slice(0, 4)}`
+                  : "—"}{" "}
+                · <strong>Hạng:</strong>{" "}
+                {selectedCourseObj.licenseClassCode === "C1"
+                  ? "C1 (Số sàn)"
+                  : selectedCourseObj.transmission === "AUTO"
+                    ? "B (Tự động)"
+                    : "B (Số sàn)"}{" "}
+                · <strong>Chỉ tiêu khóa:</strong> {classEnrollments.length}/{selectedCourseObj.maxSlots} HV
+                {selectedCourseObj.maxSlots > 10 ? " (khóa cũ >10)" : ""}
+              </p>
+              <p>
+                <strong>GV phụ trách khóa:</strong>{" "}
+                {courseLeadTeacher ? (
+                  <span className="font-bold text-sky-900">{courseLeadTeacher.name}</span>
+                ) : (
+                  <span className="italic text-amber-700">Chưa gắn giáo viên phụ trách ở trang Quản lý khóa học</span>
+                )}
+              </p>
+            </div>
+            {courseLeadTeacher && classEnrollments.length - assignedInScope.length > 0 ? (
+              <button
+                type="button"
+                disabled={bulkBusy}
+                onClick={handleAssignCourseTeacher}
+                className="cursor-pointer rounded-lg bg-[#0279b8] px-3.5 py-2 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50"
+              >
+                {bulkBusy
+                  ? "Đang phân công..."
+                  : `Gán nhanh ${classEnrollments.length - assignedInScope.length} HV chưa PC cho ${courseLeadTeacher.name}`}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {bulkFeedback ? (
+          <div
+            role="status"
+            className={`mt-2.5 rounded-lg border px-3.5 py-2 text-xs font-semibold ${
+              bulkFeedback.type === "ok"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                : "border-rose-200 bg-rose-50 text-rose-700"
+            }`}
+          >
+            {bulkFeedback.text}
+          </div>
+        ) : null}
+
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {activeTeachers.map((t) => {
+          {orderedTeachers.map((t) => {
             const list = studentsByTeacherInScope.get(t.id) ?? [];
             const isSelected = selectedTeacherId === t.id;
+            const isLead = selectedCourseObj?.teacherId === t.id;
+            const isMatch =
+              !selectedCourseObj ||
+              (t.licenseClassCode === selectedCourseObj.licenseClassCode &&
+                t.transmission === selectedCourseObj.transmission);
             return (
               <div
                 key={t.id}
@@ -257,13 +386,35 @@ export function PhanCongClient({
                 className={`cursor-pointer rounded-lg border p-3 transition ${
                   isSelected
                     ? "border-sky-600 bg-sky-50/70 ring-2 ring-sky-200"
-                    : "border-slate-200 bg-slate-50/70 hover:border-sky-300 hover:bg-white"
+                    : isLead
+                      ? "border-sky-300 bg-sky-50/40 hover:border-sky-500"
+                      : isMatch
+                        ? "border-slate-200 bg-slate-50/70 hover:border-sky-300 hover:bg-white"
+                        : "border-slate-200/70 bg-slate-50/40 opacity-70 hover:opacity-100"
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="truncate text-sm font-bold text-slate-900">{t.name}</div>
                     <div className="truncate text-xs text-slate-500">{t.email}</div>
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {isLead ? (
+                        <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
+                          GV phụ trách khóa
+                        </span>
+                      ) : null}
+                      {selectedCourseObj ? (
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                            isMatch ? "bg-emerald-50 text-emerald-700" : "bg-slate-200 text-slate-600"
+                          }`}
+                        >
+                          {t.note || (isMatch ? "Đúng chuyên môn" : "Khác chuyên môn")}
+                        </span>
+                      ) : t.note ? (
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">{t.note}</span>
+                      ) : null}
+                    </div>
                   </div>
                   <span
                     className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${

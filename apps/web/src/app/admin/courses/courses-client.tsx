@@ -5,6 +5,14 @@ import { useRouter } from "next/navigation";
 
 export type CourseStatus = "UPCOMING" | "OPEN" | "IN_PROGRESS" | "COMPLETED";
 
+export type CourseIntakeOption = {
+  id: number;
+  licenseClassCode: "B" | "C1";
+  startDate: string;
+  capacity: number;
+  status: string;
+};
+
 export type CourseItem = {
   id: number;
   code: string;
@@ -12,6 +20,7 @@ export type CourseItem = {
   licenseClassCode: "B" | "C1";
   transmission: "AUTO" | "MANUAL";
   maxSlots: number;
+  intakeId?: number | null;
   regOpenDate: string;
   regCloseDate: string;
   startDate: string;
@@ -125,11 +134,13 @@ const defaultMonthDates = (year: number, month: number) => {
 
 export function QuanLyKhoaHocClient({
   courses,
+  intakes = [],
   students,
   teachers = [],
   retakeCandidates = [],
 }: {
   courses: CourseItem[];
+  intakes?: CourseIntakeOption[];
   students: CourseStudentItem[];
   teachers?: CourseTeacherOption[];
   theorySessions?: CourseTheorySession[];
@@ -147,7 +158,8 @@ export function QuanLyKhoaHocClient({
   const [fName, setFName] = useState("");
   const [fCombo, setFCombo] = useState<"B-AUTO" | "B-MANUAL" | "C1-MANUAL">("B-AUTO");
   const [fTeacherId, setFTeacherId] = useState("");
-  const [fMaxSlots, setFMaxSlots] = useState(30);
+  const [fIntakeId, setFIntakeId] = useState<string>("AUTO");
+  const [fMaxSlots, setFMaxSlots] = useState(9);
   const [fRegOpen, setFRegOpen] = useState(initDates.regOpenDate);
   const [fRegClose, setFRegClose] = useState(initDates.regCloseDate);
   const [fStart, setFStart] = useState(initDates.startDate);
@@ -229,6 +241,59 @@ export function QuanLyKhoaHocClient({
     return map;
   }, [students]);
 
+  const intakeGroups = useMemo(() => {
+    const map = new Map<
+      string,
+      { key: string; label: string; capacity: number; usedSlots: number; courses: CourseItem[] }
+    >();
+    for (const i of intakes) {
+      const ym = i.startDate.slice(0, 7);
+      const [y, m] = ym.split("-");
+      const cur = map.get(ym) ?? {
+        key: ym,
+        label: `Đợt ${m}/${y}`,
+        capacity: 0,
+        usedSlots: 0,
+        courses: [],
+      };
+      cur.capacity += i.capacity;
+      map.set(ym, cur);
+    }
+    for (const c of courses) {
+      const ym = c.startDate.slice(0, 7);
+      const [y, m] = ym.split("-");
+      const cur = map.get(ym) ?? {
+        key: ym,
+        label: `Đợt ${m}/${y}`,
+        capacity: 30,
+        usedSlots: 0,
+        courses: [],
+      };
+      cur.usedSlots += c.maxSlots;
+      cur.courses.push(c);
+      map.set(ym, cur);
+    }
+    for (const g of map.values()) {
+      if (g.capacity < 30) g.capacity = 30;
+    }
+    return [...map.values()].sort((a, b) => b.key.localeCompare(a.key));
+  }, [intakes, courses]);
+
+  const matchingIntakesForForm = useMemo(() => {
+    const [lic] = fCombo.split("-") as ["B" | "C1", "AUTO" | "MANUAL"];
+    return intakes.filter((i) => i.licenseClassCode === lic);
+  }, [intakes, fCombo]);
+
+  const selectedMonthStats = useMemo(() => {
+    const ym = fStart.slice(0, 7);
+    const group = intakeGroups.find((g) => g.key === ym);
+    const existingUsed = (group?.courses ?? [])
+      .filter((c) => c.id !== editingId)
+      .reduce((s, c) => s + c.maxSlots, 0);
+    const cap = Math.max(30, group?.capacity ?? 30);
+    return { ym, used: existingUsed, cap, remaining: Math.max(0, cap - existingUsed) };
+  }, [intakeGroups, fStart, editingId]);
+
   const visibleCourses = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
     if (!q) return courses;
@@ -255,7 +320,8 @@ export function QuanLyKhoaHocClient({
       (t) => t.isActive && t.licenseClassCode === "B" && t.transmission === "AUTO",
     );
     setFTeacherId(firstBAuto ? String(firstBAuto.id) : "");
-    setFMaxSlots(30);
+    setFIntakeId("AUTO");
+    setFMaxSlots(9);
     setFRegOpen(d.regOpenDate);
     setFRegClose(d.regCloseDate);
     setFStart(d.startDate);
@@ -272,6 +338,7 @@ export function QuanLyKhoaHocClient({
     setFName(c.name);
     setFCombo(c.licenseClassCode === "C1" ? "C1-MANUAL" : c.transmission === "AUTO" ? "B-AUTO" : "B-MANUAL");
     setFTeacherId(c.teacherId ? String(c.teacherId) : "");
+    setFIntakeId(c.intakeId ? String(c.intakeId) : "AUTO");
     setFMaxSlots(c.maxSlots);
     setFRegOpen(c.regOpenDate.slice(0, 10));
     setFRegClose(c.regCloseDate.slice(0, 10));
@@ -298,6 +365,11 @@ export function QuanLyKhoaHocClient({
           licenseClassCode,
           transmission,
           ...(fTeacherId ? { teacherId: Number(fTeacherId) } : {}),
+          ...(editingId
+            ? fIntakeId !== "AUTO"
+              ? { intakeId: Number(fIntakeId) }
+              : {}
+            : { intakeId: fIntakeId }),
           maxSlots: Number(fMaxSlots),
           regOpenDate: fRegOpen,
           regCloseDate: fRegClose,
@@ -476,6 +548,7 @@ export function QuanLyKhoaHocClient({
                   const next = e.target.value as "B-AUTO" | "B-MANUAL" | "C1-MANUAL";
                   setFCombo(next);
                   setSelectedRetakeIds([]);
+                  setFIntakeId("AUTO");
                   const [lic, tx] = next.split("-") as ["B" | "C1", "AUTO" | "MANUAL"];
                   const firstMatch = teachers.find(
                     (t) => t.isActive && t.licenseClassCode === lic && t.transmission === tx,
@@ -582,16 +655,37 @@ export function QuanLyKhoaHocClient({
             </label>
 
             <label className="block text-sm font-semibold">
-              Chỉ tiêu tối đa (slot) *
+              Chỉ tiêu khóa (dưới 10 HV) *
               <input
                 type="number"
                 required
                 min={1}
-                max={500}
+                max={editingId ? 500 : 10}
                 value={fMaxSlots}
                 onChange={(e) => setFMaxSlots(Number(e.target.value))}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
+              <span className="mt-1 block text-[11px] font-normal text-slate-500">
+                Chuẩn: ≤ 10 HV/khóa · Đợt {selectedMonthStats.ym.slice(5, 7)}/{selectedMonthStats.ym.slice(0, 4)} còn{" "}
+                <strong>{selectedMonthStats.remaining}/{selectedMonthStats.cap}</strong> slot.
+              </span>
+            </label>
+            <label className="block text-sm font-semibold sm:col-span-2">
+              Đợt tuyển sinh (~30 HV/đợt) *
+              <select
+                value={fIntakeId}
+                onChange={(e) => setFIntakeId(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal"
+              >
+                <option value="AUTO">
+                  Tự động gắn / tạo đợt tháng {fStart.slice(5, 7)}/{fStart.slice(0, 4)} (chuẩn ~30 HV/đợt)
+                </option>
+                {matchingIntakesForForm.map((i) => (
+                  <option key={i.id} value={String(i.id)}>
+                    Đợt {i.startDate.slice(5, 7)}/{i.startDate.slice(0, 4)} — Hạng {i.licenseClassCode} (KG {fmtDate(i.startDate)} · {i.capacity} HV)
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="block text-sm font-semibold">
               Trạng thái khóa *
@@ -668,6 +762,60 @@ export function QuanLyKhoaHocClient({
         </form>
       ) : null}
 
+      {/* Tổng quan Đợt tuyển sinh (~30 HV / đợt -> nhiều khóa <= 10 HV / khóa) */}
+      {intakeGroups.length > 0 ? (
+        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-extrabold uppercase tracking-wide text-slate-700">
+                Tổng quan Đợt tuyển sinh (~30 HV/đợt · ≤10 HV/khóa)
+              </h2>
+              <p className="text-xs text-slate-500">
+                Mỗi đợt tuyển sinh gồm nhiều khóa học; mỗi khóa tương ứng 1 hạng bằng lái và 1 giáo viên phụ trách.
+              </p>
+            </div>
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {intakeGroups.slice(0, 6).map((g) => {
+              const over = g.usedSlots > g.capacity;
+              const pct = Math.min(100, Math.round((g.usedSlots / Math.max(1, g.capacity)) * 100));
+              return (
+                <div
+                  key={g.key}
+                  className={`rounded-lg border p-3 text-xs ${
+                    over ? "border-amber-300 bg-amber-50/60" : "border-slate-200 bg-slate-50/70"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 font-bold">
+                    <span className="text-slate-900">{g.label}</span>
+                    <span className={over ? "text-amber-800" : "text-emerald-700"}>
+                      {g.usedSlots}/{g.capacity} slot ({g.courses.length} khóa)
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
+                    <div className={`h-full ${over ? "bg-amber-500" : "bg-sky-600"}`} style={{ width: `${pct}%` }} />
+                  </div>
+                  {g.courses.length > 0 ? (
+                    <ul className="mt-2 space-y-0.5 text-[11px] text-slate-600">
+                      {g.courses.map((c) => (
+                        <li key={c.id} className="flex items-center justify-between gap-2">
+                          <span className="truncate font-mono text-sky-800">{c.code}</span>
+                          <span className="shrink-0">
+                            {c.maxSlots} slot{c.teacherName ? ` · ${c.teacherName}` : " · Chưa gán GV"}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-2 text-[11px] italic text-slate-400">Chưa có khóa học nào trong đợt</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
       {/* Danh sách khóa hiện tại & Tìm kiếm */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -729,6 +877,10 @@ export function QuanLyKhoaHocClient({
                         ) : null}
                       </div>
                       <div className="text-xs text-slate-600">{c.name}</div>
+                      <div className="mt-0.5 text-[11px] text-slate-400">
+                        Đợt {c.startDate.slice(5, 7)}/{c.startDate.slice(0, 4)}
+                        {c.maxSlots > 10 ? " · Khóa cũ (>10 slot)" : ""}
+                      </div>
                     </td>
                     <td className="p-2.5 text-xs font-semibold text-slate-700">
                       {CLASS_COMBO_LABEL(c.licenseClassCode, c.transmission)}

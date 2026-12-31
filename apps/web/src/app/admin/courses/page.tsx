@@ -2,6 +2,7 @@ import { yeuCauDangNhap } from "@/lib/session";
 import { supabaseServer } from "@/lib/supabase";
 import { parseTeacherSpecialty } from "@/lib/teacher-specialty";
 import {
+  type CourseIntakeOption,
   type CourseItem,
   type CourseStatus,
   type CourseStudentItem,
@@ -14,13 +15,18 @@ export default async function Page() {
   await yeuCauDangNhap("ADMIN");
   const sb = await supabaseServer();
 
-  // Tối ưu hiệu năng: tải khóa học, giáo viên, ghi_danh gọn nhẹ + danh sách học viên chờ/đang ghép thi lại
-  const [coursesRes, teachersRes, enrollmentsRes, coursesMetaRes, examRegsRes] = await Promise.all([
+  // Tối ưu hiệu năng: tải khóa học, đợt tuyển sinh, giáo viên, ghi_danh gọn nhẹ + danh sách học viên chờ/đang ghép thi lại
+  const [coursesRes, intakesRes, teachersRes, enrollmentsRes, coursesMetaRes, examRegsRes] = await Promise.all([
     sb
       .from("lop_hoc")
-      .select("id, code, name, licenseClassCode, transmission, maxSlots, regOpenDate, regCloseDate, startDate, endDate, status, teacherId")
+      .select("id, code, name, licenseClassCode, transmission, maxSlots, intakeId, regOpenDate, regCloseDate, startDate, endDate, status, teacherId")
       .order("startDate", { ascending: false })
       .order("code", { ascending: true }),
+    sb
+      .from("dot_khai_giang")
+      .select("id, licenseClassCode, startDate, capacity, status")
+      .order("startDate", { ascending: false })
+      .order("id", { ascending: true }),
     sb
       .from("ho_so_giao_vien")
       .select("id, note, nguoi_dung(name, email, isActive)")
@@ -62,6 +68,14 @@ export default async function Page() {
     .filter((t) => t.isActive);
   const teacherNameById = new Map<number, string>(teachers.map((t) => [t.id, t.name]));
 
+  const intakes: CourseIntakeOption[] = (intakesRes.data ?? []).map((i) => ({
+    id: Number(i.id),
+    licenseClassCode: (i.licenseClassCode === "C1" ? "C1" : "B") as "B" | "C1",
+    startDate: String(i.startDate ?? "").slice(0, 10),
+    capacity: Number(i.capacity ?? 20),
+    status: String(i.status ?? "OPEN"),
+  }));
+
   type CourseRow = {
     id: number;
     code: string;
@@ -69,6 +83,7 @@ export default async function Page() {
     licenseClassCode: string | null;
     transmission: string | null;
     maxSlots: number | null;
+    intakeId?: number | null;
     regOpenDate: string | null;
     regCloseDate: string | null;
     startDate: string | null;
@@ -88,7 +103,8 @@ export default async function Page() {
       name: c.name,
       licenseClassCode: (c.licenseClassCode === "C1" ? "C1" : "B") as "B" | "C1",
       transmission: (c.transmission === "AUTO" ? "AUTO" : "MANUAL") as "AUTO" | "MANUAL",
-      maxSlots: Number(c.maxSlots ?? 30),
+      maxSlots: Number(c.maxSlots ?? 9),
+      intakeId: c.intakeId ? Number(c.intakeId) : null,
       regOpenDate: regOpen,
       regCloseDate: regClose,
       startDate: start,
@@ -209,6 +225,7 @@ export default async function Page() {
   return (
     <QuanLyKhoaHocClient
       courses={courses}
+      intakes={intakes}
       students={students}
       teachers={teachers}
       retakeCandidates={retakeCandidates}

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { xacThucPhienServer } from "@/app/api/dat/_auth";
 import { parseCsv, parseXlsx } from "@/app/api/dat/_spreadsheet";
+import { parseTeacherSpecialty, specialtyLabel, teacherMatchesCourse } from "@/lib/teacher-specialty";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
@@ -91,11 +92,13 @@ export async function POST(req: Request) {
   const [teachersRes, enrollmentsRes, assignsRes] = await Promise.all([
     auth.adminDb
       .from("ho_so_giao_vien")
-      .select("id, nguoi_dung!inner(id, name, email, isActive)")
+      .select("id, note, nguoi_dung!inner(id, name, email, isActive)")
       .order("id", { ascending: true }),
     auth.adminDb
       .from("ghi_danh")
-      .select("id, classId, status, ho_so_hoc_vien(nguoi_dung(name, email)), ho_so_dang_ky(fullName)")
+      .select(
+        "id, classId, status, ho_so_hoc_vien(nguoi_dung(name, email)), ho_so_dang_ky(fullName, khoa_hoc(licenseClassCode, transmission)), lop_hoc!enrollments_classId_fkey(licenseClassCode, transmission)",
+      )
       .neq("status", "DROPPED"),
     auth.adminDb
       .from("phan_cong_giao_vien")
@@ -103,9 +106,10 @@ export async function POST(req: Request) {
       .is("endedAt", null),
   ]);
 
-  type TeacherInfo = { id: number; userId: number; name: string; email: string };
+  type TeacherInfo = { id: number; userId: number; name: string; email: string; note: string | null };
   type RawTeacherRow = {
     id: number;
+    note: string | null;
     nguoi_dung:
       | { id: number; name: string; email: string; isActive: boolean }
       | { id: number; name: string; email: string; isActive: boolean }[]
@@ -119,6 +123,7 @@ export async function POST(req: Request) {
         userId: Number(u?.id ?? 0),
         name: String(u?.name ?? `GV #${t.id}`),
         email: String(u?.email ?? ""),
+        note: t.note ?? null,
         isActive: Boolean(u?.isActive),
       };
     })
@@ -139,7 +144,14 @@ export async function POST(req: Request) {
     }
   }
 
-  type EnrollmentInfo = { id: number; classId: number | null; studentName: string; studentEmail: string };
+  type EnrollmentInfo = {
+    id: number;
+    classId: number | null;
+    studentName: string;
+    studentEmail: string;
+    licenseClassCode: string;
+    transmission: string;
+  };
   const enrollmentById = new Map<number, EnrollmentInfo>();
   const enrollmentsByEmail = new Map<string, EnrollmentInfo[]>();
   const enrollmentsByName = new Map<string, EnrollmentInfo[]>();
@@ -151,18 +163,41 @@ export async function POST(req: Request) {
       | { nguoi_dung: { name: string; email: string } | { name: string; email: string }[] | null }
       | { nguoi_dung: { name: string; email: string } | { name: string; email: string }[] | null }[]
       | null;
-    ho_so_dang_ky: { fullName: string } | { fullName: string }[] | null;
+    ho_so_dang_ky:
+      | {
+          fullName: string;
+          khoa_hoc:
+            | { licenseClassCode: string; transmission: string }
+            | { licenseClassCode: string; transmission: string }[]
+            | null;
+        }
+      | {
+          fullName: string;
+          khoa_hoc:
+            | { licenseClassCode: string; transmission: string }
+            | { licenseClassCode: string; transmission: string }[]
+            | null;
+        }[]
+      | null;
+    lop_hoc:
+      | { licenseClassCode: string; transmission: string }
+      | { licenseClassCode: string; transmission: string }[]
+      | null;
   };
 
   for (const e of (enrollmentsRes.data ?? []) as unknown as RawEnrollRow[]) {
     const sp = Array.isArray(e.ho_so_hoc_vien) ? e.ho_so_hoc_vien[0] : e.ho_so_hoc_vien;
     const u = sp ? (Array.isArray(sp.nguoi_dung) ? sp.nguoi_dung[0] : sp.nguoi_dung) : null;
     const reg = Array.isArray(e.ho_so_dang_ky) ? e.ho_so_dang_ky[0] : e.ho_so_dang_ky;
+    const kh = reg ? (Array.isArray(reg.khoa_hoc) ? reg.khoa_hoc[0] : reg.khoa_hoc) : null;
+    const cls = Array.isArray(e.lop_hoc) ? e.lop_hoc[0] : e.lop_hoc;
     const info: EnrollmentInfo = {
       id: Number(e.id),
       classId: e.classId === null || e.classId === undefined ? null : Number(e.classId),
       studentName: String(u?.name ?? reg?.fullName ?? `HV #${e.id}`),
       studentEmail: String(u?.email ?? ""),
+      licenseClassCode: String(cls?.licenseClassCode ?? kh?.licenseClassCode ?? "B"),
+      transmission: String(cls?.transmission ?? kh?.transmission ?? "MANUAL"),
     };
     enrollmentById.set(info.id, info);
     if (info.studentEmail) {
@@ -296,6 +331,16 @@ export async function POST(req: Request) {
         reason: ambiguous
           ? `Có nhiều giáo viên trùng tên "${teacherRef}". Vui lòng điền Email giáo viên.`
           : `Không tìm thấy giáo viên đang hoạt động: "${teacherRef}".`,
+      });
+      continue;
+    }
+
+    const spec = parseTeacherSpecialty(teacher.note);
+    if (!teacherMatchesCourse(spec, enrollment.licenseClassCode, enrollment.transmission)) {
+      errors.push({
+        row: rowNum,
+        student: enrollment.studentName,
+        reason: `Sai chuyên môn: ${teacher.name} (${specialtyLabel(spec)}) không phụ trách hạng ${enrollment.licenseClassCode} (${enrollment.transmission === "AUTO" ? "Số tự động" : "Số sàn"}).`,
       });
       continue;
     }

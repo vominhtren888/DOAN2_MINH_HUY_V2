@@ -53,13 +53,20 @@ export async function POST(req: Request) {
   const name = String(body.name ?? "").trim();
   const licenseClassCode = String(body.licenseClassCode ?? "B").trim().toUpperCase();
   const rawTx = String(body.transmission ?? "MANUAL").trim().toUpperCase();
-  const maxSlots = Number(body.maxSlots ?? 30);
+  const maxSlots = Number(body.maxSlots ?? 9);
   const regOpenDate = String(body.regOpenDate ?? "").slice(0, 10);
   const regCloseDate = String(body.regCloseDate ?? "").slice(0, 10);
   const startDate = String(body.startDate ?? "").slice(0, 10);
   const endDate = String(body.endDate ?? "").slice(0, 10);
   const status = String(body.status ?? "OPEN").trim().toUpperCase();
   const teacherId = Number(body.teacherId);
+  const rawIntakeId =
+    body.intakeId !== undefined &&
+    body.intakeId !== null &&
+    String(body.intakeId).trim() !== "" &&
+    String(body.intakeId) !== "AUTO"
+      ? Number(body.intakeId)
+      : null;
 
   if (!/^[A-Z0-9-]{2,24}$/.test(code)) {
     return NextResponse.json({ message: "Mã khóa học gồm 2–24 ký tự chữ hoa, số hoặc gạch nối (vd: K237-B-AUTO)." }, { status: 400 });
@@ -81,8 +88,11 @@ export async function POST(req: Request) {
   if (!teacherCheck.ok) {
     return NextResponse.json({ message: teacherCheck.message }, { status: 400 });
   }
-  if (!Number.isInteger(maxSlots) || maxSlots < 1 || maxSlots > 500) {
-    return NextResponse.json({ message: "Chỉ tiêu tối đa phải từ 1 đến 500 học viên." }, { status: 400 });
+  if (!Number.isInteger(maxSlots) || maxSlots < 1 || maxSlots > 10) {
+    return NextResponse.json(
+      { message: "Chỉ tiêu mỗi khóa phải từ 1 đến 10 học viên (chuẩn trung tâm: dưới 10 HV/khóa, ~30 HV/đợt tuyển sinh)." },
+      { status: 400 },
+    );
   }
   if (!regOpenDate || !regCloseDate || !startDate || !endDate) {
     return NextResponse.json({ message: "Vui lòng nhập đủ 4 mốc ngày (mở đăng ký, chốt hồ sơ, khai giảng, kết thúc)." }, { status: 400 });
@@ -97,6 +107,78 @@ export async function POST(req: Request) {
     return NextResponse.json({ message: "Trạng thái khóa học không hợp lệ." }, { status: 400 });
   }
 
+  // Tự động gắn/tạo đợt tuyển sinh (~30 HV/đợt) và kiểm tra tổng chỉ tiêu trong tháng
+  const monthKey = startDate.slice(0, 7);
+  const monthStart = `${monthKey}-01`;
+  const [yy, mm] = monthKey.split("-").map(Number);
+  const nextMonth = mm === 12 ? `${yy + 1}-01-01` : `${yy}-${String(mm + 1).padStart(2, "0")}-01`;
+
+  let resolvedIntakeId: number | null = rawIntakeId;
+  if (resolvedIntakeId !== null) {
+    if (!Number.isInteger(resolvedIntakeId) || resolvedIntakeId <= 0) {
+      return NextResponse.json({ message: "Mã đợt tuyển sinh không hợp lệ." }, { status: 400 });
+    }
+    const { data: intakeRow } = await db
+      .from("dot_khai_giang")
+      .select("id, licenseClassCode")
+      .eq("id", resolvedIntakeId)
+      .maybeSingle();
+    if (!intakeRow) {
+      return NextResponse.json({ message: "Không tìm thấy đợt tuyển sinh đã chọn." }, { status: 400 });
+    }
+    if (intakeRow.licenseClassCode !== licenseClassCode) {
+      return NextResponse.json(
+        { message: `Đợt tuyển sinh đã chọn dành cho hạng ${intakeRow.licenseClassCode}, không khớp hạng ${licenseClassCode} của khóa học.` },
+        { status: 400 },
+      );
+    }
+  } else {
+    const { data: existingIntake } = await db
+      .from("dot_khai_giang")
+      .select("id")
+      .eq("licenseClassCode", licenseClassCode)
+      .gte("startDate", monthStart)
+      .lt("startDate", nextMonth)
+      .order("id", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (existingIntake) {
+      resolvedIntakeId = Number(existingIntake.id);
+    } else {
+      const { data: newIntake, error: iErr } = await db
+        .from("dot_khai_giang")
+        .insert({
+          licenseClassCode,
+          startDate,
+          capacity: licenseClassCode === "C1" ? 10 : 20,
+          status: "OPEN",
+        })
+        .select("id")
+        .single();
+      if (iErr || !newIntake) {
+        return NextResponse.json({ message: `Không thể tạo đợt tuyển sinh mới: ${iErr?.message ?? ""}` }, { status: 400 });
+      }
+      resolvedIntakeId = Number(newIntake.id);
+    }
+  }
+
+  // Kiểm tra tổng chỉ tiêu các khóa trong cùng đợt tháng không vượt quá tổng chỉ tiêu đợt (mặc định 30 HV)
+  const [{ data: monthIntakes }, { data: monthCourses }] = await Promise.all([
+    db.from("dot_khai_giang").select("capacity").gte("startDate", monthStart).lt("startDate", nextMonth),
+    db.from("lop_hoc").select("maxSlots").gte("startDate", monthStart).lt("startDate", nextMonth),
+  ]);
+  const intakeCapSum = (monthIntakes ?? []).reduce((s, x) => s + Number(x.capacity ?? 0), 0);
+  const cohortCap = Math.max(30, intakeCapSum);
+  const usedSlots = (monthCourses ?? []).reduce((s, x) => s + Number(x.maxSlots ?? 0), 0);
+  if (usedSlots + maxSlots > cohortCap) {
+    return NextResponse.json(
+      {
+        message: `Tổng chỉ tiêu các khóa trong đợt ${mm}/${yy} (${usedSlots} + ${maxSlots} = ${usedSlots + maxSlots} HV) vượt quá chỉ tiêu đợt tuyển sinh (${cohortCap} HV). Còn lại ${Math.max(0, cohortCap - usedSlots)} slot.`,
+      },
+      { status: 400 },
+    );
+  }
+
   const now = new Date().toISOString();
   const { data, error } = await db
     .from("lop_hoc")
@@ -106,6 +188,7 @@ export async function POST(req: Request) {
       licenseClassCode,
       transmission,
       maxSlots,
+      intakeId: resolvedIntakeId,
       regOpenDate,
       regCloseDate,
       startDate,
@@ -115,7 +198,7 @@ export async function POST(req: Request) {
       createdAt: now,
       updatedAt: now,
     })
-    .select("id, code, name, licenseClassCode, transmission, maxSlots, regOpenDate, regCloseDate, startDate, endDate, status, teacherId, createdAt, updatedAt")
+    .select("id, code, name, licenseClassCode, transmission, maxSlots, intakeId, regOpenDate, regCloseDate, startDate, endDate, status, teacherId, createdAt, updatedAt")
     .single();
 
   if (error) {
@@ -166,6 +249,7 @@ export async function PATCH(req: Request) {
     licenseClassCode?: string;
     transmission?: "AUTO" | "MANUAL";
     maxSlots?: number;
+    intakeId?: number | null;
     regOpenDate?: string;
     regCloseDate?: string;
     startDate?: string;
@@ -191,8 +275,24 @@ export async function PATCH(req: Request) {
   }
   if (body.maxSlots !== undefined) {
     const s = Number(body.maxSlots);
-    if (!Number.isInteger(s) || s < 1 || s > 500) return NextResponse.json({ message: "Chỉ tiêu từ 1–500." }, { status: 400 });
+    if (!Number.isInteger(s) || s < 1 || s > 10) {
+      return NextResponse.json(
+        { message: "Chỉ tiêu mỗi khóa phải từ 1 đến 10 học viên (chuẩn trung tâm: dưới 10 HV/khóa, ~30 HV/đợt tuyển sinh)." },
+        { status: 400 },
+      );
+    }
     patch.maxSlots = s;
+  }
+  if (body.intakeId !== undefined) {
+    if (body.intakeId === null || body.intakeId === "") {
+      patch.intakeId = null;
+    } else {
+      const iId = Number(body.intakeId);
+      if (!Number.isInteger(iId) || iId <= 0) {
+        return NextResponse.json({ message: "Mã đợt tuyển sinh không hợp lệ." }, { status: 400 });
+      }
+      patch.intakeId = iId;
+    }
   }
   if (body.regOpenDate !== undefined) patch.regOpenDate = String(body.regOpenDate).slice(0, 10);
   if (body.regCloseDate !== undefined) patch.regCloseDate = String(body.regCloseDate).slice(0, 10);
@@ -242,7 +342,7 @@ export async function PATCH(req: Request) {
     .from("lop_hoc")
     .update(patch)
     .eq("id", id)
-    .select("id, code, name, licenseClassCode, transmission, maxSlots, regOpenDate, regCloseDate, startDate, endDate, status, teacherId, createdAt, updatedAt")
+    .select("id, code, name, licenseClassCode, transmission, maxSlots, intakeId, regOpenDate, regCloseDate, startDate, endDate, status, teacherId, createdAt, updatedAt")
     .single();
   if (error) {
     return NextResponse.json({ message: error.code === "23505" ? "Mã khóa bị trùng." : error.message }, { status: 400 });
