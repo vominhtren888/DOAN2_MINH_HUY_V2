@@ -92,11 +92,14 @@ export function PhanCongClient({
   const [uploadError, setUploadError] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkFeedback, setBulkFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [finalizeOnImport, setFinalizeOnImport] = useState(true);
   const [uploadResult, setUploadResult] = useState<{
     total: number;
     assigned: { row: number; enrollmentId: number; studentName: string; teacherName: string }[];
     skipped: { row: number; student: string; reason: string }[];
     errors: { row: number; student: string; reason: string }[];
+    finalized?: boolean;
+    courseCode?: string | null;
   } | null>(null);
 
   const classEnrollments = useMemo(() => {
@@ -217,6 +220,7 @@ export function PhanCongClient({
       fd.append("file", selectedFile);
       if (/^\d+$/.test(selectedClassId)) {
         fd.append("classId", selectedClassId);
+        fd.append("finalizeCourse", finalizeOnImport ? "true" : "false");
       }
       const res = await fetch("/api/admin/assignments/import", {
         method: "POST",
@@ -468,8 +472,23 @@ export function PhanCongClient({
             disabled={uploading || !selectedFile}
             className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-bold text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {uploading ? "Đang nhập file..." : "Nhập file Excel phân công"}
+            {uploading
+              ? "Đang nhập file..."
+              : /^\d+$/.test(selectedClassId) && finalizeOnImport
+                ? "Nhập Excel & Chốt khóa"
+                : "Nhập file Excel phân công"}
           </button>
+          {/^\d+$/.test(selectedClassId) ? (
+            <label className="flex w-full items-center gap-2 text-xs font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                checked={finalizeOnImport}
+                onChange={(e) => setFinalizeOnImport(e.target.checked)}
+                className="size-4"
+              />
+              Chốt khóa (chuyển sang Đã chốt sổ / Đang đào tạo) ngay sau khi nhập file Excel không lỗi
+            </label>
+          ) : null}
         </form>
 
         {uploadError ? (
@@ -488,6 +507,11 @@ export function PhanCongClient({
               <span className={uploadResult.errors.length ? "text-rose-700" : "text-slate-500"}>
                 · Lỗi: {uploadResult.errors.length}
               </span>
+              {uploadResult.finalized ? (
+                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                  Đã chốt khóa {uploadResult.courseCode ?? ""} sang Đang đào tạo
+                </span>
+              ) : null}
             </div>
             {uploadResult.assigned.length > 0 ? (
               <ul className="list-disc space-y-1 pl-5 text-xs text-emerald-800">

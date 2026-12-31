@@ -34,6 +34,8 @@ export async function POST(req: Request) {
 
   const classIdRaw = String(form.get("classId") ?? "").trim();
   const numericClassId = /^\d+$/.test(classIdRaw) ? Number(classIdRaw) : null;
+  const finalizeFlag = String(form.get("finalizeCourse") ?? "").trim().toLowerCase();
+  const shouldFinalize = finalizeFlag === "true" || finalizeFlag === "1";
 
   const lowerName = file.name.toLowerCase();
   let grid: string[][];
@@ -431,9 +433,25 @@ export async function POST(req: Request) {
     });
   }
 
+  let finalized = false;
+  let finalizedCourseCode: string | null = null;
+  if (shouldFinalize && numericClassId !== null && errors.length === 0) {
+    const { data: updatedCls, error: finErr } = await auth.adminDb
+      .from("lop_hoc")
+      .update({ status: "IN_PROGRESS", updatedAt: now })
+      .eq("id", numericClassId)
+      .in("status", ["UPCOMING", "OPEN", "IN_PROGRESS"])
+      .select("code")
+      .maybeSingle();
+    if (!finErr && updatedCls) {
+      finalized = true;
+      finalizedCourseCode = String(updatedCls.code);
+    }
+  }
+
   await auth.adminDb.from("nhat_ky_thao_tac").insert({
     actorId: auth.actor.id,
-    action: "BULK_IMPORT_ASSIGNMENTS",
+    action: finalized ? "BULK_IMPORT_ASSIGNMENTS_AND_FINALIZE_COURSE" : "BULK_IMPORT_ASSIGNMENTS",
     entity: "phan_cong_giao_vien",
     entityId: file.name.slice(0, 120),
     ip: auth.actor.ip,
@@ -442,6 +460,8 @@ export async function POST(req: Request) {
       assigned: assigned.length,
       skipped: skipped.length,
       errors: errors.length,
+      finalized,
+      finalizedCourseCode,
     },
   });
 
@@ -450,5 +470,7 @@ export async function POST(req: Request) {
     assigned,
     skipped,
     errors,
+    finalized,
+    courseCode: finalizedCourseCode,
   });
 }

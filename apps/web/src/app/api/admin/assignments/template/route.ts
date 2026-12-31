@@ -25,7 +25,7 @@ export async function GET(req: Request) {
 
   const [courseRes, teachersRes, enrollmentsRes, assignsRes] = await Promise.all([
     numericClassId !== null
-      ? auth.adminDb.from("lop_hoc").select("id, code, name").eq("id", numericClassId).maybeSingle()
+      ? auth.adminDb.from("lop_hoc").select("id, code, name, teacherId").eq("id", numericClassId).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
     auth.adminDb
       .from("ho_so_giao_vien")
@@ -65,6 +65,8 @@ export async function GET(req: Request) {
   }
 
   const courseCode = courseRes.data?.code ? String(courseRes.data.code) : "";
+  const leadTeacher =
+    courseRes.data?.teacherId ? (teacherById.get(Number(courseRes.data.teacherId)) ?? null) : null;
   type EnrollTemplateRow = {
     id: number;
     ho_so_hoc_vien:
@@ -87,7 +89,7 @@ export async function GET(req: Request) {
       String(u?.name ?? reg?.fullName ?? `HV #${e.id}`),
       String(u?.email ?? ""),
       String(cls?.code ?? courseCode ?? ""),
-      currentTeacher?.email ?? "",
+      currentTeacher?.email ?? leadTeacher?.email ?? "",
       "",
     ];
   });

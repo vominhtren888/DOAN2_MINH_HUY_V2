@@ -16,7 +16,7 @@ export default async function Page() {
   const sb = await supabaseServer();
 
   // Tối ưu hiệu năng: tải khóa học, đợt tuyển sinh, giáo viên, ghi_danh gọn nhẹ + danh sách học viên chờ/đang ghép thi lại
-  const [coursesRes, intakesRes, teachersRes, enrollmentsRes, coursesMetaRes, examRegsRes] = await Promise.all([
+  const [coursesRes, intakesRes, teachersRes, enrollmentsRes, assignsRes, coursesMetaRes, examRegsRes] = await Promise.all([
     sb
       .from("lop_hoc")
       .select("id, code, name, licenseClassCode, transmission, maxSlots, intakeId, regOpenDate, regCloseDate, startDate, endDate, status, teacherId")
@@ -37,11 +37,17 @@ export default async function Page() {
         "id, classId, status, registrationId, retakeClassId, retakeKind, retakeReason, ho_so_hoc_vien(nguoi_dung(name, email)), ho_so_dang_ky(courseId)" as never,
       )
       .neq("status", "DROPPED"),
+    sb.from("phan_cong_giao_vien").select("enrollmentId, teacherId").is("endedAt", null),
     sb.from("khoa_hoc").select("id, licenseClassCode, transmission"),
     sb
       .from("dang_ky_du_thi")
       .select("enrollmentId, result, theoryResult, saHinhResult, status, ky_thi!inner(kind, examDate)"),
   ]);
+
+  const activeTeacherByEnroll = new Map<number, number>();
+  for (const a of assignsRes.data ?? []) {
+    activeTeacherByEnroll.set(Number(a.enrollmentId), Number(a.teacherId));
+  }
 
   type TeacherDbRow = {
     id: number;
@@ -167,35 +173,38 @@ export default async function Page() {
 
   const rawEnrollments = (enrollmentsRes.data ?? []) as unknown as EnrollmentRow[];
 
-  const students: CourseStudentItem[] = rawEnrollments.map((e) => ({
-    enrollmentId: e.id,
-    registrationId: 0,
-    registrationCode: "",
-    studentName: "",
-    studentEmail: "",
-    studentPhone: "",
-    licenseClassCode: "B",
-    transmission: "MANUAL",
-    classId: e.classId ?? null,
-    status: e.status,
-    paidAmount: 0,
-    teacherId: null,
-    teacherName: null,
-    eligibility: {
-      allMet: false,
-      theoryDone: 0,
-      theoryTotal: 20,
-      theoryOk: false,
-      datKm: 0,
-      datMinKm: 810,
-      datKmOk: false,
-      nightHours: 0,
-      nightOk: false,
-      saHinhHours: 0,
-      saHinhOk: false,
-      tuitionOk: false,
-    },
-  }));
+  const students: CourseStudentItem[] = rawEnrollments.map((e) => {
+    const tid = activeTeacherByEnroll.get(Number(e.id)) ?? null;
+    return {
+      enrollmentId: e.id,
+      registrationId: 0,
+      registrationCode: "",
+      studentName: "",
+      studentEmail: "",
+      studentPhone: "",
+      licenseClassCode: "B",
+      transmission: "MANUAL",
+      classId: e.classId ?? null,
+      status: e.status,
+      paidAmount: 0,
+      teacherId: tid,
+      teacherName: tid ? (teacherNameById.get(tid) ?? null) : null,
+      eligibility: {
+        allMet: false,
+        theoryDone: 0,
+        theoryTotal: 20,
+        theoryOk: false,
+        datKm: 0,
+        datMinKm: 810,
+        datKmOk: false,
+        nightHours: 0,
+        nightOk: false,
+        saHinhHours: 0,
+        saHinhOk: false,
+        tuitionOk: false,
+      },
+    };
+  });
 
   const retakeCandidates: RetakeCandidateItem[] = rawEnrollments
     .filter((e) => e.status !== "LICENSED" && Boolean(e.retakeKind))

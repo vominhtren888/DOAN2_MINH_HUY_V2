@@ -91,8 +91,8 @@ function menuGroupsFor(
         { href: "/admin/registrations", label: "Hồ sơ đăng ký", icon: "fileText" },
         { href: "/admin/students", label: "Quản lý học viên", icon: "users" },
         { href: "/admin/teachers", label: "Quản lý giáo viên", icon: "usersRound" },
-        { href: "/admin/assignments", label: "Phân công giáo viên", icon: "clipboardList" },
-        { href: "/admin/courses", label: "Quản lý khóa học", icon: "bookOpen" },
+        { href: "/admin/courses", label: "Khóa học & Phân công GV", icon: "bookOpen" },
+        { href: "/admin/assignments", label: "Chi tiết phân công GV", icon: "clipboardList" },
       ],
     },
     {

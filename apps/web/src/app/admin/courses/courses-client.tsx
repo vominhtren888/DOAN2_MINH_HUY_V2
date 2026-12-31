@@ -174,6 +174,20 @@ export function QuanLyKhoaHocClient({
   const [modalRetakeIds, setModalRetakeIds] = useState<number[]>([]);
   const [retakeModalPending, setRetakeModalPending] = useState(false);
 
+  // Modal Chốt khóa & Phân công giáo viên bằng Excel (gộp quy trình 01→15 tuyển sinh, 16 chốt khóa)
+  const [assignCourse, setAssignCourse] = useState<CourseItem | null>(null);
+  const [assignFile, setAssignFile] = useState<File | null>(null);
+  const [assignFinalize, setAssignFinalize] = useState(true);
+  const [assignBusy, setAssignBusy] = useState(false);
+  const [assignErr, setAssignErr] = useState("");
+  const [assignRes, setAssignRes] = useState<{
+    assigned: number;
+    skipped: { row: number; student: string; reason: string }[];
+    errors: { row: number; student: string; reason: string }[];
+    finalized: boolean;
+    message?: string;
+  } | null>(null);
+
   // Tìm kiếm danh sách khóa học
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
@@ -384,8 +398,30 @@ export function QuanLyKhoaHocClient({
           type: errSuffix && (!rr || (rr.assignedCount ?? 0) === 0) ? "err" : "ok",
           text: editingId
             ? `Đã cập nhật khóa ${data.code}.`
-            : `Đã tạo mới khóa ${data.code}.${retakeSuffix}${errSuffix ? ` Lưu ý: ${errSuffix}` : ""}`,
+            : `Đã tạo mới khóa ${data.code} (01→15 tuyển sinh, 16 chốt khóa & phân công GV bằng Excel).${retakeSuffix}${errSuffix ? ` Lưu ý: ${errSuffix}` : ""}`,
         });
+        if (!editingId && data?.id) {
+          setAssignCourse({
+            id: Number(data.id),
+            code: String(data.code),
+            name: String(data.name),
+            licenseClassCode: data.licenseClassCode === "C1" ? "C1" : "B",
+            transmission: data.transmission === "AUTO" ? "AUTO" : "MANUAL",
+            maxSlots: Number(data.maxSlots ?? fMaxSlots),
+            intakeId: data.intakeId ? Number(data.intakeId) : null,
+            regOpenDate: String(data.regOpenDate ?? fRegOpen).slice(0, 10),
+            regCloseDate: String(data.regCloseDate ?? fRegClose).slice(0, 10),
+            startDate: String(data.startDate ?? fStart).slice(0, 10),
+            endDate: String(data.endDate ?? fEnd).slice(0, 10),
+            status: (data.status ?? fStatus) as CourseStatus,
+            teacherId: data.teacherId ? Number(data.teacherId) : null,
+            teacherName: teachers.find((t) => t.id === Number(data.teacherId))?.name ?? null,
+          });
+          setAssignFile(null);
+          setAssignFinalize(true);
+          setAssignErr("");
+          setAssignRes(null);
+        }
         setSelectedRetakeIds([]);
         router.refresh();
       }
@@ -457,9 +493,9 @@ export function QuanLyKhoaHocClient({
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold">Quản lý khóa học</h1>
+          <h1 className="text-2xl font-extrabold">Khóa học &amp; Phân công giáo viên</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Tìm kiếm, thêm, sửa, xóa và theo dõi danh sách khóa học hiện tại.
+            01→15 tuyển sinh · Ngày 16 chốt khóa &amp; phân công học viên cho giáo viên phụ trách bằng file Excel.
           </p>
         </div>
         <button
@@ -890,6 +926,27 @@ export function QuanLyKhoaHocClient({
                         >
                           Sửa
                         </button>
+                        {c.status !== "COMPLETED" ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAssignCourse(c);
+                              setAssignFile(null);
+                              setAssignFinalize(c.status === "OPEN" || c.status === "UPCOMING");
+                              setAssignErr("");
+                              setAssignRes(null);
+                            }}
+                            className="cursor-pointer rounded border border-sky-400 bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-800 hover:bg-sky-100"
+                          >
+                            {c.status === "OPEN" || c.status === "UPCOMING"
+                              ? "Chốt & PC Excel"
+                              : "Phân công Excel"}
+                            {(() => {
+                              const un = list.filter((s) => s.status !== "DROPPED" && !s.teacherId).length;
+                              return un > 0 ? ` (${un} chưa PC)` : "";
+                            })()}
+                          </button>
+                        ) : null}
                         {waitingMatchCount > 0 && c.status !== "COMPLETED" ? (
                           <button
                             type="button"
@@ -1007,6 +1064,214 @@ export function QuanLyKhoaHocClient({
           )}
         </section>
       ) : null}
+
+      {/* Modal gộp: Chốt khóa (ngày 16) & Phân công học viên cho giáo viên bằng Excel */}
+      {assignCourse ? (() => {
+        const courseEnrs = (studentsByClass.get(assignCourse.id) ?? []).filter((s) => s.status !== "DROPPED");
+        const unassignedCnt = courseEnrs.filter((s) => !s.teacherId).length;
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Chốt khóa và phân công giáo viên ${assignCourse.code}`}
+            onClick={() => setAssignCourse(null)}
+          >
+            <div
+              className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
+                <div>
+                  <h3 className="text-lg font-extrabold text-slate-900">
+                    Chốt khóa &amp; Phân công GV — <span className="font-mono text-sky-800">{assignCourse.code}</span>
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-600">
+                    {assignCourse.name} · Đợt tuyển sinh tháng {Number(assignCourse.startDate.slice(5, 7))} năm{" "}
+                    {assignCourse.startDate.slice(0, 4)} · {CLASS_COMBO_LABEL(assignCourse.licenseClassCode, assignCourse.transmission)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAssignCourse(null)}
+                  className="cursor-pointer rounded-lg px-2 py-1 text-sm font-bold text-slate-500 hover:bg-slate-100"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="mt-3 rounded-xl border border-sky-200 bg-sky-50/70 p-3 text-xs text-slate-800">
+                <p>
+                  <strong>Quy trình chuẩn:</strong> Tuyển sinh{" "}
+                  <strong>{fmtDate(assignCourse.regOpenDate)} → {fmtDate(assignCourse.regCloseDate)}</strong> → Ngày{" "}
+                  <strong>{fmtDate(assignCourse.startDate)}</strong> chốt khóa, phân công học viên cho giáo viên phụ trách{" "}
+                  <strong>{assignCourse.teacherName || "chưa gán"}</strong> bằng file Excel và chuyển sang{" "}
+                  <strong>Đang đào tạo</strong>.
+                </p>
+                <p className="mt-1">
+                  Hiện có <strong>{courseEnrs.length}/{assignCourse.maxSlots} HV</strong> ({unassignedCnt} học viên chưa phân công).
+                </p>
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <a
+                  href={`/api/admin/assignments/template?classId=${assignCourse.id}`}
+                  download
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-sky-600 bg-white px-3.5 py-2 text-xs font-bold text-sky-700 hover:bg-sky-50"
+                >
+                  Bước 1: Tải file mẫu Excel (điền sẵn HV &amp; GV)
+                </a>
+                {assignCourse.teacherId ? (
+                  <button
+                    type="button"
+                    disabled={assignBusy}
+                    onClick={async () => {
+                      setAssignBusy(true);
+                      setAssignErr("");
+                      setAssignRes(null);
+                      try {
+                        const res = await fetch("/api/admin/assignments/assign-course-teacher", {
+                          method: "POST",
+                          headers: { "content-type": "application/json" },
+                          body: JSON.stringify({ classId: assignCourse.id, finalizeCourse: assignFinalize }),
+                        });
+                        const data = await res.json().catch(() => null);
+                        if (!res.ok) {
+                          setAssignErr(data?.message ?? "Không thể gán nhanh & chốt khóa.");
+                        } else {
+                          setAssignRes({
+                            assigned: Number(data?.assignedCount ?? 0),
+                            skipped: [],
+                            errors: [],
+                            finalized: Boolean(data?.finalized),
+                            message: data?.message,
+                          });
+                          router.refresh();
+                        }
+                      } catch {
+                        setAssignErr("Lỗi kết nối máy chủ.");
+                      } finally {
+                        setAssignBusy(false);
+                      }
+                    }}
+                    className="cursor-pointer rounded-lg border border-emerald-600 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                  >
+                    {assignBusy
+                      ? "Đang xử lý..."
+                      : `Hoặc gán nhanh cho ${assignCourse.teacherName ?? "GV khóa"}${assignFinalize ? " & Chốt khóa" : ""}`}
+                  </button>
+                ) : null}
+              </div>
+
+              <form
+                className="mt-4 space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!assignFile) {
+                    setAssignErr("Vui lòng chọn file Excel (.xlsx hoặc .csv) trước khi nhập.");
+                    return;
+                  }
+                  setAssignBusy(true);
+                  setAssignErr("");
+                  setAssignRes(null);
+                  try {
+                    const fd = new FormData();
+                    fd.append("file", assignFile);
+                    fd.append("classId", String(assignCourse.id));
+                    fd.append("finalizeCourse", assignFinalize ? "true" : "false");
+                    const res = await fetch("/api/admin/assignments/import", { method: "POST", body: fd });
+                    const data = await res.json().catch(() => null);
+                    if (!res.ok) {
+                      setAssignErr(data?.message ?? "Nhập file Excel thất bại.");
+                    } else {
+                      setAssignRes({
+                        assigned: Array.isArray(data?.assigned) ? data.assigned.length : 0,
+                        skipped: Array.isArray(data?.skipped) ? data.skipped : [],
+                        errors: Array.isArray(data?.errors) ? data.errors : [],
+                        finalized: Boolean(data?.finalized),
+                      });
+                      setAssignFile(null);
+                      router.refresh();
+                    }
+                  } catch {
+                    setAssignErr("Lỗi kết nối máy chủ.");
+                  } finally {
+                    setAssignBusy(false);
+                  }
+                }}
+              >
+                <label className="block text-xs font-bold text-slate-800">
+                  Bước 2: Tải lên file Excel phân công giáo viên (.xlsx / .csv)
+                  <input
+                    type="file"
+                    accept=".xlsx,.csv"
+                    onChange={(e) => {
+                      setAssignFile(e.target.files?.[0] ?? null);
+                      setAssignErr("");
+                    }}
+                    className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-normal"
+                  />
+                </label>
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-800">
+                  <input
+                    type="checkbox"
+                    checked={assignFinalize}
+                    onChange={(e) => setAssignFinalize(e.target.checked)}
+                    className="size-4"
+                  />
+                  Chốt khóa ngay (chuyển sang Đã chốt sổ / Đang đào tạo) khi không có lỗi
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={assignBusy || !assignFile}
+                    className="cursor-pointer rounded-lg bg-[#0279b8] px-4 py-2 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50"
+                  >
+                    {assignBusy
+                      ? "Đang nhập..."
+                      : assignFinalize
+                        ? "Nhập Excel & Chốt khóa"
+                        : "Nhập Excel phân công"}
+                  </button>
+                  <a
+                    href={`/admin/assignments?classId=${assignCourse.id}`}
+                    className="text-xs font-semibold text-sky-700 underline"
+                  >
+                    Mở trang chi tiết phân công →
+                  </a>
+                </div>
+              </form>
+
+              {assignErr ? (
+                <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                  {assignErr}
+                </div>
+              ) : null}
+
+              {assignRes ? (
+                <div className="mt-3 space-y-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900">
+                  <p className="font-bold">
+                    {assignRes.message ||
+                      `Đã phân công ${assignRes.assigned} học viên${
+                        assignRes.skipped.length ? ` · Bỏ qua ${assignRes.skipped.length}` : ""
+                      }${assignRes.errors.length ? ` · Lỗi ${assignRes.errors.length}` : ""}`}
+                    {assignRes.finalized ? ` · Đã chốt khóa ${assignCourse.code} sang Đang đào tạo!` : ""}
+                  </p>
+                  {assignRes.errors.length > 0 ? (
+                    <ul className="list-disc pl-5 text-rose-700">
+                      {assignRes.errors.slice(0, 8).map((er, i) => (
+                        <li key={i}>
+                          Dòng {er.row} ({er.student}): {er.reason}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        );
+      })() : null}
     </div>
   );
 }

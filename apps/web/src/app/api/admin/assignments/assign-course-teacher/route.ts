@@ -8,6 +8,7 @@ export async function POST(req: Request) {
 
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const classId = Number(body.classId);
+  const finalizeCourse = Boolean(body.finalizeCourse);
   if (!Number.isInteger(classId) || classId <= 0) {
     return NextResponse.json({ message: "Mã khóa học không hợp lệ." }, { status: 400 });
   }
@@ -52,13 +53,30 @@ export async function POST(req: Request) {
     .map((e) => Number(e.id))
     .filter((id) => !assignedSet.has(id));
 
+  let finalized = false;
+  const finalizeIfRequested = async () => {
+    if (!finalizeCourse) return;
+    const { data: u } = await db
+      .from("lop_hoc")
+      .update({ status: "IN_PROGRESS", updatedAt: new Date().toISOString() })
+      .eq("id", classId)
+      .in("status", ["UPCOMING", "OPEN", "IN_PROGRESS"])
+      .select("id")
+      .maybeSingle();
+    if (u) finalized = true;
+  };
+
   if (unassignedIds.length === 0) {
+    await finalizeIfRequested();
     return NextResponse.json({
       ok: true,
       assignedCount: 0,
       teacherName: gvUsr.name,
       courseCode: cls.code,
-      message: `Tất cả học viên trong khóa ${cls.code} đã được phân công giáo viên.`,
+      finalized,
+      message: finalized
+        ? `Đã chốt khóa ${cls.code} sang Đang đào tạo (tất cả học viên đã được phân công GV).`
+        : `Tất cả học viên trong khóa ${cls.code} đã được phân công giáo viên.`,
     });
   }
 
@@ -85,13 +103,15 @@ export async function POST(req: Request) {
     p_body: `Bạn vừa được phân công phụ trách ${unassignedIds.length} học viên của khóa ${cls.code} (${cls.name}).`,
   });
 
+  await finalizeIfRequested();
+
   await db.from("nhat_ky_thao_tac").insert({
     actorId: auth.actor.id,
-    action: "ASSIGN_UNASSIGNED_TO_COURSE_TEACHER",
+    action: finalized ? "ASSIGN_UNASSIGNED_AND_FINALIZE_COURSE" : "ASSIGN_UNASSIGNED_TO_COURSE_TEACHER",
     entity: "Class",
     entityId: String(classId),
     ip: auth.actor.ip,
-    after: { courseCode: cls.code, teacherId: tp.id, assignedCount: unassignedIds.length },
+    after: { courseCode: cls.code, teacherId: tp.id, assignedCount: unassignedIds.length, finalized },
   });
 
   return NextResponse.json({
@@ -99,5 +119,6 @@ export async function POST(req: Request) {
     assignedCount: unassignedIds.length,
     teacherName: gvUsr.name,
     courseCode: cls.code,
+    finalized,
   });
 }
