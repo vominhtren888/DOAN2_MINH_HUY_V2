@@ -287,46 +287,69 @@ export function FireworkBursts({ count = 7 }: { count?: number }) {
   );
 }
 
-/** Dê vàng Đinh Mùi 2027 phi trên mây lụa giữa bầu trời pháo bông rực rỡ. */
+/** Dê vàng Đinh Mùi 2027 phi nước đại trên mây lụa giữa bầu trời pháo bông rợp trời. */
 export function TetGoatFlyover({ year }: { year: number }) {
   return (
-    <div className="mh-flyover-track pointer-events-none fixed top-20 left-0 z-50 w-[340px] max-w-[85vw] sm:top-24 sm:w-[410px] print:hidden">
-      <svg viewBox="0 0 400 170" width="400" height="170" className="h-auto w-full drop-shadow-[0_10px_28px_rgba(250,204,21,0.5)]" aria-hidden="true">
+    <div className="mh-flyover-track pointer-events-none fixed top-24 left-0 z-50 w-[350px] max-w-[88vw] sm:top-28 sm:w-[440px] print:hidden">
+      <svg viewBox="0 0 420 180" width="420" height="180" className="h-auto w-full drop-shadow-[0_12px_30px_rgba(250,204,21,0.65)]" aria-hidden="true">
         <defs>
           <linearGradient id="mh-goat-gold" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#fef08a" />
-            <stop offset="55%" stopColor="#facc15" />
+            <stop offset="0%" stopColor="#fef9c3" />
+            <stop offset="50%" stopColor="#facc15" />
             <stop offset="100%" stopColor="#ca8a04" />
           </linearGradient>
+          <radialGradient id="mh-goat-halo" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#fde047" stopOpacity="0.45" />
+            <stop offset="100%" stopColor="#fde047" stopOpacity="0" />
+          </radialGradient>
         </defs>
-        <path d="M22 132 Q50 112 88 124 Q124 102 172 122 Q204 114 232 134 L22 138 Z" fill="#fef3c7" opacity="0.88" />
-        <path d="M62 142 Q98 126 142 134 Q188 118 242 138 L62 146 Z" fill="#dc2626" opacity="0.35" />
-        <path d="M180 78 Q128 54 78 86 Q44 104 14 76" fill="none" stroke="#ef4444" strokeWidth="9" strokeLinecap="round" opacity="0.95" />
-        <path d="M180 78 Q128 54 78 86 Q44 104 14 76" fill="none" stroke="#fde047" strokeWidth="2.2" strokeDasharray="8 6" />
-        <g className="mh-reindeer-bob" transform="translate(150, 22)">
-          <path d="M36 66 Q22 58 18 48" fill="none" stroke="#ca8a04" strokeWidth="7" strokeLinecap="round" />
-          <ellipse cx="86" cy="72" rx="50" ry="27" fill="url(#mh-goat-gold)" stroke="#92400e" strokeWidth="2.5" />
-          <ellipse cx="82" cy="64" rx="22" ry="14" fill="#b91c1c" stroke="#fde047" strokeWidth="2" />
+        <ellipse cx="240" cy="88" rx="135" ry="62" fill="url(#mh-goat-halo)" />
+        <path d="M26 138 Q54 116 92 128 Q128 106 176 126 Q210 116 244 138 L26 142 Z" fill="#fef3c7" opacity="0.92" />
+        <path d="M68 148 Q104 130 148 138 Q194 122 252 142 L68 150 Z" fill="#ef4444" opacity="0.38" />
+        {/* Dải lụa đỏ vàng bay phần phật */}
+        <path d="M188 80 Q130 50 76 86 Q40 108 10 74" fill="none" stroke="#ef4444" strokeWidth="10" strokeLinecap="round" opacity="0.96" />
+        <path d="M188 80 Q130 50 76 86 Q40 108 10 74" fill="none" stroke="#fde047" strokeWidth="2.5" strokeDasharray="8 6" />
+        {/* Chú dê vàng chạy nhảy sinh động */}
+        <g className="mh-reindeer-bob" transform="translate(154, 24)">
+          <path d="M36 66 Q22 58 18 48" fill="none" stroke="#ca8a04" strokeWidth="7.5" strokeLinecap="round" />
+          <ellipse cx="86" cy="72" rx="52" ry="28" fill="url(#mh-goat-gold)" stroke="#92400e" strokeWidth="2.5" />
+          <ellipse cx="82" cy="64" rx="23" ry="14" fill="#b91c1c" stroke="#fde047" strokeWidth="2.2" />
           <circle cx="82" cy="64" r="5" fill="#fde047" />
-          <path d="M124 62 L146 28" stroke="url(#mh-goat-gold)" strokeWidth="24" strokeLinecap="round" />
-          <ellipse cx="156" cy="28" rx="22" ry="14" fill="url(#mh-goat-gold)" stroke="#92400e" strokeWidth="2" />
-          <ellipse cx="139" cy="22" rx="9" ry="4.5" transform="rotate(-24 139 22)" fill="#eab308" stroke="#92400e" strokeWidth="1.5" />
-          <path d="M148 16 Q130 -4 114 14" fill="none" stroke="#92400e" strokeWidth="5.5" strokeLinecap="round" />
-          <path d="M156 15 Q142 -8 122 8" fill="none" stroke="#78350f" strokeWidth="4.5" strokeLinecap="round" />
-          <path d="M168 38 Q166 56 152 60 Q160 48 160 39 Z" fill="#fffbeb" stroke="#ca8a04" strokeWidth="1.2" />
-          <circle cx="163" cy="24" r="2.6" fill="#451a03" />
-          <circle cx="164" cy="23.2" r="0.9" fill="#ffffff" />
-          <ellipse cx="176" cy="30" rx="3.2" ry="2.2" fill="#92400e" />
-          <path d="M52 92 L24 122 M68 95 L56 130 M112 94 L134 124 M126 88 L158 110" stroke="#ca8a04" strokeWidth="8.5" strokeLinecap="round" />
-          <path d="M24 122 L18 126 M56 130 L50 134 M134 124 L142 126 M158 110 L166 112" stroke="#451a03" strokeWidth="7" strokeLinecap="round" />
+          <path d="M126 62 L148 28" stroke="url(#mh-goat-gold)" strokeWidth="24" strokeLinecap="round" />
+          <ellipse cx="158" cy="28" rx="22" ry="14.5" fill="url(#mh-goat-gold)" stroke="#92400e" strokeWidth="2" />
+          <ellipse cx="141" cy="22" rx="9" ry="4.5" transform="rotate(-24 141 22)" fill="#eab308" stroke="#92400e" strokeWidth="1.5" />
+          <path d="M150 16 Q132 -4 116 14" fill="none" stroke="#92400e" strokeWidth="5.5" strokeLinecap="round" />
+          <path d="M158 15 Q144 -8 124 8" fill="none" stroke="#78350f" strokeWidth="4.5" strokeLinecap="round" />
+          <path d="M170 38 Q168 58 154 62 Q162 49 162 39 Z" fill="#fffbeb" stroke="#ca8a04" strokeWidth="1.2" />
+          <circle cx="165" cy="24" r="2.7" fill="#451a03" />
+          <circle cx="166" cy="23.2" r="1" fill="#ffffff" />
+          <ellipse cx="178" cy="30" rx="3.2" ry="2.2" fill="#92400e" />
+          {/* Bong bóng nhỏ "Beee!" */}
+          <g transform="translate(184, -4)">
+            <rect x="0" y="0" width="54" height="22" rx="11" fill="#fffbeb" stroke="#ca8a04" strokeWidth="1.6" />
+            <text x="27" y="15" textAnchor="middle" fill="#b91c1c" fontSize="11.5" fontWeight="800">
+              Beee!
+            </text>
+          </g>
+          {/* 4 chân chạy luân phiên */}
+          <g className="mh-leg-a">
+            <path d="M52 92 L22 124" stroke="#ca8a04" strokeWidth="8.5" strokeLinecap="round" />
+            <path d="M126 88 L160 112" stroke="#ca8a04" strokeWidth="8.5" strokeLinecap="round" />
+            <path d="M22 124 L15 128 M160 112 L168 114" stroke="#451a03" strokeWidth="7" strokeLinecap="round" />
+          </g>
+          <g className="mh-leg-b">
+            <path d="M70 95 L54 132" stroke="#b45309" strokeWidth="8.5" strokeLinecap="round" />
+            <path d="M112 94 L138 126" stroke="#b45309" strokeWidth="8.5" strokeLinecap="round" />
+            <path d="M54 132 L47 136 M138 126 L146 128" stroke="#451a03" strokeWidth="7" strokeLinecap="round" />
+          </g>
         </g>
-        <g transform="translate(352, 46) scale(0.85)">
+        <g transform="translate(362, 54) scale(0.9)">
           {[0, 72, 144, 216, 288].map((a) => (
             <ellipse key={a} rx="4.5" ry="7.5" cy="-6" fill="#facc15" transform={`rotate(${a})`} />
           ))}
           <circle r="2.5" fill="#b91c1c" />
         </g>
-        <text x="200" y="160" textAnchor="middle" fill="#fde047" stroke="#6b1016" strokeWidth="3.2" paintOrder="stroke" fontSize="19" fontWeight="800">
+        <text x="210" y="168" textAnchor="middle" fill="#fde047" stroke="#6b1016" strokeWidth="3.5" paintOrder="stroke" fontSize="20" fontWeight="800">
           Xuân Đinh Mùi {year}
         </text>
       </svg>

@@ -130,7 +130,13 @@ export function HieuUngLeHoi({ holiday }: { holiday: ResolvedHoliday }) {
           const engine = createFireworkAudioEngine();
           fwEngineRef.current = engine;
           void engine.ready().then((status) => {
-            if (status === "blocked") setAudioBlocked(true);
+            if (status === "blocked") {
+              setAudioBlocked(true);
+            } else if (status === "played") {
+              // Tiếng dê kêu "be-e-e" đồng bộ lúc dê vàng phi ngang màn hình
+              engine.goatBleat(1.15, -0.38, 0.95);
+              engine.goatBleat(4.55, 0.35, 0.72);
+            }
           });
         } else {
           void playHolidayAudio(targetTheme).then((status) => {
@@ -226,13 +232,15 @@ export function HieuUngLeHoi({ holiday }: { holiday: ResolvedHoliday }) {
         <div key={introKey} className="pointer-events-none fixed inset-0 z-50 overflow-hidden print:hidden" role="status" aria-live="polite">
           {introTheme === "noel" ? <NoelFlyover /> : null}
           {isFireworkTheme(introTheme) ? (
-            <FireworksCanvas
-              durationMs={introMeta.introDurationMs}
-              onLaunch={(pan) => fwEngineRef.current?.launch(pan)}
-              onBurst={(intensity, pan, isBig) => fwEngineRef.current?.boom(intensity, pan, isBig)}
-            />
+            <>
+              <FireworksCanvas
+                durationMs={introMeta.introDurationMs}
+                onLaunch={(pan) => fwEngineRef.current?.launch(pan)}
+                onBurst={(intensity, pan, isBig) => fwEngineRef.current?.boom(intensity, pan, isBig)}
+              />
+              <TetGoatFlyover year={holiday.tetYear} />
+            </>
           ) : null}
-          {introTheme === "tet_nguyen_dan" ? <TetGoatFlyover year={holiday.tetYear} /> : null}
 
           {/* Dải chào mừng nổi ở tầng trên cùng (không che vùng làm việc chính) */}
           <div className="pointer-events-none relative z-50 flex justify-center px-3 pt-3 sm:pt-4">
@@ -257,7 +265,12 @@ export function HieuUngLeHoi({ holiday }: { holiday: ResolvedHoliday }) {
                       if (isFireworkTheme(introTheme)) {
                         const engine = fwEngineRef.current ?? createFireworkAudioEngine();
                         fwEngineRef.current = engine;
-                        void engine.ready();
+                        void engine.ready().then((status) => {
+                          if (status === "played") {
+                            engine.goatBleat(0.15, -0.2, 0.9);
+                            engine.goatBleat(2.8, 0.35, 0.72);
+                          }
+                        });
                       } else {
                         void playHolidayAudio(introTheme);
                       }

@@ -219,32 +219,40 @@ export function FireworksCanvas({
       }
     };
 
-    // Lịch bắn rộn ràng liên tục + loạt đại pháo kết màn (Grand Finale)
+    // Lịch bắn rợp trời phủ kín chiều ngang + loạt đại pháo kết màn (Grand Finale 6 quả)
     const timers: number[] = [];
     const schedule = (ms: number, xRatio: number, isBig = false, kind?: ShellKind) => {
-      if (ms > durationMs - 600) return;
+      if (ms > durationMs - 550) return;
       timers.push(window.setTimeout(() => spawnRocket(xRatio, isBig, kind), ms));
     };
 
-    schedule(80, 0.22, false, "peony");
-    schedule(420, 0.76, false, "chrysanthemum");
-    schedule(880, 0.5, true, "willow");
-    schedule(1400, 0.16, false, "strobe");
-    schedule(1700, 0.84, false, "peony");
-    schedule(2250, 0.36, true, "chrysanthemum");
-    schedule(2650, 0.65, false, "willow");
-    schedule(3200, 0.25, false, "strobe");
-    schedule(3650, 0.75, true, "peony");
-    schedule(4200, 0.5, true, "chrysanthemum");
-    schedule(4750, 0.18, false, "willow");
-    schedule(5150, 0.82, false, "strobe");
-    // Loạt đại pháo kết màn (Grand Finale)
-    const fBase = Math.max(5450, durationMs - 2650);
-    schedule(fBase, 0.15, true, "peony");
-    schedule(fBase + 160, 0.85, true, "peony");
-    schedule(fBase + 340, 0.38, true, "willow");
-    schedule(fBase + 520, 0.62, true, "strobe");
-    schedule(fBase + 760, 0.5, true, "chrysanthemum");
+    schedule(40, 0.14, true, "peony");
+    schedule(180, 0.86, false, "chrysanthemum");
+    schedule(480, 0.42, true, "willow");
+    schedule(720, 0.68, false, "strobe");
+    schedule(1020, 0.25, true, "chrysanthemum");
+    schedule(1220, 0.78, true, "peony");
+    schedule(1580, 0.09, false, "willow");
+    schedule(1760, 0.52, true, "strobe");
+    schedule(2040, 0.91, false, "peony");
+    schedule(2360, 0.34, true, "willow");
+    schedule(2600, 0.62, false, "chrysanthemum");
+    schedule(2920, 0.18, true, "strobe");
+    schedule(3160, 0.82, true, "peony");
+    schedule(3480, 0.48, true, "chrysanthemum");
+    schedule(3800, 0.22, false, "willow");
+    schedule(4040, 0.74, true, "strobe");
+    schedule(4380, 0.12, true, "peony");
+    schedule(4600, 0.58, true, "willow");
+    schedule(4900, 0.88, false, "chrysanthemum");
+    // Loạt đại pháo kết màn rợp trời (6 quả nổ dồn)
+    const fBase = Math.max(5150, durationMs - 2850);
+    schedule(fBase, 0.1, true, "peony");
+    schedule(fBase + 110, 0.9, true, "peony");
+    schedule(fBase + 240, 0.28, true, "willow");
+    schedule(fBase + 360, 0.72, true, "strobe");
+    schedule(fBase + 520, 0.44, true, "chrysanthemum");
+    schedule(fBase + 680, 0.58, true, "willow");
 
     let rafId = 0;
     let lastTs = performance.now();

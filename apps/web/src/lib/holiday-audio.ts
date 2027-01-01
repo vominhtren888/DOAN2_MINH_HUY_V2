@@ -217,9 +217,87 @@ function scheduleLaunchWhoosh(ctx: AudioContext, dest: AudioNode, pan = 0) {
   src.start(now, Math.random() * 0.5, 0.46);
 }
 
+/** Mô phỏng tiếng dê kêu "be-e-e-e" đặc trưng (rung giọng nhanh ~25Hz + bộ lọc âm mũi formant). */
+function scheduleGoatBleat(ctx: AudioContext, dest: AudioNode, startSec: number, pan = 0, duration = 0.9) {
+  const panner = typeof ctx.createStereoPanner === "function" ? ctx.createStereoPanner() : null;
+  if (panner) {
+    panner.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, pan)), startSec);
+    panner.connect(dest);
+  }
+  const out = panner ?? dest;
+
+  const osc1 = ctx.createOscillator();
+  const osc2 = ctx.createOscillator();
+  osc1.type = "sawtooth";
+  osc2.type = "sawtooth";
+
+  // Đường cong cao độ đặc trưng khi dê kêu
+  osc1.frequency.setValueAtTime(295, startSec);
+  osc1.frequency.linearRampToValueAtTime(348, startSec + duration * 0.18);
+  osc1.frequency.exponentialRampToValueAtTime(272, startSec + duration);
+  osc2.frequency.setValueAtTime(299, startSec);
+  osc2.frequency.linearRampToValueAtTime(353, startSec + duration * 0.18);
+  osc2.frequency.exponentialRampToValueAtTime(276, startSec + duration);
+
+  // Rung dây thanh quản nhanh (~24Hz) tạo âm "e-e-e" giống dê thật
+  const pitchLfo = ctx.createOscillator();
+  const pitchDepth = ctx.createGain();
+  pitchLfo.frequency.setValueAtTime(24, startSec);
+  pitchDepth.gain.setValueAtTime(16, startSec);
+  pitchLfo.connect(pitchDepth);
+  pitchDepth.connect(osc1.frequency);
+  pitchDepth.connect(osc2.frequency);
+
+  // Bộ lọc formant mũi (680Hz + 1480Hz)
+  const f1 = ctx.createBiquadFilter();
+  f1.type = "bandpass";
+  f1.frequency.setValueAtTime(680, startSec);
+  f1.Q.setValueAtTime(3.0, startSec);
+  const f2 = ctx.createBiquadFilter();
+  f2.type = "bandpass";
+  f2.frequency.setValueAtTime(1480, startSec);
+  f2.Q.setValueAtTime(4.2, startSec);
+
+  const g1 = ctx.createGain();
+  const g2 = ctx.createGain();
+  g1.gain.setValueAtTime(0.55, startSec);
+  g2.gain.setValueAtTime(0.45, startSec);
+
+  // Biên độ rung nhanh theo từng nhịp cổ họng
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0.0001, startSec);
+  env.gain.linearRampToValueAtTime(0.32, startSec + 0.06);
+  env.gain.setValueAtTime(0.28, startSec + duration * 0.72);
+  env.gain.exponentialRampToValueAtTime(0.0001, startSec + duration);
+
+  const ampLfo = ctx.createOscillator();
+  const ampDepth = ctx.createGain();
+  ampLfo.frequency.setValueAtTime(22, startSec);
+  ampDepth.gain.setValueAtTime(0.11, startSec);
+  ampLfo.connect(ampDepth);
+  ampDepth.connect(env.gain);
+
+  osc1.connect(f1);
+  osc2.connect(f1);
+  osc1.connect(f2);
+  osc2.connect(f2);
+  f1.connect(g1);
+  f2.connect(g2);
+  g1.connect(env);
+  g2.connect(env);
+  env.connect(out);
+
+  const stopAt = startSec + duration + 0.04;
+  [osc1, osc2, pitchLfo, ampLfo].forEach((o) => {
+    o.start(startSec);
+    o.stop(stopAt);
+  });
+}
+
 export type FireworkAudioEngine = {
   launch: (pan?: number) => void;
   boom: (intensity?: number, pan?: number, isBig?: boolean) => void;
+  goatBleat: (delaySec?: number, pan?: number, duration?: number) => void;
   ready: () => Promise<"played" | "blocked" | "skipped">;
   dispose: () => void;
 };
@@ -232,6 +310,7 @@ export function createFireworkAudioEngine(): FireworkAudioEngine {
     return {
       launch: () => {},
       boom: () => {},
+      goatBleat: () => {},
       ready: async () => "skipped",
       dispose: () => {},
     };
@@ -245,7 +324,7 @@ export function createFireworkAudioEngine(): FireworkAudioEngine {
   comp.attack.setValueAtTime(0.004, ctx.currentTime);
   comp.release.setValueAtTime(0.18, ctx.currentTime);
   const master = ctx.createGain();
-  master.gain.setValueAtTime(0.9, ctx.currentTime);
+  master.gain.setValueAtTime(0.92, ctx.currentTime);
   comp.connect(master);
   master.connect(ctx.destination);
 
@@ -259,6 +338,10 @@ export function createFireworkAudioEngine(): FireworkAudioEngine {
     boom(intensity = 1, pan = 0, isBig = false) {
       if (disposed || ctx.state !== "running") return;
       scheduleRealBoom(ctx, comp, ctx.currentTime + 0.005, intensity, pan, isBig);
+    },
+    goatBleat(delaySec = 0, pan = 0, duration = 0.9) {
+      if (disposed || ctx.state !== "running") return;
+      scheduleGoatBleat(ctx, comp, ctx.currentTime + Math.max(0.01, delaySec), pan, duration);
     },
     async ready() {
       if (disposed) return "skipped";

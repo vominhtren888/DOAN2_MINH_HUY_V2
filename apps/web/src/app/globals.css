@@ -281,6 +281,16 @@
     transform-origin: center;
   }
 
+  .mh-leg-a {
+    animation: mh-leg-swing 0.34s ease-in-out infinite alternate;
+    transform-origin: 90px 92px;
+  }
+
+  .mh-leg-b {
+    animation: mh-leg-swing 0.34s ease-in-out 0.17s infinite alternate-reverse;
+    transform-origin: 90px 92px;
+  }
+
   .mh-firework {
     opacity: 0;
     animation: mh-firework-burst 1.45s ease-out forwards;
@@ -340,6 +350,15 @@
   }
   to {
     translate: 0 -6px;
+  }
+}
+
+@keyframes mh-leg-swing {
+  from {
+    transform: rotate(-11deg);
+  }
+  to {
+    transform: rotate(11deg);
   }
 }
 
