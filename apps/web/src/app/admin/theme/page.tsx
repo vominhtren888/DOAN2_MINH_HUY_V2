@@ -16,7 +16,7 @@ export default async function TrangGiaoDienNgayLe() {
       <div>
         <h1 className="text-2xl font-extrabold text-navy">Giao diện ngày lễ</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Hệ thống tự động đổi phong cách theo lịch âm–dương Việt Nam, hoặc Admin chủ động chọn bất kỳ dịp lễ nào cho toàn bộ website và cổng nội bộ.
+          Chế độ Tự động hiện chỉ giữ giao diện Tết Dương lịch 2027 trong 10 ngày (01/01 – 10/01/2027), từ 11/01/2027 tự về Mặc định. Admin có thể chủ động chuyển sang bất kỳ dịp lễ nào bất cứ lúc nào.
         </p>
       </div>
       <ThemeManager initial={initial} upcoming={upcoming} />

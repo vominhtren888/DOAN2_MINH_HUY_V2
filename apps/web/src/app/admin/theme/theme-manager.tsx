@@ -134,10 +134,15 @@ export function ThemeManager({
           </div>
         </div>
 
-        {/* Các mốc lễ sắp tới */}
+        {/* Thông tin quy tắc Tự động hiện hành */}
         <div className="mt-4 border-t border-slate-100 pt-3">
-          <p className="text-xs font-bold text-slate-600">Lịch lễ tự động sắp tới</p>
-          <ul className="mt-2 flex flex-wrap gap-2">
+          <p className="text-xs text-slate-600">
+            <strong>Quy tắc hiện tại:</strong> Không tự chuyển qua lại giữa các nền lễ — tự động giữ{" "}
+            <strong className="text-navy">Tết Dương lịch 2027 (01/01 – 10/01/2027)</strong>, hết 10 ngày tự về{" "}
+            <strong className="text-navy">Mặc định</strong> (từ 11/01/2027). Các dịp lễ khác chỉ bật khi Admin tự chọn.
+          </p>
+          <p className="mt-2 text-[11px] font-bold text-slate-500">Gợi ý dịp lễ sắp tới để Admin bật thủ công:</p>
+          <ul className="mt-1.5 flex flex-wrap gap-2">
             {upcoming.map((u) => (
               <li
                 key={`${u.theme}-${u.dateYmd}`}

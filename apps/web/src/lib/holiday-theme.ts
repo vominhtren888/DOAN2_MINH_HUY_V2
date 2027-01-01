@@ -270,66 +270,16 @@ export function getVnTodayYmd(now: Date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
-function ymdToEpochDay(ymd: string): number {
-  const [y, m, d] = ymd.split("-").map(Number);
-  return Math.floor(Date.UTC(y, m - 1, d) / 86_400_000);
-}
-
-function inOffsetRange(todayYmd: string, anchorYmd: string | undefined, beforeDays: number, afterDays: number): boolean {
-  if (!anchorYmd) return false;
-  const diff = ymdToEpochDay(todayYmd) - ymdToEpochDay(anchorYmd);
-  return diff >= -beforeDays && diff <= afterDays;
-}
-
-/** Tự động xác định ngày lễ Việt Nam từ chuỗi YYYY-MM-DD (giờ VN). */
+/**
+ * Chế độ Tự động hiện tại: CHỈ giữ giao diện Tết Dương lịch 2027 trong 10 ngày (01/01 – 10/01/2027).
+ * Từ 11/01/2027 trở đi tự động quay về Mặc định — không tự nhảy qua các lễ khác;
+ * Admin chủ động chọn giao diện lễ khác ở chế độ "Admin tự chỉnh".
+ */
 export function detectAutoHoliday(ymd: string): { theme: HolidayThemeId; label: string } {
-  const year = Number(ymd.slice(0, 4));
-  const mmdd = ymd.slice(5, 10);
-
-  // Tết Nguyên Đán: 10 ngày (từ 26 tháng Chạp đến hết Mùng 6 Tết), ưu tiên trước Valentine nếu trùng (vd 2026)
-  const tet = LUNAR_TET_DATES[year];
-  if (tet && inOffsetRange(ymd, tet.ymd, 4, 5)) {
-    return { theme: "tet_nguyen_dan", label: `Tết Nguyên Đán ${tet.zodiac} ${year}` };
+  if (ymd >= "2027-01-01" && ymd <= "2027-01-10") {
+    return { theme: "tet_duong_lich", label: "Tết Dương lịch 2027 (01/01 – 10/01/2027)" };
   }
-  const nextTet = LUNAR_TET_DATES[year + 1];
-  if (nextTet && inOffsetRange(ymd, nextTet.ymd, 4, 5)) {
-    return { theme: "tet_nguyen_dan", label: `Tết Nguyên Đán ${nextTet.zodiac} ${year + 1}` };
-  }
-
-  // Tết Dương lịch: 10 ngày (01/01 → 10/01), hết 10 ngày tự về Mặc định
-  if (mmdd >= "01-01" && mmdd <= "01-10") {
-    return { theme: "tet_duong_lich", label: `Tết Dương lịch ${year}` };
-  }
-  // Các ngày lễ còn lại: đúng 2 ngày
-  if (mmdd === "12-24" || mmdd === "12-25") {
-    return { theme: "noel", label: `Giáng sinh ${year}` };
-  }
-  if (mmdd === "02-13" || mmdd === "02-14") {
-    return { theme: "valentine", label: `Lễ Tình Nhân 14/2` };
-  }
-  if (mmdd === "03-07" || mmdd === "03-08") {
-    return { theme: "phu_nu_8_3", label: `Quốc tế Phụ nữ 8/3` };
-  }
-  if (inOffsetRange(ymd, GIO_TO_DATES[year], 1, 0)) {
-    return { theme: "gio_to", label: `Giỗ Tổ Hùng Vương 10/3 ÂL` };
-  }
-  if (mmdd === "04-30" || mmdd === "05-01") {
-    return { theme: "dai_le_30_4", label: `Đại lễ 30/4 – 1/5` };
-  }
-  if (mmdd === "09-01" || mmdd === "09-02") {
-    return { theme: "quoc_khanh", label: `Quốc khánh 2/9` };
-  }
-  if (inOffsetRange(ymd, TRUNG_THU_DATES[year], 1, 0)) {
-    return { theme: "trung_thu", label: `Tết Trung thu 15/8 ÂL` };
-  }
-  if (mmdd === "10-19" || mmdd === "10-20") {
-    return { theme: "phu_nu_20_10", label: `Phụ nữ Việt Nam 20/10` };
-  }
-  if (mmdd === "11-19" || mmdd === "11-20") {
-    return { theme: "nha_giao", label: `Ngày Nhà giáo Việt Nam 20/11` };
-  }
-
-  return { theme: "default", label: "Ngày thường" };
+  return { theme: "default", label: "Mặc định (các lễ khác do Admin tự bật)" };
 }
 
 export function formatHolidayGreeting(theme: HolidayThemeId, customGreeting: string, year: number): string {
