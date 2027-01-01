@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useState } from "react";
 import { AlertTriangle, CalendarClock, CheckCircle2, ClipboardCheck, Lock, MapPin, Search, User, XCircle } from "lucide-react";
-import { addDaysYmd } from "@/lib/exam-progression";
+import { addDaysYmd, formatLicenseRankLabel } from "@/lib/exam-progression";
 import { day, type KetQuaThi, type LoaiKyThi, tenLoaiKyThi } from "@/lib/groupa";
 import { phatTinHieuDongBo } from "@/lib/live-sync";
 import { gioPhutVietNam, ngayVietNam } from "@/lib/teaching-schedule-requests";
@@ -340,15 +340,21 @@ export function LichThiHocVienGrid({
               : "";
         const isGradPass = selectedItem.kind === "GRADUATION" && passed;
         const isRetakePushed = !passed && Boolean(data.pushedToRetakeList ?? true);
+        const licenseLabel =
+          (typeof data.licenseLabel === "string" && data.licenseLabel) ||
+          formatLicenseRankLabel(selectedItem.licenseClassCode, selectedItem.transmission) ||
+          `Hạng ${selectedItem.licenseClassCode}`;
         setFeedback({
           type: "ok",
           text:
             selectedItem.kind === "GRADUATION"
               ? passed
-                ? `Đã ${data.isEdit ? "đính chính" : "xác nhận"} ${selectedItem.studentName}: ĐẬU Thi tốt nghiệp (đạt cả Lý thuyết & Sa hình).${licActionMsg}`
+                ? data.licensed
+                  ? `Đã ${data.isEdit ? "đính chính" : "xác nhận"} ${selectedItem.studentName}: ĐẬU cả 2 kỳ — ĐÃ CẤP BẰNG lái xe ${licenseLabel} và đã gửi thông báo chúc mừng sang học viên.`
+                  : `Đã ${data.isEdit ? "đính chính" : "xác nhận"} ${selectedItem.studentName}: ĐẬU Thi tốt nghiệp (đạt cả Lý thuyết & Sa hình).${licActionMsg}`
                 : `Đã ${data.isEdit ? "đính chính" : "xác nhận"} ${selectedItem.studentName}: TRƯỢT Thi tốt nghiệp (trượt ${data.failedLabel ?? "1 trong 2 phần"}) — đã đẩy vào danh sách Thi trượt & Dời khóa sau và gửi thông báo ngay cho học viên (không học lại).`
               : passed
-                ? `Đã ${data.isEdit ? "đính chính" : "xác nhận"} ${selectedItem.studentName}: ĐẬU cả Lý thuyết & Thực hành Thi sát hạch (đậu cả 2 kỳ — ĐƯỢC CẤP BẰNG) và đã gửi thông báo sang học viên.`
+                ? `Đã ${data.isEdit ? "đính chính" : "xác nhận"} ${selectedItem.studentName}: ĐẬU cả 2 kỳ — ĐÃ CẤP BẰNG lái xe ${licenseLabel} và đã gửi thông báo chúc mừng sang học viên.`
                 : `Đã ${data.isEdit ? "đính chính" : "xác nhận"} ${selectedItem.studentName}: TRƯỢT Thi sát hạch (trượt ${data.failedLabel ?? "1 trong 2 phần"}) — đã đẩy vào danh sách Thi trượt & Dời khóa sau (bảo lưu phần Đạt & Đậu Tốt nghiệp) và gửi thông báo ngay cho học viên.`,
           actionHref: isRetakePushed
             ? "/admin/retake-students"
@@ -389,6 +395,10 @@ export function LichThiHocVienGrid({
   }, [courses, selectedItem]);
   const carryTheory = Boolean(selectedItem && selectedItem.result === null && selectedItem.theoryResult === "PASSED");
   const carrySaHinh = Boolean(selectedItem && selectedItem.result === null && selectedItem.saHinhResult === "PASSED");
+  const selectedLicenseLabel = selectedItem
+    ? formatLicenseRankLabel(selectedItem.licenseClassCode, selectedItem.transmission) ??
+      `Hạng ${selectedItem.licenseClassCode}`
+    : "";
   const gradPassNow = Boolean(selectedItem && selectedItem.kind === "GRADUATION" && theoryVal === "PASSED" && saHinhVal === "PASSED");
   const licGapDays = selectedItem && nextLicDate ? diffDaysYmd(selectedItem.examDate, nextLicDate) : 14;
 
@@ -890,7 +900,7 @@ export function LichThiHocVienGrid({
                         }`}
                       >
                         {theoryVal === "PASSED" && saHinhVal === "PASSED"
-                          ? "Kết luận tự động: ĐẬU cả 2 phần Thi sát hạch (đậu cả 2 kỳ Tốt nghiệp & Sát hạch) — hệ thống sẽ báo ĐẬU & CẤP BẰNG cho học viên!"
+                          ? `Kết luận tự động: ĐẬU cả 2 phần Thi sát hạch (đậu cả 2 kỳ Tốt nghiệp & Sát hạch) — hệ thống sẽ báo cho học viên ĐÃ ĐƯỢC CẤP BẰNG lái xe ${selectedLicenseLabel}!`
                           : "Kết luận tự động: TRƯỢT Thi sát hạch (rớt ít nhất 1 trong 2 phần) — học viên sẽ bị đẩy vào mục Thi trượt & Dời khóa sau và nhận thông báo ngay (bảo lưu phần Đạt & Đậu Tốt nghiệp)."}
                       </div>
                     </>
@@ -946,7 +956,9 @@ export function LichThiHocVienGrid({
                         ? "Xác nhận Đậu TN, xếp lịch Sát hạch & Báo HV"
                         : theoryVal === "RETAKE" || saHinhVal === "RETAKE"
                           ? "Xác nhận Trượt, đẩy DS dời khóa & Báo HV"
-                          : "Lưu kết quả & Báo học viên"}
+                          : selectedItem.kind === "LICENSING"
+                            ? `Xác nhận Đậu SH, cấp bằng ${selectedLicenseLabel} & Báo HV`
+                            : "Lưu kết quả & Báo học viên"}
                 </button>
                 {editMode ? (
                   <button

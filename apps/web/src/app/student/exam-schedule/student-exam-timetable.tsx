@@ -14,7 +14,7 @@ import {
   MapPin,
   XCircle,
 } from "lucide-react";
-import { tinhTrangThaiThi } from "@/lib/exam-progression";
+import { formatLicenseRankLabel, tinhTrangThaiThi } from "@/lib/exam-progression";
 import { type DangKyThi, type LoaiKyThi, tenLoaiKyThi } from "@/lib/groupa";
 import { phatTinHieuDongBo } from "@/lib/live-sync";
 import { gioPhutVietNam, ngayVietNam } from "@/lib/teaching-schedule-requests";
@@ -112,7 +112,13 @@ export function ThoiKhoaBieuLichThi({
   focusDateYmd?: string | null;
   enrollmentMeta?: Record<
     number,
-    { status: string; retakeClassCode: string | null; retakeReason?: "FAILED" | "INELIGIBLE" | null }
+    {
+      status: string;
+      retakeClassCode: string | null;
+      retakeReason?: "FAILED" | "INELIGIBLE" | null;
+      licenseClassCode?: string | null;
+      transmission?: "MANUAL" | "AUTO" | null;
+    }
   >;
 }) {
   const [prevExamsProp, setPrevExamsProp] = useState(exams);
@@ -201,6 +207,10 @@ export function ThoiKhoaBieuLichThi({
     }
     return [...byEnr.entries()].map(([enrollmentId, list]) => {
       const meta = enrollmentMeta[enrollmentId];
+      const rankLabel = formatLicenseRankLabel(
+        meta?.licenseClassCode ?? list[0]?.session.licenseClassCode,
+        meta?.transmission,
+      );
       const prog = tinhTrangThaiThi(
         list.map((x) => ({
           id: x.id,
@@ -214,6 +224,7 @@ export function ThoiKhoaBieuLichThi({
         meta?.status,
         meta?.retakeClassCode ? { id: 0, code: meta.retakeClassCode } : null,
         meta?.retakeReason ?? null,
+        rankLabel,
       );
       return { enrollmentId, prog };
     });
@@ -465,7 +476,15 @@ export function ThoiKhoaBieuLichThi({
                         <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
                         <span>
                           {e.session.kind === "LICENSING"
-                            ? "Admin xác nhận: ĐẬU cả 2 kỳ thi (Tốt nghiệp & Sát hạch) — Bạn được cấp bằng!"
+                            ? (() => {
+                                const meta = enrollmentMeta[e.enrollmentId];
+                                const rankLabel =
+                                  formatLicenseRankLabel(
+                                    meta?.licenseClassCode ?? e.session.licenseClassCode,
+                                    meta?.transmission,
+                                  ) ?? `Hạng ${e.session.licenseClassCode}`;
+                                return `Admin xác nhận: ĐẬU cả 2 kỳ thi (Tốt nghiệp & Sát hạch) — Bạn đã được cấp bằng lái xe ${rankLabel}!`;
+                              })()
                             : (() => {
                                 const realLic = sortedExams.find(
                                   (x) =>
@@ -643,7 +662,9 @@ export function ThoiKhoaBieuLichThi({
                                 ) : null}
                                 <p className="mt-1 text-[10px] font-bold">
                                   {ex.result === "PASSED"
-                                    ? "✓ Đậu"
+                                    ? row.kind === "LICENSING"
+                                      ? "✓ Đậu · Cấp bằng"
+                                      : "✓ Đậu"
                                     : ex.result === "RETAKE"
                                       ? "✕ Trượt · Thi lại"
                                       : ex.studentConfirmedAt || ex.attended

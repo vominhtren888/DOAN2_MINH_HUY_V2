@@ -34,7 +34,7 @@ import {
   chuDenHan,
   day,
 } from "@/lib/groupa";
-import { tinhTrangThaiThi } from "@/lib/exam-progression";
+import { formatLicenseRankLabel, tinhTrangThaiThi } from "@/lib/exam-progression";
 import { type BuoiLyThuyet, type Schedule, slot } from "@/lib/practice";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { type Overview, percent } from "@/lib/student";
@@ -222,8 +222,45 @@ export default async function BangDieuKhienHocVien() {
     .sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt))
     .slice(0, 8);
 
+  const primaryLicenseLabel = primaryCourse
+    ? formatLicenseRankLabel(
+        primaryCourse.registration.course.licenseClassCode,
+        primaryCourse.registration.course.transmission,
+      )
+    : null;
+  const examProg = tinhTrangThaiThi(
+    exams
+      .filter((e) => !primaryCourse || e.enrollmentId === primaryCourse.id)
+      .map((e) => ({
+        id: e.id,
+        kind: e.session.kind,
+        examDate: e.session.examDate,
+        status: e.status,
+        result: e.result,
+        theoryResult: e.theoryResult ?? null,
+        saHinhResult: e.saHinhResult ?? null,
+      })),
+    primaryCourse?.status,
+    primaryRetakeClass,
+    primaryRetakeReason,
+    primaryLicenseLabel,
+  );
+
   return (
     <div className="space-y-6">
+      {examProg.stage === "LICENSED" ? (
+        <Link
+          href="/student/exam-schedule#ket-qua-thi"
+          className="flex items-start gap-3 rounded-xl border-2 border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-950 shadow-sm transition hover:border-emerald-400"
+        >
+          <GraduationCap className="mt-0.5 size-6 shrink-0 text-emerald-700" aria-hidden="true" />
+          <div>
+            <p className="font-extrabold">{examProg.badgeLabel}</p>
+            <p className="mt-0.5 text-xs font-medium text-emerald-900">{examProg.detail}</p>
+          </div>
+        </Link>
+      ) : null}
+
       {/* Banner cảnh báo công nợ học phí nếu có */}
       {warns.map(({ e, debt, days, level }) => (
         <Link
@@ -561,23 +598,6 @@ export default async function BangDieuKhienHocVien() {
                 const feePartial = !!primaryFee && primaryFee.paid > 0 && primaryFee.debt > 0;
                 const feeSub = feePartial ? `Đã đóng ${feePct}%` : undefined;
 
-                const examProg = tinhTrangThaiThi(
-                  exams
-                    .filter((e) => !primaryCourse || e.enrollmentId === primaryCourse.id)
-                    .map((e) => ({
-                      id: e.id,
-                      kind: e.session.kind,
-                      examDate: e.session.examDate,
-                      status: e.status,
-                      result: e.result,
-                      theoryResult: e.theoryResult ?? null,
-                      saHinhResult: e.saHinhResult ?? null,
-                    })),
-                  primaryCourse?.status,
-                  primaryRetakeClass,
-                  primaryRetakeReason,
-                );
-
                 const steps: {
                   label: string;
                   done: boolean;
@@ -599,7 +619,9 @@ export default async function BangDieuKhienHocVien() {
                     done: examProg.isFinished,
                     partial: !examProg.isFinished && examProg.stage !== "NONE",
                     subLabel: examProg.isFinished
-                      ? "Được cấp bằng"
+                      ? primaryLicenseLabel
+                        ? `Cấp bằng ${primaryLicenseLabel}`
+                        : "Được cấp bằng"
                       : examProg.stage !== "NONE"
                         ? examProg.badgeLabel
                         : undefined,
@@ -632,7 +654,11 @@ export default async function BangDieuKhienHocVien() {
                       </span>
                       <span className="mt-1.5 text-xs font-semibold">{step.label}</span>
                       {step.subLabel ? (
-                        <span className="mt-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                        <span
+                          className={`mt-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            step.done ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
+                          }`}
+                        >
                           {step.subLabel}
                         </span>
                       ) : null}

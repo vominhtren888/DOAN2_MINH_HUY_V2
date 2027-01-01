@@ -33,22 +33,34 @@ export default async function TrangLichThi({
   const focusDateYmd = sp.week && /^\d{4}-\d{2}-\d{2}$/.test(sp.week) ? sp.week : null;
   const initialTodayYmd = ngayVietNam(new Date());
 
-  // Đọc thông tin khóa mới ghép thi lại / lý do dời khóa (nếu có) và trạng thái cấp bằng từ ghi_danh
+  // Đọc thông tin khóa mới ghép thi lại / lý do dời khóa (nếu có) và hạng bằng cấp từ ghi_danh
   const enrollmentIds = [...new Set([...rows.map((r) => r.enrollmentId), ...eligList.map((e) => e.enrollmentId)])];
+  const eligByEnroll = new Map(eligList.map((e) => [e.enrollmentId, e]));
   const enrollmentMeta: Record<
     number,
-    { status: string; retakeClassCode: string | null; retakeReason: "FAILED" | "INELIGIBLE" | null }
+    {
+      status: string;
+      retakeClassCode: string | null;
+      retakeReason: "FAILED" | "INELIGIBLE" | null;
+      licenseClassCode?: string | null;
+      transmission?: "MANUAL" | "AUTO" | null;
+    }
   > = {};
   if (enrollmentIds.length > 0) {
     const { data: enrRows } = await sb
       .from("ghi_danh")
-      .select("id, status, retakeClassId, retakeReason" as never)
+      .select("id, status, retakeClassId, retakeReason, ho_so_dang_ky(khoa_hoc(licenseClassCode, transmission))" as never)
       .in("id", enrollmentIds);
+    type CourseRankJoin = { licenseClassCode?: string | null; transmission?: string | null };
     const typedEnr = (enrRows ?? []) as unknown as {
       id: number;
       status: string;
       retakeClassId?: number | null;
       retakeReason?: string | null;
+      ho_so_dang_ky?:
+        | { khoa_hoc?: CourseRankJoin | CourseRankJoin[] | null }
+        | { khoa_hoc?: CourseRankJoin | CourseRankJoin[] | null }[]
+        | null;
     }[];
     const retakeClassIds = [...new Set(typedEnr.map((e) => e.retakeClassId).filter((v): v is number => Boolean(v)))];
     const classCodeById = new Map<number, string>();
@@ -59,11 +71,17 @@ export default async function TrangLichThi({
       }
     }
     for (const e of typedEnr) {
+      const hs = Array.isArray(e.ho_so_dang_ky) ? e.ho_so_dang_ky[0] : e.ho_so_dang_ky;
+      const kh = hs ? (Array.isArray(hs.khoa_hoc) ? hs.khoa_hoc[0] : hs.khoa_hoc) : null;
+      const fallbackElig = eligByEnroll.get(Number(e.id));
+      const txRaw = kh?.transmission ?? fallbackElig?.transmission ?? null;
       enrollmentMeta[Number(e.id)] = {
         status: String(e.status ?? ""),
         retakeClassCode: e.retakeClassId ? (classCodeById.get(Number(e.retakeClassId)) ?? null) : null,
         retakeReason:
           e.retakeReason === "INELIGIBLE" || e.retakeReason === "FAILED" ? e.retakeReason : null,
+        licenseClassCode: kh?.licenseClassCode ?? fallbackElig?.licenseClassCode ?? null,
+        transmission: txRaw === "AUTO" ? "AUTO" : txRaw === "MANUAL" ? "MANUAL" : null,
       };
     }
   }

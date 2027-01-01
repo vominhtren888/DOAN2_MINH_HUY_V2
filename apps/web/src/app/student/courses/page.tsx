@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { tenTrangThai } from "@/components/student/status";
 import { date, gearbox } from "@/lib/api";
-import { tinhTrangThaiThi } from "@/lib/exam-progression";
+import { formatLicenseRankLabel, tinhTrangThaiThi } from "@/lib/exam-progression";
 import type { DangKyThi } from "@/lib/groupa";
 import { layDuLieuXacThuc } from "@/lib/session";
 import type { Overview } from "@/lib/student";
@@ -36,6 +36,7 @@ export default async function KhoaHocHocVien() {
               r.status,
               retakeClass ? { id: retakeClass.id, code: retakeClass.code } : null,
               retakeReason,
+              formatLicenseRankLabel(r.registration.course.licenseClassCode, r.registration.course.transmission),
             );
             const courseTitle = `Hạng ${r.registration.course.licenseClassCode}, ${gearbox[r.registration.course.transmission].toLowerCase()}`;
             const progBox =

@@ -305,6 +305,7 @@ export async function POST(req: Request) {
     autoScheduled?: { examDate?: string | null; kind?: string | null } | null;
     enrollmentStatus?: string | null;
     retakeKind?: string | null;
+    licenseLabel?: string | null;
     licensingSession?: {
       id: number;
       examDate: string;
@@ -353,6 +354,8 @@ export async function POST(req: Request) {
     failedLabel,
     retakeKind: postObj?.retakeKind ?? null,
     pushedToRetakeList: Boolean(postObj?.retakeKind),
+    licensed: postObj?.enrollmentStatus === "LICENSED",
+    licenseLabel: postObj?.licenseLabel ?? null,
     expectedLicensingDate: postObj?.expectedLicensingDate ?? null,
     autoScheduled: postObj?.autoScheduled ?? null,
     licensingSession: postObj?.licensingSession ?? null,

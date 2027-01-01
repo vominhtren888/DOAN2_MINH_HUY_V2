@@ -142,6 +142,17 @@ function effectiveResult(r: ExamRegSummary): KetQuaThi | null {
   return r.result;
 }
 
+export function formatLicenseRankLabel(
+  licenseClassCode?: string | null,
+  transmission?: string | null,
+): string | null {
+  const code = String(licenseClassCode ?? "").trim().toUpperCase();
+  if (!code) return null;
+  if (transmission === "AUTO") return `Hạng ${code} (số tự động)`;
+  if (transmission === "MANUAL") return `Hạng ${code} (số sàn)`;
+  return `Hạng ${code}`;
+}
+
 /**
  * Tính trạng thái tiến trình thi (Tốt nghiệp 2 phần -> +14 ngày Sát hạch -> Được cấp bằng / Dời sang khóa mới):
  * - Thi tốt nghiệp: đậu cả Lý thuyết & Sa hình -> ĐẬU, đợi kỳ Thi sát hạch cách đây 14 ngày. Rớt 1 trong 2 -> kết thúc khóa gốc, chờ Admin mở khóa mới & thêm vào thi chung (không học lại).
@@ -152,6 +163,7 @@ export function tinhTrangThaiThi(
   enrollmentStatus?: string | null,
   retakeClass?: RetakeClassInfo | null,
   retakeReason?: RetakeReason | null,
+  licenseLabel?: string | null,
 ): ExamProgression {
   const approved = regs
     .filter((r) => r.status === "APPROVED")
@@ -165,12 +177,16 @@ export function tinhTrangThaiThi(
 
   // 1. Đậu cả 2 kỳ (Tốt nghiệp & Sát hạch) hoặc đã cấp bằng -> Kết thúc
   if (enrollmentStatus === "LICENSED" || (passedGrad && passedLic)) {
+    const cleanRank = licenseLabel?.trim() || null;
+    const rankSuffix = cleanRank ? ` ${cleanRank}` : "";
     return {
       stage: "LICENSED",
-      badgeLabel: "Đậu cả 2 kỳ — Được cấp bằng",
+      badgeLabel: cleanRank
+        ? `Đậu cả 2 kỳ — Được cấp bằng ${cleanRank}`
+        : "Đậu cả 2 kỳ — Được cấp bằng",
       detail: passedLic
-        ? `Bạn đã đậu cả 2 kỳ thi (Thi tốt nghiệp và Thi sát hạch ngày ${fmtVn(passedLic.examDate)}) — Bạn được cấp bằng lái xe!`
-        : "Bạn đã hoàn tất cả 2 kỳ thi (Thi tốt nghiệp & Thi sát hạch) và được cấp bằng lái xe!",
+        ? `Chúc mừng! Bạn đã đậu cả 2 kỳ thi (Thi tốt nghiệp và Thi sát hạch ngày ${fmtVn(passedLic.examDate)}) — Bạn đã được cấp bằng lái xe${rankSuffix}!`
+        : `Chúc mừng! Bạn đã hoàn tất cả 2 kỳ thi (Thi tốt nghiệp & Thi sát hạch) và đã được cấp bằng lái xe${rankSuffix}!`,
       tone: "emerald",
       retakeKind: null,
       retakePartsLabel: null,

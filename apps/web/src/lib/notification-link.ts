@@ -111,6 +111,7 @@ export function dichDenThongBao(role: Role, title: string, body: string): DichTh
   }
   // Kết quả Thi tốt nghiệp / Thi sát hạch — kiểm tra TRƯỚC từ khóa "sa hình" để không nhảy nhầm sang TKB học
   if (
+    full.includes("cấp bằng") ||
     full.includes("kết quả thi") ||
     full.includes("thi tốt nghiệp") ||
     full.includes("thi sát hạch") ||
