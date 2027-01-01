@@ -5,8 +5,7 @@ import type { HolidayThemeId } from "./holiday-theme";
 let activeAudioEl: HTMLAudioElement | null = null;
 let activeCtx: AudioContext | null = null;
 let activeTimers: number[] = [];
-let sharedNoiseBuffer: AudioBuffer | null = null;
-let activeEngine: FireworkAudioEngine | null = null;
+let cachedNoiseBuf: AudioBuffer | null = null;
 
 function clearTimers() {
   for (const id of activeTimers) window.clearTimeout(id);
@@ -16,10 +15,6 @@ function clearTimers() {
 /** Dừng ngay mọi âm thanh lễ hội đang phát (tránh chồng tiếng khi xem lại hoặc đổi theme). */
 export function stopHolidayAudio() {
   clearTimers();
-  if (activeEngine) {
-    activeEngine.dispose();
-    activeEngine = null;
-  }
   if (activeAudioEl) {
     try {
       activeAudioEl.pause();
@@ -32,381 +27,281 @@ export function stopHolidayAudio() {
   if (activeCtx) {
     const ctx = activeCtx;
     activeCtx = null;
-    sharedNoiseBuffer = null;
+    cachedNoiseBuf = null;
     void ctx.close().catch(() => {});
   }
 }
 
-function getAudioContext(): AudioContext | null {
-  if (typeof window === "undefined") return null;
-  const Ctor =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!Ctor) return null;
-  const ctx = new Ctor();
-  activeCtx = ctx;
-  sharedNoiseBuffer = null;
-  return ctx;
-}
-
-/** Tạo noise buffer dạng pink/brown ấm để mô phỏng tiếng nổ trầm thực tế thay vì white noise chát. */
-function getWarmNoiseBuffer(ctx: AudioContext): AudioBuffer {
-  if (sharedNoiseBuffer && sharedNoiseBuffer.sampleRate === ctx.sampleRate) return sharedNoiseBuffer;
-  const len = Math.floor(ctx.sampleRate * 2.2);
+function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
+  if (cachedNoiseBuf && cachedNoiseBuf.sampleRate === ctx.sampleRate) return cachedNoiseBuf;
+  const len = Math.floor(ctx.sampleRate * 1.2);
   const buf = ctx.createBuffer(1, len, ctx.sampleRate);
   const data = buf.getChannelData(0);
-  let lastOut = 0;
-  for (let i = 0; i < len; i++) {
-    const white = Math.random() * 2 - 1;
-    // Bộ lọc brown-pink nhẹ tạo dải trầm dày như pháo bông thật ngoài trời
-    lastOut = (lastOut + 0.09 * white) / 1.09;
-    data[i] = Math.max(-1, Math.min(1, lastOut * 2.8 + white * 0.35));
-  }
-  sharedNoiseBuffer = buf;
+  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+  cachedNoiseBuf = buf;
   return buf;
 }
 
-function playTone(
-  ctx: AudioContext,
-  freq: number,
-  startSec: number,
-  durSec: number,
-  gainPeak: number,
-  type: OscillatorType = "triangle",
-) {
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, startSec);
-
-  gain.gain.setValueAtTime(0.0001, startSec);
-  gain.gain.exponentialRampToValueAtTime(gainPeak, startSec + 0.025);
-  gain.gain.exponentialRampToValueAtTime(0.0001, startSec + durSec);
-
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(startSec);
-  osc.stop(startSec + durSec + 0.04);
-}
-
-function scheduleRealBoom(
-  ctx: AudioContext,
-  dest: AudioNode,
-  startSec: number,
-  intensity = 1,
-  pan = 0,
-  isBig = false,
-) {
-  const noiseBuf = getWarmNoiseBuffer(ctx);
-  const panner = typeof ctx.createStereoPanner === "function" ? ctx.createStereoPanner() : null;
-  if (panner) {
-    panner.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, pan)), startSec);
-    panner.connect(dest);
-  }
-  const out = panner ?? dest;
-
-  // 1) Sub-bass "BỤP" dày lực (đánh xuống ngực như pháo hoa tầm cao thật)
-  const sub = ctx.createOscillator();
-  const subGain = ctx.createGain();
-  sub.type = "sine";
-  const baseHz = isBig ? 128 : 152 + Math.random() * 28;
-  sub.frequency.setValueAtTime(baseHz, startSec);
-  sub.frequency.exponentialRampToValueAtTime(isBig ? 24 : 32, startSec + (isBig ? 0.36 : 0.26));
-  subGain.gain.setValueAtTime(0.0001, startSec);
-  subGain.gain.exponentialRampToValueAtTime((isBig ? 0.62 : 0.44) * intensity, startSec + 0.009);
-  subGain.gain.exponentialRampToValueAtTime(0.0001, startSec + (isBig ? 0.45 : 0.32));
-  sub.connect(subGain);
-  subGain.connect(out);
-  sub.start(startSec);
-  sub.stop(startSec + 0.5);
-
-  // 2) Lớp "tách/bụp" áp suất không khí cực ngắn lúc vỏ pháo vỡ
-  const snapSrc = ctx.createBufferSource();
-  snapSrc.buffer = noiseBuf;
-  const snapFilter = ctx.createBiquadFilter();
-  snapFilter.type = "bandpass";
-  snapFilter.frequency.setValueAtTime(isBig ? 520 : 680 + Math.random() * 260, startSec);
-  snapFilter.Q.setValueAtTime(0.65, startSec);
-  const snapGain = ctx.createGain();
-  snapGain.gain.setValueAtTime(0.0001, startSec);
-  snapGain.gain.linearRampToValueAtTime((isBig ? 0.58 : 0.42) * intensity, startSec + 0.006);
-  snapGain.gain.exponentialRampToValueAtTime(0.0001, startSec + (isBig ? 0.24 : 0.16));
-  snapSrc.connect(snapFilter);
-  snapFilter.connect(snapGain);
-  snapGain.connect(out);
-  snapSrc.start(startSec, Math.random() * 0.5, 0.28);
-
-  // 3) Đuôi rền vang bầu trời (lowpass quét dần từ 620Hz xuống 95Hz)
-  const rumbleDur = isBig ? 1.55 : 1.05;
-  const rumble = ctx.createBufferSource();
-  rumble.buffer = noiseBuf;
-  const lp = ctx.createBiquadFilter();
-  lp.type = "lowpass";
-  lp.frequency.setValueAtTime(isBig ? 640 : 560, startSec);
-  lp.frequency.exponentialRampToValueAtTime(92, startSec + rumbleDur);
-  const rGain = ctx.createGain();
-  rGain.gain.setValueAtTime(0.0001, startSec);
-  rGain.gain.linearRampToValueAtTime((isBig ? 0.5 : 0.34) * intensity, startSec + 0.025);
-  rGain.gain.exponentialRampToValueAtTime(0.0001, startSec + rumbleDur);
-  rumble.connect(lp);
-  lp.connect(rGain);
-  rGain.connect(out);
-  rumble.start(startSec, Math.random() * 0.3, rumbleDur + 0.05);
-
-  // 4) Vọng âm dội xa (slapback echo ~180ms sau)
-  const echo = ctx.createBufferSource();
-  echo.buffer = noiseBuf;
-  const eLp = ctx.createBiquadFilter();
-  eLp.type = "lowpass";
-  eLp.frequency.setValueAtTime(280, startSec + 0.19);
-  const eGain = ctx.createGain();
-  eGain.gain.setValueAtTime(0.0001, startSec + 0.19);
-  eGain.gain.linearRampToValueAtTime(0.14 * intensity, startSec + 0.22);
-  eGain.gain.exponentialRampToValueAtTime(0.0001, startSec + 0.95);
-  echo.connect(eLp);
-  eLp.connect(eGain);
-  eGain.connect(out);
-  echo.start(startSec + 0.19, Math.random() * 0.6, 0.8);
-
-  // 5) Đuôi nổ lách tách kim tuyến (8-12 hạt nhỏ tự nhiên bằng noise burst ngắn, không dùng sóng vuông chói)
-  const crackleCount = isBig ? 14 : 8;
-  for (let i = 0; i < crackleCount; i++) {
-    const offset = 0.14 + Math.pow(Math.random(), 0.85) * (isBig ? 0.95 : 0.65);
-    const cAt = startSec + offset;
-    const cSrc = ctx.createBufferSource();
-    cSrc.buffer = noiseBuf;
-    const cBp = ctx.createBiquadFilter();
-    cBp.type = "bandpass";
-    cBp.frequency.setValueAtTime(1600 + Math.random() * 2400, cAt);
-    cBp.Q.setValueAtTime(1.8, cAt);
-    const cGain = ctx.createGain();
-    const peak = (0.08 + Math.random() * 0.1) * intensity * (1 - offset * 0.5);
-    cGain.gain.setValueAtTime(0.0001, cAt);
-    cGain.gain.linearRampToValueAtTime(Math.max(0.02, peak), cAt + 0.003);
-    cGain.gain.exponentialRampToValueAtTime(0.0001, cAt + 0.045 + Math.random() * 0.03);
-    cSrc.connect(cBp);
-    cBp.connect(cGain);
-    cGain.connect(out);
-    cSrc.start(cAt, Math.random() * 1.4, 0.09);
-  }
-}
-
-function scheduleLaunchWhoosh(ctx: AudioContext, dest: AudioNode, pan = 0) {
-  const now = ctx.currentTime;
-  const noiseBuf = getWarmNoiseBuffer(ctx);
-  const src = ctx.createBufferSource();
-  src.buffer = noiseBuf;
-  const bp = ctx.createBiquadFilter();
-  bp.type = "bandpass";
-  bp.frequency.setValueAtTime(340, now);
-  bp.frequency.exponentialRampToValueAtTime(1320, now + 0.42);
-  bp.Q.setValueAtTime(3.2, now);
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(0.0001, now);
-  g.gain.linearRampToValueAtTime(0.045, now + 0.08);
-  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.44);
-
-  const panner = typeof ctx.createStereoPanner === "function" ? ctx.createStereoPanner() : null;
-  if (panner) {
-    panner.pan.setValueAtTime(Math.max(-0.8, Math.min(0.8, pan)), now);
-    panner.connect(dest);
-  }
-  src.connect(bp);
-  bp.connect(g);
-  g.connect(panner ?? dest);
-  src.start(now, Math.random() * 0.5, 0.46);
-}
-
-/** Mô phỏng tiếng dê kêu "be-e-e-e" đặc trưng (rung giọng nhanh ~25Hz + bộ lọc âm mũi formant). */
-function scheduleGoatBleat(ctx: AudioContext, dest: AudioNode, startSec: number, pan = 0, duration = 0.9) {
-  const panner = typeof ctx.createStereoPanner === "function" ? ctx.createStereoPanner() : null;
-  if (panner) {
-    panner.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, pan)), startSec);
-    panner.connect(dest);
-  }
-  const out = panner ?? dest;
-
-  const osc1 = ctx.createOscillator();
-  const osc2 = ctx.createOscillator();
-  osc1.type = "sawtooth";
-  osc2.type = "sawtooth";
-
-  // Đường cong cao độ đặc trưng khi dê kêu
-  osc1.frequency.setValueAtTime(295, startSec);
-  osc1.frequency.linearRampToValueAtTime(348, startSec + duration * 0.18);
-  osc1.frequency.exponentialRampToValueAtTime(272, startSec + duration);
-  osc2.frequency.setValueAtTime(299, startSec);
-  osc2.frequency.linearRampToValueAtTime(353, startSec + duration * 0.18);
-  osc2.frequency.exponentialRampToValueAtTime(276, startSec + duration);
-
-  // Rung dây thanh quản nhanh (~24Hz) tạo âm "e-e-e" giống dê thật
-  const pitchLfo = ctx.createOscillator();
-  const pitchDepth = ctx.createGain();
-  pitchLfo.frequency.setValueAtTime(24, startSec);
-  pitchDepth.gain.setValueAtTime(16, startSec);
-  pitchLfo.connect(pitchDepth);
-  pitchDepth.connect(osc1.frequency);
-  pitchDepth.connect(osc2.frequency);
-
-  // Bộ lọc formant mũi (680Hz + 1480Hz)
-  const f1 = ctx.createBiquadFilter();
-  f1.type = "bandpass";
-  f1.frequency.setValueAtTime(680, startSec);
-  f1.Q.setValueAtTime(3.0, startSec);
-  const f2 = ctx.createBiquadFilter();
-  f2.type = "bandpass";
-  f2.frequency.setValueAtTime(1480, startSec);
-  f2.Q.setValueAtTime(4.2, startSec);
-
-  const g1 = ctx.createGain();
-  const g2 = ctx.createGain();
-  g1.gain.setValueAtTime(0.55, startSec);
-  g2.gain.setValueAtTime(0.45, startSec);
-
-  // Biên độ rung nhanh theo từng nhịp cổ họng
-  const env = ctx.createGain();
-  env.gain.setValueAtTime(0.0001, startSec);
-  env.gain.linearRampToValueAtTime(0.32, startSec + 0.06);
-  env.gain.setValueAtTime(0.28, startSec + duration * 0.72);
-  env.gain.exponentialRampToValueAtTime(0.0001, startSec + duration);
-
-  const ampLfo = ctx.createOscillator();
-  const ampDepth = ctx.createGain();
-  ampLfo.frequency.setValueAtTime(22, startSec);
-  ampDepth.gain.setValueAtTime(0.11, startSec);
-  ampLfo.connect(ampDepth);
-  ampDepth.connect(env.gain);
-
-  osc1.connect(f1);
-  osc2.connect(f1);
-  osc1.connect(f2);
-  osc2.connect(f2);
-  f1.connect(g1);
-  f2.connect(g2);
-  g1.connect(env);
-  g2.connect(env);
-  env.connect(out);
-
-  const stopAt = startSec + duration + 0.04;
-  [osc1, osc2, pitchLfo, ampLfo].forEach((o) => {
-    o.start(startSec);
-    o.stop(stopAt);
-  });
-}
-
-export type FireworkAudioEngine = {
-  launch: (pan?: number) => void;
-  boom: (intensity?: number, pan?: number, isBig?: boolean) => void;
-  goatBleat: (delaySec?: number, pan?: number, duration?: number) => void;
-  ready: () => Promise<"played" | "blocked" | "skipped">;
-  dispose: () => void;
-};
-
-/** Bộ phát tiếng pháo bông đồng bộ từng khung hình với Canvas (có compressor chống vỡ tiếng). */
-export function createFireworkAudioEngine(): FireworkAudioEngine {
-  stopHolidayAudio();
-  const ctx = getAudioContext();
-  if (!ctx) {
-    return {
-      launch: () => {},
-      boom: () => {},
-      goatBleat: () => {},
-      ready: async () => "skipped",
-      dispose: () => {},
-    };
-  }
-
-  // Compressor giúp màn bắn loạt cuối (finale) nổ vang rền mà không bị rè loa
+/** Tạo bus âm thanh chuẩn lễ hội: compressor chống vỡ tiếng + echo không gian nhẹ giúp âm dày, ấm, tươi vui. */
+function createMasterBus(ctx: AudioContext): { dry: AudioNode; wet: AudioNode } {
   const comp = ctx.createDynamicsCompressor();
-  comp.threshold.setValueAtTime(-14, ctx.currentTime);
-  comp.knee.setValueAtTime(16, ctx.currentTime);
-  comp.ratio.setValueAtTime(4, ctx.currentTime);
+  comp.threshold.setValueAtTime(-16, ctx.currentTime);
+  comp.knee.setValueAtTime(18, ctx.currentTime);
+  comp.ratio.setValueAtTime(3.5, ctx.currentTime);
   comp.attack.setValueAtTime(0.004, ctx.currentTime);
-  comp.release.setValueAtTime(0.18, ctx.currentTime);
+  comp.release.setValueAtTime(0.16, ctx.currentTime);
+
   const master = ctx.createGain();
-  master.gain.setValueAtTime(0.92, ctx.currentTime);
+  master.gain.setValueAtTime(0.85, ctx.currentTime);
   comp.connect(master);
   master.connect(ctx.destination);
 
-  let disposed = false;
+  // Vang nhẹ phòng hội trường (slapback delay 160ms)
+  const delay = ctx.createDelay(0.5);
+  delay.delayTime.setValueAtTime(0.16, ctx.currentTime);
+  const fb = ctx.createGain();
+  fb.gain.setValueAtTime(0.24, ctx.currentTime);
+  const wetLp = ctx.createBiquadFilter();
+  wetLp.type = "lowpass";
+  wetLp.frequency.setValueAtTime(2400, ctx.currentTime);
+  const wetGain = ctx.createGain();
+  wetGain.gain.setValueAtTime(0.32, ctx.currentTime);
 
-  const engine: FireworkAudioEngine = {
-    launch(pan = 0) {
-      if (disposed || ctx.state !== "running") return;
-      scheduleLaunchWhoosh(ctx, comp, pan);
-    },
-    boom(intensity = 1, pan = 0, isBig = false) {
-      if (disposed || ctx.state !== "running") return;
-      scheduleRealBoom(ctx, comp, ctx.currentTime + 0.005, intensity, pan, isBig);
-    },
-    goatBleat(delaySec = 0, pan = 0, duration = 0.9) {
-      if (disposed || ctx.state !== "running") return;
-      scheduleGoatBleat(ctx, comp, ctx.currentTime + Math.max(0.01, delaySec), pan, duration);
-    },
-    async ready() {
-      if (disposed) return "skipped";
-      try {
-        if (ctx.state === "suspended") await ctx.resume();
-      } catch {
-        return "blocked";
-      }
-      return ctx.state === "running" ? "played" : "blocked";
-    },
-    dispose() {
-      disposed = true;
-      if (activeEngine === engine) activeEngine = null;
-      if (activeCtx === ctx) {
-        activeCtx = null;
-        sharedNoiseBuffer = null;
-        void ctx.close().catch(() => {});
-      }
-    },
-  };
+  delay.connect(wetLp);
+  wetLp.connect(fb);
+  fb.connect(delay);
+  wetLp.connect(wetGain);
+  wetGain.connect(comp);
 
-  activeEngine = engine;
-  return engine;
+  const wetInput = ctx.createGain();
+  wetInput.gain.setValueAtTime(1, ctx.currentTime);
+  wetInput.connect(comp);
+  wetInput.connect(delay);
+
+  return { dry: comp, wet: wetInput };
 }
 
-function playMelodySequence(ctx: AudioContext, notes: [number, number, number, number, OscillatorType?][]) {
-  const t0 = ctx.currentTime + 0.04;
-  for (const [freq, offset, dur, gain, type] of notes) {
-    playTone(ctx, freq, t0 + offset, dur, gain, type ?? "triangle");
+function playBell(ctx: AudioContext, dest: AudioNode, freq: number, at: number, dur: number, vol = 0.16) {
+  const osc = ctx.createOscillator();
+  const overtone = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = "triangle";
+  overtone.type = "sine";
+  osc.frequency.setValueAtTime(freq, at);
+  overtone.frequency.setValueAtTime(freq * 2, at);
+
+  const ovG = ctx.createGain();
+  ovG.gain.setValueAtTime(0.28, at);
+
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(vol, at + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+
+  osc.connect(g);
+  overtone.connect(ovG);
+  ovG.connect(g);
+  g.connect(dest);
+  osc.start(at);
+  overtone.start(at);
+  osc.stop(at + dur + 0.04);
+  overtone.stop(at + dur + 0.04);
+}
+
+function playBrass(ctx: AudioContext, dest: AudioNode, freq: number, at: number, dur: number, vol = 0.14) {
+  const o1 = ctx.createOscillator();
+  const o2 = ctx.createOscillator();
+  const lp = ctx.createBiquadFilter();
+  const g = ctx.createGain();
+
+  o1.type = "sawtooth";
+  o2.type = "sawtooth";
+  o1.frequency.setValueAtTime(freq, at);
+  o2.frequency.setValueAtTime(freq * 1.004, at); // Detune nhẹ tạo độ dày dàn kèn đồng
+
+  lp.type = "lowpass";
+  lp.frequency.setValueAtTime(650, at);
+  lp.frequency.exponentialRampToValueAtTime(2400, at + 0.06);
+  lp.frequency.exponentialRampToValueAtTime(1100, at + dur);
+
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(vol, at + 0.03);
+  g.gain.setValueAtTime(vol * 0.82, at + Math.max(0.05, dur * 0.72));
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+
+  o1.connect(lp);
+  o2.connect(lp);
+  lp.connect(g);
+  g.connect(dest);
+  o1.start(at);
+  o2.start(at);
+  o1.stop(at + dur + 0.04);
+  o2.stop(at + dur + 0.04);
+}
+
+function playChordStab(ctx: AudioContext, dest: AudioNode, freqs: number[], at: number, dur: number, vol = 0.075, brass = false) {
+  for (const f of freqs) {
+    if (brass) playBrass(ctx, dest, f, at, dur, vol);
+    else playBell(ctx, dest, f, at, dur, vol);
   }
 }
 
-function playBronzeDrum(ctx: AudioContext, startSec: number) {
-  const osc1 = ctx.createOscillator();
-  const osc2 = ctx.createOscillator();
+function playBass(ctx: AudioContext, dest: AudioNode, freq: number, at: number, dur: number, vol = 0.2) {
+  const osc = ctx.createOscillator();
+  const lp = ctx.createBiquadFilter();
   const g = ctx.createGain();
-  osc1.type = "sine";
-  osc2.type = "triangle";
-  osc1.frequency.setValueAtTime(112, startSec);
-  osc1.frequency.exponentialRampToValueAtTime(84, startSec + 0.9);
-  osc2.frequency.setValueAtTime(224, startSec);
-  osc2.frequency.exponentialRampToValueAtTime(165, startSec + 0.6);
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(freq, at);
+  lp.type = "lowpass";
+  lp.frequency.setValueAtTime(420, at);
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(vol, at + 0.016);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  osc.connect(lp);
+  lp.connect(g);
+  g.connect(dest);
+  osc.start(at);
+  osc.stop(at + dur + 0.04);
+}
 
-  g.gain.setValueAtTime(0.0001, startSec);
-  g.gain.exponentialRampToValueAtTime(0.32, startSec + 0.02);
-  g.gain.exponentialRampToValueAtTime(0.0001, startSec + 1.25);
+function playKick(ctx: AudioContext, dest: AudioNode, at: number, vol = 0.34, pitch = 135) {
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(pitch, at);
+  osc.frequency.exponentialRampToValueAtTime(44, at + 0.14);
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(vol, at + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.2);
+  osc.connect(g);
+  g.connect(dest);
+  osc.start(at);
+  osc.stop(at + 0.22);
+}
 
-  osc1.connect(g);
-  osc2.connect(g);
-  g.connect(ctx.destination);
-  osc1.start(startSec);
-  osc2.start(startSec);
-  osc1.stop(startSec + 1.3);
-  osc2.stop(startSec + 1.3);
+function playSnare(ctx: AudioContext, dest: AudioNode, at: number, vol = 0.16) {
+  const src = ctx.createBufferSource();
+  src.buffer = getNoiseBuffer(ctx);
+  const hp = ctx.createBiquadFilter();
+  hp.type = "bandpass";
+  hp.frequency.setValueAtTime(1900, at);
+  hp.Q.setValueAtTime(0.9, at);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.linearRampToValueAtTime(vol, at + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.11);
+  src.connect(hp);
+  hp.connect(g);
+  g.connect(dest);
+  src.start(at, Math.random() * 0.4, 0.13);
+}
+
+function playShaker(ctx: AudioContext, dest: AudioNode, at: number, vol = 0.075) {
+  const src = ctx.createBufferSource();
+  src.buffer = getNoiseBuffer(ctx);
+  const hp = ctx.createBiquadFilter();
+  hp.type = "highpass";
+  hp.frequency.setValueAtTime(5200, at);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.linearRampToValueAtTime(vol, at + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.055);
+  src.connect(hp);
+  hp.connect(g);
+  g.connect(dest);
+  src.start(at, Math.random() * 0.5, 0.07);
+}
+
+function playCymbal(ctx: AudioContext, dest: AudioNode, at: number, dur = 1.15, vol = 0.18) {
+  const src = ctx.createBufferSource();
+  src.buffer = getNoiseBuffer(ctx);
+  const hp = ctx.createBiquadFilter();
+  hp.type = "highpass";
+  hp.frequency.setValueAtTime(3600, at);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.linearRampToValueAtTime(vol, at + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  src.connect(hp);
+  hp.connect(g);
+  g.connect(dest);
+  src.start(at, 0, Math.min(1.15, dur));
+}
+
+function playWoodClack(ctx: AudioContext, dest: AudioNode, at: number, freq = 1480, vol = 0.14) {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = "square";
+  o.frequency.setValueAtTime(freq, at);
+  o.frequency.exponentialRampToValueAtTime(freq * 0.55, at + 0.04);
+  const bp = ctx.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.frequency.setValueAtTime(freq * 1.1, at);
+  bp.Q.setValueAtTime(3.2, at);
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.linearRampToValueAtTime(vol, at + 0.003);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.055);
+  o.connect(bp);
+  bp.connect(g);
+  g.connect(dest);
+  o.start(at);
+  o.stop(at + 0.065);
+}
+
+function playBronzeDrum(ctx: AudioContext, dest: AudioNode, at: number, vol = 0.36) {
+  const o1 = ctx.createOscillator();
+  const o2 = ctx.createOscillator();
+  const g = ctx.createGain();
+  o1.type = "sine";
+  o2.type = "triangle";
+  o1.frequency.setValueAtTime(118, at);
+  o1.frequency.exponentialRampToValueAtTime(76, at + 0.72);
+  o2.frequency.setValueAtTime(236, at);
+  o2.frequency.exponentialRampToValueAtTime(162, at + 0.5);
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(vol, at + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.95);
+  o1.connect(g);
+  o2.connect(g);
+  g.connect(dest);
+  o1.start(at);
+  o2.start(at);
+  o1.stop(at + 1.0);
+  o2.stop(at + 1.0);
+}
+
+function playGong(ctx: AudioContext, dest: AudioNode, at: number, baseFreq = 196, vol = 0.14) {
+  [1, 1.41, 2.02, 2.74].forEach((mult, idx) => {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = idx === 0 ? "sine" : "triangle";
+    o.frequency.setValueAtTime(baseFreq * mult, at);
+    const amp = vol / (idx + 1);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(amp, at + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 2.1);
+    o.connect(g);
+    g.connect(dest);
+    o.start(at);
+    o.stop(at + 2.15);
+  });
+}
+
+function playSparkleRun(ctx: AudioContext, dest: AudioNode, startAt: number, freqs: number[], step = 0.055, vol = 0.095) {
+  freqs.forEach((f, idx) => {
+    playBell(ctx, dest, f, startAt + idx * step, 0.55, vol);
+  });
 }
 
 /**
- * Phát âm thanh chào mừng tương ứng ngày lễ (dùng cho các lễ không chạy engine pháo bông riêng).
- * Trả về "played" nếu phát thành công, "blocked" nếu trình duyệt chặn autoplay, "skipped" nếu không hỗ trợ.
+ * Phát âm thanh chào mừng rộn ràng, phấn khởi tương ứng từng ngày lễ.
+ * - Noel: phát file MP3 riêng (cắt giây 10–18).
+ * - Tết Dương lịch & Tết Nguyên Đán: phát file MP3 thật đã ghép pháo hoa + tiếng dê kêu.
+ * - Các lễ khác: bản phối đa nhạc cụ (giai điệu + bass + hợp âm + bộ gõ/trống hội) bằng Web Audio API.
  */
 export async function playHolidayAudio(theme: HolidayThemeId): Promise<"played" | "blocked" | "skipped"> {
   stopHolidayAudio();
   if (typeof window === "undefined" || theme === "default") return "skipped";
 
-  // Noel & Năm mới 2027: phát trực tiếp file MP3 thật đã ghép & cân bằng âm lượng
   if (theme === "noel" || theme === "tet_nguyen_dan" || theme === "tet_duong_lich") {
     const src = theme === "noel" ? "/audio/noel-intro.mp3" : "/audio/newyear-2027-intro.mp3";
     const maxMs = theme === "noel" ? 8200 : 8800;
@@ -427,8 +322,12 @@ export async function playHolidayAudio(theme: HolidayThemeId): Promise<"played" 
     }
   }
 
-  const ctx = getAudioContext();
-  if (!ctx) return "skipped";
+  const Ctor =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctor) return "skipped";
+  const ctx = new Ctor();
+  activeCtx = ctx;
 
   try {
     if (ctx.state === "suspended") await ctx.resume();
@@ -436,95 +335,206 @@ export async function playHolidayAudio(theme: HolidayThemeId): Promise<"played" 
     stopHolidayAudio();
     return "blocked";
   }
-
   if (ctx.state !== "running") {
     stopHolidayAudio();
     return "blocked";
   }
 
+  const { dry, wet } = createMasterBus(ctx);
   const t0 = ctx.currentTime + 0.05;
-  let cleanupMs = 5500;
+  let cleanupMs = 6600;
 
   switch (theme) {
     case "valentine": {
-      playMelodySequence(ctx, [
-        [349.23, 0.0, 0.8, 0.09, "sine"],
-        [440.0, 0.28, 0.7, 0.09, "sine"],
-        [523.25, 0.56, 0.8, 0.1, "sine"],
-        [659.25, 0.84, 1.1, 0.1, "sine"],
-        [587.33, 1.45, 0.8, 0.09, "sine"],
-        [523.25, 1.85, 0.8, 0.09, "sine"],
-        [466.16, 2.25, 0.85, 0.1, "sine"],
-        [523.25, 2.65, 1.25, 0.11, "sine"],
-        [659.25, 3.2, 1.4, 0.08, "sine"],
-        [783.99, 3.55, 1.5, 0.08, "sine"],
-      ]);
-      cleanupMs = 5400;
+      // Nhạc pop chuông rộn ràng ngọt ngào ~124 BPM (C - G - Am - F -> G - C rực sáng)
+      const b = 60 / 124;
+      const chords: [number, number[]][] = [
+        [130.81, [261.63, 329.63, 392.0, 493.88]], // Cmaj7
+        [196.0, [293.66, 392.0, 493.88, 587.33]], // G
+        [110.0, [261.63, 329.63, 392.0, 440.0]], // Am7
+        [174.61, [261.63, 349.23, 440.0, 523.25]], // Fmaj7
+      ];
+      chords.forEach(([bass, notes], bar) => {
+        const bs = t0 + bar * 2 * b;
+        playBass(ctx, dry, bass, bs, b * 0.9, 0.22);
+        playBass(ctx, dry, bass * 1.5, bs + b, b * 0.7, 0.14);
+        playChordStab(ctx, wet, notes, bs, b * 0.65, 0.06);
+        playChordStab(ctx, wet, notes, bs + b * 0.75, b * 0.45, 0.048);
+        playKick(ctx, dry, bs, 0.28, 128);
+        playSnare(ctx, dry, bs + b, 0.1);
+        playShaker(ctx, dry, bs + b * 0.5, 0.065);
+        playShaker(ctx, dry, bs + b * 1.5, 0.065);
+      });
+      const lead: [number, number, number][] = [
+        [659.25, 0, 0.5], [783.99, 0.5, 0.5], [880.0, 1.0, 0.5], [1046.5, 1.5, 0.5],
+        [987.77, 2.0, 0.5], [783.99, 2.5, 0.5], [880.0, 3.0, 1.0],
+        [659.25, 4.0, 0.5], [783.99, 4.5, 0.5], [1046.5, 5.0, 0.5], [987.77, 5.5, 0.5],
+        [880.0, 6.0, 0.5], [783.99, 6.5, 0.5], [1046.5, 7.0, 1.0],
+      ];
+      lead.forEach(([f, beat, dur]) => playBell(ctx, wet, f, t0 + beat * b, dur * b * 1.15, 0.14));
+      const endAt = t0 + 8 * b;
+      playKick(ctx, dry, endAt, 0.34);
+      playCymbal(ctx, wet, endAt, 1.1, 0.14);
+      playChordStab(ctx, wet, [523.25, 659.25, 783.99, 1046.5], endAt, 1.4, 0.085);
+      playSparkleRun(ctx, wet, endAt + 0.08, [783.99, 987.77, 1046.5, 1318.5, 1567.98], 0.055, 0.08);
+      cleanupMs = 6200;
       break;
     }
     case "phu_nu_8_3":
     case "phu_nu_20_10": {
-      playMelodySequence(ctx, [
-        [523.25, 0.0, 0.6, 0.09, "sine"],
-        [659.25, 0.3, 0.6, 0.09, "sine"],
-        [783.99, 0.6, 0.7, 0.1, "sine"],
-        [987.77, 0.95, 0.9, 0.09, "sine"],
-        [880.0, 1.45, 0.6, 0.08, "sine"],
-        [783.99, 1.8, 0.65, 0.08, "sine"],
-        [659.25, 2.2, 0.75, 0.09, "sine"],
-        [1046.5, 2.7, 1.3, 0.09, "sine"],
-      ]);
-      cleanupMs = 4500;
+      // Giai điệu lễ hội tươi vui rộn rã ~130 BPM (G major rạng rỡ)
+      const b = 60 / 130;
+      const chords: [number, number[]][] = [
+        [196.0, [392.0, 493.88, 587.33]], // G
+        [146.83, [369.99, 440.0, 587.33]], // D
+        [164.81, [392.0, 493.88, 659.25]], // Em
+        [130.81, [392.0, 523.25, 659.25]], // C
+      ];
+      chords.forEach(([bass, notes], bar) => {
+        const bs = t0 + bar * 2 * b;
+        playKick(ctx, dry, bs, 0.3);
+        playSnare(ctx, dry, bs + b, 0.12);
+        playShaker(ctx, dry, bs + b * 0.5, 0.08);
+        playShaker(ctx, dry, bs + b * 1.0, 0.06);
+        playShaker(ctx, dry, bs + b * 1.5, 0.08);
+        playBass(ctx, dry, bass, bs, b * 0.85, 0.22);
+        playBass(ctx, dry, bass * 1.25, bs + b, b * 0.7, 0.15);
+        playChordStab(ctx, wet, notes, bs + b * 0.5, b * 0.4, 0.065);
+        playChordStab(ctx, wet, notes, bs + b * 1.5, b * 0.4, 0.065);
+      });
+      const mel: [number, number, number][] = [
+        [783.99, 0, 0.5], [880.0, 0.5, 0.5], [987.77, 1.0, 0.5], [1174.66, 1.5, 0.5],
+        [1046.5, 2.0, 0.5], [987.77, 2.5, 0.5], [880.0, 3.0, 0.8],
+        [987.77, 4.0, 0.5], [1046.5, 4.5, 0.5], [1174.66, 5.0, 0.5], [1318.5, 5.5, 0.5],
+        [1174.66, 6.0, 0.5], [987.77, 6.5, 0.5], [1174.66, 7.0, 0.8],
+      ];
+      mel.forEach(([f, beat, dur]) => playBell(ctx, wet, f, t0 + beat * b, dur * b * 1.2, 0.145));
+      const endAt = t0 + 8 * b;
+      playKick(ctx, dry, endAt, 0.34);
+      playCymbal(ctx, wet, endAt, 1.15, 0.15);
+      playSparkleRun(ctx, wet, endAt + 0.04, [783.99, 987.77, 1174.66, 1567.98, 1975.53], 0.05, 0.085);
+      playChordStab(ctx, wet, [392.0, 493.88, 587.33, 783.99], endAt, 1.4, 0.08);
+      cleanupMs = 6000;
       break;
     }
     case "gio_to": {
-      playBronzeDrum(ctx, t0);
-      playBronzeDrum(ctx, t0 + 1.15);
-      playBronzeDrum(ctx, t0 + 2.35);
-      playTone(ctx, 293.66, t0 + 2.45, 1.8, 0.06, "triangle");
-      cleanupMs = 4600;
+      // Hào khí lễ hội Đền Hùng: trống đồng dồn dập + chiêng vang + kèn ngũ cung hào sảng
+      const b = 60 / 114;
+      playBronzeDrum(ctx, dry, t0, 0.42);
+      playGong(ctx, wet, t0, 146.83, 0.15);
+      playBronzeDrum(ctx, dry, t0 + b * 1.5, 0.3);
+      playBronzeDrum(ctx, dry, t0 + b * 2, 0.4);
+      playWoodClack(ctx, dry, t0 + b * 0.5, 980, 0.11);
+      playWoodClack(ctx, dry, t0 + b * 1.0, 1120, 0.11);
+      playWoodClack(ctx, dry, t0 + b * 2.5, 980, 0.11);
+      playWoodClack(ctx, dry, t0 + b * 3.0, 1240, 0.13);
+
+      // Dồn trống vào cao trào
+      [3.5, 4.0, 4.5, 5.0, 5.25, 5.5, 5.75].forEach((beat, i) => {
+        playBronzeDrum(ctx, dry, t0 + beat * b, 0.25 + i * 0.028);
+      });
+      playGong(ctx, wet, t0 + 6 * b, 196.0, 0.18);
+      playCymbal(ctx, wet, t0 + 6 * b, 1.2, 0.16);
+      playBronzeDrum(ctx, dry, t0 + 6 * b, 0.46);
+
+      // Kèn ngũ cung hào sảng (D - E - G - A - B - D)
+      const horn: [number, number, number][] = [
+        [293.66, 0.0, 1.0], [440.0, 1.0, 0.9], [392.0, 2.0, 0.8], [440.0, 3.0, 0.8],
+        [523.25, 4.0, 0.6], [587.33, 4.6, 0.6], [659.25, 5.2, 0.7], [587.33, 6.0, 2.2],
+      ];
+      horn.forEach(([f, beat, dur]) => playBrass(ctx, wet, f, t0 + beat * b, dur * b, 0.11));
+      playChordStab(ctx, wet, [293.66, 440.0, 587.33], t0 + 6 * b, 1.5, 0.095, true);
+      cleanupMs = 6400;
       break;
     }
     case "dai_le_30_4":
     case "quoc_khanh": {
-      playMelodySequence(ctx, [
-        [392.0, 0.0, 0.25, 0.11, "sawtooth"],
-        [523.25, 0.24, 0.28, 0.11, "triangle"],
-        [523.25, 0.54, 0.28, 0.11, "triangle"],
-        [659.25, 0.84, 0.45, 0.12, "triangle"],
-        [783.99, 1.32, 0.4, 0.11, "triangle"],
-        [1046.5, 1.75, 1.25, 0.12, "triangle"],
-        [523.25, 1.75, 1.2, 0.07, "sine"],
-      ]);
-      cleanupMs = 3600;
+      // Nhạc hiệu diễu hành sôi nổi: trống hành quân snare roll + dàn kèn đồng rực rỡ
+      const b = 60 / 132;
+      // Snare roll mở màn
+      for (let i = 0; i < 6; i++) {
+        playSnare(ctx, dry, t0 + i * 0.065, 0.09 + i * 0.02);
+      }
+      const start = t0 + 0.42;
+      [0, 1, 2, 3, 4, 5, 6, 7].forEach((beat) => {
+        playKick(ctx, dry, start + beat * b, beat % 2 === 0 ? 0.36 : 0.24, 130);
+        playSnare(ctx, dry, start + beat * b + b * 0.5, 0.13);
+        playShaker(ctx, dry, start + beat * b + b * 0.25, 0.06);
+        playShaker(ctx, dry, start + beat * b + b * 0.75, 0.06);
+      });
+      const fanfare: [number, number, number][] = [
+        [392.0, 0.0, 0.45], [523.25, 0.5, 0.45], [523.25, 1.0, 0.45], [659.25, 1.5, 0.9],
+        [523.25, 2.5, 0.45], [659.25, 3.0, 0.45], [783.99, 3.5, 0.95],
+        [659.25, 4.5, 0.45], [783.99, 5.0, 0.45], [880.0, 5.5, 0.5], [987.77, 6.0, 0.5],
+        [1046.5, 6.5, 1.9],
+      ];
+      fanfare.forEach(([f, beat, dur]) => playBrass(ctx, wet, f, start + beat * b, dur * b, 0.125));
+      playBass(ctx, dry, 130.81, start, b * 1.9, 0.24);
+      playBass(ctx, dry, 196.0, start + 2 * b, b * 1.9, 0.22);
+      playBass(ctx, dry, 174.61, start + 4 * b, b * 1.9, 0.22);
+      playBass(ctx, dry, 130.81, start + 6.5 * b, b * 2.2, 0.28);
+      const climax = start + 6.5 * b;
+      playCymbal(ctx, wet, climax, 1.2, 0.2);
+      playChordStab(ctx, wet, [261.63, 392.0, 523.25, 659.25, 783.99], climax, 1.45, 0.075, true);
+      cleanupMs = 6200;
       break;
     }
     case "trung_thu": {
-      playMelodySequence(ctx, [
-        [523.25, 0.0, 0.5, 0.1, "triangle"],
-        [587.33, 0.35, 0.5, 0.1, "triangle"],
-        [659.25, 0.7, 0.6, 0.11, "triangle"],
-        [783.99, 1.1, 0.75, 0.11, "triangle"],
-        [880.0, 1.6, 0.65, 0.1, "triangle"],
-        [783.99, 2.0, 0.6, 0.1, "triangle"],
-        [659.25, 2.4, 0.65, 0.1, "triangle"],
-        [523.25, 2.85, 1.1, 0.11, "sine"],
-      ]);
-      cleanupMs = 4500;
+      // Rộn ràng rước đèn Trung thu: trống lân "tùng-cắc-tùng-cắc" + chũm chọe + đàn tranh ngũ cung
+      const b = 60 / 138;
+      // Tiết tấu trống lân 8 phách cực phấn khởi
+      [0, 0.75, 1.5, 2.0, 3.0, 4.0, 4.75, 5.5, 6.0, 6.5, 7.0, 7.5].forEach((beat, idx) => {
+        playBronzeDrum(ctx, dry, t0 + beat * b, idx >= 9 ? 0.36 : 0.28);
+      });
+      [0.5, 1.0, 2.5, 3.5, 4.5, 5.0, 6.25, 7.25].forEach((beat) => {
+        playWoodClack(ctx, dry, t0 + beat * b, 1520 + (beat % 2) * 260, 0.14);
+      });
+      [0, 2, 4, 6, 8].forEach((beat) => playCymbal(ctx, wet, t0 + beat * b, beat === 8 ? 1.1 : 0.28, beat === 8 ? 0.18 : 0.09));
+
+      const mel: [number, number, number][] = [
+        [523.25, 0, 0.5], [659.25, 0.5, 0.5], [783.99, 1.0, 0.5], [880.0, 1.5, 0.5],
+        [1046.5, 2.0, 0.7], [880.0, 2.75, 0.5], [783.99, 3.25, 0.6],
+        [659.25, 4.0, 0.5], [783.99, 4.5, 0.5], [880.0, 5.0, 0.5], [1046.5, 5.5, 0.5],
+        [1318.5, 6.0, 0.6], [1046.5, 6.6, 0.6], [1046.5, 7.2, 0.6], [1046.5, 8.0, 1.2],
+      ];
+      mel.forEach(([f, beat, dur]) => playBell(ctx, wet, f, t0 + beat * b, dur * b * 1.15, 0.155));
+      playSparkleRun(ctx, wet, t0 + 8 * b, [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98], 0.05, 0.09);
+      cleanupMs = 6200;
       break;
     }
     case "nha_giao": {
-      playMelodySequence(ctx, [
-        [392.0, 0.0, 0.9, 0.09, "sine"],
-        [493.88, 0.25, 0.8, 0.09, "sine"],
-        [587.33, 0.5, 0.85, 0.1, "sine"],
-        [659.25, 1.1, 0.9, 0.09, "sine"],
-        [587.33, 1.6, 0.8, 0.09, "sine"],
-        [493.88, 2.05, 0.9, 0.09, "sine"],
-        [523.25, 2.5, 0.85, 0.1, "sine"],
-        [783.99, 2.95, 1.4, 0.11, "sine"],
-      ]);
-      cleanupMs = 4800;
+      // Tri ân 20/11 sôi nổi ấm áp: dàn chuông piano rạng rỡ + nhịp hành khúc nhẹ phấn khởi
+      const b = 60 / 126;
+      const chords: [number, number[]][] = [
+        [196.0, [392.0, 493.88, 587.33]], // G
+        [146.83, [369.99, 440.0, 587.33]], // D
+        [164.81, [392.0, 493.88, 659.25]], // Em
+        [130.81, [392.0, 523.25, 659.25]], // C
+      ];
+      chords.forEach(([bass, notes], bar) => {
+        const bs = t0 + bar * 2 * b;
+        playKick(ctx, dry, bs, 0.3);
+        playKick(ctx, dry, bs + b * 1.5, 0.2);
+        playSnare(ctx, dry, bs + b, 0.11);
+        playShaker(ctx, dry, bs + b * 0.5, 0.075);
+        playShaker(ctx, dry, bs + b * 1.5, 0.075);
+        playBass(ctx, dry, bass, bs, b * 1.3, 0.22);
+        playChordStab(ctx, wet, notes, bs, b * 0.85, 0.075);
+        playChordStab(ctx, wet, notes, bs + b, b * 0.6, 0.06);
+      });
+      const mel: [number, number, number][] = [
+        [587.33, 0, 0.5], [783.99, 0.5, 0.5], [987.77, 1.0, 1.0],
+        [880.0, 2.0, 0.5], [987.77, 2.5, 0.5], [1174.66, 3.0, 1.0],
+        [987.77, 4.0, 0.5], [880.0, 4.5, 0.5], [783.99, 5.0, 0.5], [880.0, 5.5, 0.5],
+        [1046.5, 6.0, 0.5], [1174.66, 6.5, 0.5], [1567.98, 7.0, 1.2],
+      ];
+      mel.forEach(([f, beat, dur]) => playBell(ctx, wet, f, t0 + beat * b, dur * b * 1.2, 0.145));
+      const endAt = t0 + 8 * b;
+      playKick(ctx, dry, endAt, 0.35);
+      playCymbal(ctx, wet, endAt, 1.15, 0.16);
+      playChordStab(ctx, wet, [392.0, 493.88, 587.33, 783.99, 1174.66], endAt, 1.5, 0.08);
+      playSparkleRun(ctx, wet, endAt + 0.05, [783.99, 987.77, 1174.66, 1567.98], 0.055, 0.085);
+      cleanupMs = 6200;
       break;
     }
     default:
