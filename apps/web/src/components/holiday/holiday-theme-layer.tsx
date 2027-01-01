@@ -3,14 +3,15 @@
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Volume2, X } from "lucide-react";
-import { playHolidayAudio, stopHolidayAudio } from "@/lib/holiday-audio";
+import { createFireworkAudioEngine, playHolidayAudio, stopHolidayAudio, type FireworkAudioEngine } from "@/lib/holiday-audio";
 import {
   HOLIDAY_THEMES,
   isHolidayQuietPath,
   type HolidayThemeId,
   type ResolvedHoliday,
 } from "@/lib/holiday-theme";
-import { CornerOrnaments, FireworkBursts, NoelFlyover, OccasionEmblem, TetGoatFireworks } from "./holiday-mascots";
+import { FireworksCanvas } from "./fireworks-canvas";
+import { CornerOrnaments, NoelFlyover, OccasionEmblem, TetGoatFlyover } from "./holiday-mascots";
 
 const PARTICLE_SLOTS = [
   { left: "4%", delay: "0s", dur: "11s", size: 14 },
@@ -90,12 +91,17 @@ export function HieuUngLeHoi({ holiday }: { holiday: ResolvedHoliday }) {
   const [introKey, setIntroKey] = useState(0);
   const [audioBlocked, setAudioBlocked] = useState(false);
   const hideTimerRef = useRef<number | null>(null);
+  const fwEngineRef = useRef<FireworkAudioEngine | null>(null);
+
+  const isFireworkTheme = (t: HolidayThemeId | null) => t === "tet_duong_lich" || t === "tet_nguyen_dan";
 
   const closeIntro = useCallback(() => {
     if (hideTimerRef.current !== null) {
       window.clearTimeout(hideTimerRef.current);
       hideTimerRef.current = null;
     }
+    fwEngineRef.current?.dispose();
+    fwEngineRef.current = null;
     stopHolidayAudio();
     setIntroTheme(null);
     setAudioBlocked(false);
@@ -111,22 +117,36 @@ export function HieuUngLeHoi({ holiday }: { holiday: ResolvedHoliday }) {
         window.clearTimeout(hideTimerRef.current);
         hideTimerRef.current = null;
       }
+      fwEngineRef.current?.dispose();
+      fwEngineRef.current = null;
+      stopHolidayAudio();
+
       setIntroTheme(targetTheme);
       setIntroKey((k) => k + 1);
       setAudioBlocked(false);
 
       if (withSound) {
-        void playHolidayAudio(targetTheme).then((status) => {
-          if (status === "blocked") setAudioBlocked(true);
-        });
+        if (isFireworkTheme(targetTheme)) {
+          const engine = createFireworkAudioEngine();
+          fwEngineRef.current = engine;
+          void engine.ready().then((status) => {
+            if (status === "blocked") setAudioBlocked(true);
+          });
+        } else {
+          void playHolidayAudio(targetTheme).then((status) => {
+            if (status === "blocked") setAudioBlocked(true);
+          });
+        }
       }
 
       hideTimerRef.current = window.setTimeout(() => {
         hideTimerRef.current = null;
+        fwEngineRef.current?.dispose();
+        fwEngineRef.current = null;
         stopHolidayAudio();
         setIntroTheme(null);
         setAudioBlocked(false);
-      }, meta.introDurationMs + 250);
+      }, meta.introDurationMs + 450);
     },
     [],
   );
@@ -205,11 +225,17 @@ export function HieuUngLeHoi({ holiday }: { holiday: ResolvedHoliday }) {
       {introTheme && introMeta && !isQuiet ? (
         <div key={introKey} className="pointer-events-none fixed inset-0 z-50 overflow-hidden print:hidden" role="status" aria-live="polite">
           {introTheme === "noel" ? <NoelFlyover /> : null}
-          {introTheme === "tet_nguyen_dan" ? <TetGoatFireworks year={holiday.tetYear} /> : null}
-          {introTheme === "tet_duong_lich" ? <FireworkBursts count={4} /> : null}
+          {isFireworkTheme(introTheme) ? (
+            <FireworksCanvas
+              durationMs={introMeta.introDurationMs}
+              onLaunch={(pan) => fwEngineRef.current?.launch(pan)}
+              onBurst={(intensity, pan, isBig) => fwEngineRef.current?.boom(intensity, pan, isBig)}
+            />
+          ) : null}
+          {introTheme === "tet_nguyen_dan" ? <TetGoatFlyover year={holiday.tetYear} /> : null}
 
           {/* Dải chào mừng nổi ở tầng trên cùng (không che vùng làm việc chính) */}
-          <div className="pointer-events-none flex justify-center px-3 pt-3 sm:pt-4">
+          <div className="pointer-events-none relative z-50 flex justify-center px-3 pt-3 sm:pt-4">
             <div className="mh-intro-banner pointer-events-auto flex max-w-xl items-center gap-3 rounded-2xl border-2 border-[var(--theme-accent)] bg-navy/95 px-4 py-2.5 text-white shadow-2xl backdrop-blur-sm">
               {introTheme !== "noel" && introTheme !== "tet_nguyen_dan" ? <OccasionEmblem theme={introTheme} /> : null}
               <div className="min-w-0 flex-1">
@@ -228,7 +254,13 @@ export function HieuUngLeHoi({ holiday }: { holiday: ResolvedHoliday }) {
                     type="button"
                     onClick={() => {
                       setAudioBlocked(false);
-                      void playHolidayAudio(introTheme);
+                      if (isFireworkTheme(introTheme)) {
+                        const engine = fwEngineRef.current ?? createFireworkAudioEngine();
+                        fwEngineRef.current = engine;
+                        void engine.ready();
+                      } else {
+                        void playHolidayAudio(introTheme);
+                      }
                     }}
                     className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[var(--theme-accent)] px-2.5 py-1.5 text-xs font-extrabold text-navy hover:brightness-95"
                   >

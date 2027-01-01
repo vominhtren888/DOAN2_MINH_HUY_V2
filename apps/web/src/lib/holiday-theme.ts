@@ -79,8 +79,8 @@ export const HOLIDAY_THEMES: Record<HolidayThemeId, HolidayThemeMeta> = {
     icon: "sparkles",
     colors: { sign: "#1d4ed8", navy: "#172554", dark: "#0f172a", accent: "#fbbf24", mist: "#eff6ff" },
     particleKind: "spark",
-    introDurationMs: 6500,
-    soundLabel: "Chuông giao thừa & pháo hoa",
+    introDurationMs: 8000,
+    soundLabel: "Pháo bông nổ bụp bụp chân thực",
   },
   tet_nguyen_dan: {
     id: "tet_nguyen_dan",
@@ -92,8 +92,8 @@ export const HOLIDAY_THEMES: Record<HolidayThemeId, HolidayThemeMeta> = {
     icon: "flame",
     colors: { sign: "#a61c24", navy: "#6b1016", dark: "#4a0a0e", accent: "#e8b931", mist: "#fdf6ea" },
     particleKind: "mai",
-    introDurationMs: 8000,
-    soundLabel: "Pháo hoa nổ bụp bụp bụp",
+    introDurationMs: 8500,
+    soundLabel: "Pháo bông nổ bụp bụp + đại pháo",
   },
   valentine: {
     id: "valentine",
