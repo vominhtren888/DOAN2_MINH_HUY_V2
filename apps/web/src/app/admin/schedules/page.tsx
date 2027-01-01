@@ -52,6 +52,27 @@ export default async function TrangXepLichGiangDay({
       ? Number(sp.teacherId)
       : activeTeachers[0]?.id ?? null;
 
+  const slimPracticeSchedules: Schedule[] = practiceSchedules.map((s) => ({
+    ...s,
+    confirmedAt: null,
+    enrollment: {
+      id: s.enrollment.id,
+      class: s.enrollment.class
+        ? { id: s.enrollment.class.id, code: s.enrollment.class.code, name: "", status: "" }
+        : null,
+      student: { user: { name: s.enrollment.student.user.name } },
+    },
+    teacher: { id: s.teacher.id, user: { name: "" } },
+    session: s.session
+      ? ({ id: s.session.id } as Schedule["session"])
+      : null,
+  }));
+
+  const slimTheorySchedules: BuoiLyThuyet[] = theorySchedules.map((b) => ({
+    ...b,
+    teacher: { id: b.teacher.id, user: { name: "" } },
+  }));
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -86,8 +107,8 @@ export default async function TrangXepLichGiangDay({
         activeCourses={smartData.activeCourses}
         inactiveCourseCount={smartData.inactiveCourseCount}
         students={smartData.students}
-        theorySchedules={theorySchedules}
-        practiceSchedules={practiceSchedules}
+        theorySchedules={slimTheorySchedules}
+        practiceSchedules={slimPracticeSchedules}
         availabilities={availabilities}
         initialWeek={initialWeek}
         initialTeacherId={initialTeacherId}

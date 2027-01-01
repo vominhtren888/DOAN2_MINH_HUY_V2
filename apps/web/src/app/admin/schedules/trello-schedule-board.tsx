@@ -1,7 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   BookOpen,
@@ -27,12 +26,12 @@ import {
 import type { ActiveCourseOption, SmartStudentOption } from "@/lib/admin-scheduling-data";
 import { gearbox } from "@/lib/format";
 import type { AdminAvailability } from "@/lib/groupa";
+import { phatTinHieuDongBo } from "@/lib/live-sync";
 import { type BuoiLyThuyet, type Schedule, tenTrangThaiLich } from "@/lib/practice";
 import { call, send } from "@/lib/send";
 import {
   ghepGioVietNam,
   gioPhutVietNam,
-  laKhungGioChayDemIso,
   ngayVietNam,
   PHONG_HOC_ONLINE,
   PHONG_LY_THUYET_CO_DINH,
@@ -201,6 +200,276 @@ const GRID_CARD_STYLES: Record<
   },
 };
 
+type WeeklyCountsByTarget = {
+  theoryByClass: Map<number, number>;
+  saHinhByEnroll: Map<number, number>;
+  datByEnroll: Map<number, number>;
+};
+
+type CellAvailabilityMap = Map<string, { leaves: AdminAvailability[]; busies: AdminAvailability[] }>;
+
+const BacklogCardList = memo(function BacklogCardList({
+  backlogTab,
+  theoryBacklog,
+  saHinhBacklog,
+  datBacklog,
+  weeklyCountsByTarget,
+  selectedTeacherId,
+  cellAvailabilityMap,
+  onDragStart,
+  onDragEnd,
+  findFirstUnlockedSlot,
+  onOpenDraft,
+}: {
+  backlogTab: BacklogTab;
+  theoryBacklog: ActiveCourseOption[];
+  saHinhBacklog: SmartStudentOption[];
+  datBacklog: SmartStudentOption[];
+  weeklyCountsByTarget: WeeklyCountsByTarget;
+  selectedTeacherId: number | null;
+  cellAvailabilityMap: CellAvailabilityMap;
+  onDragStart: (e: React.DragEvent, payload: DragPayload) => void;
+  onDragEnd: () => void;
+  findFirstUnlockedSlot: () => { dateYmd: string; shift: ShiftKey };
+  onOpenDraft: (payload: DragPayload, dateYmd: string, shift: ShiftKey, allowChangeSlot: boolean) => void;
+}) {
+  if (backlogTab === "THEORY") {
+    return theoryBacklog.length > 0 ? (
+      theoryBacklog.map((c) => {
+        const payload: DragPayload = { kind: "THEORY", courseId: c.id };
+        const weekSessions = weeklyCountsByTarget.theoryByClass.get(c.id) ?? 0;
+        return (
+          <div
+            key={c.id}
+            draggable
+            onDragStart={(e) => onDragStart(e, payload)}
+            onDragEnd={onDragEnd}
+            className="group cursor-grab rounded-xl border-2 border-sky-200 bg-sky-50/75 p-3 transition hover:border-sky-400 hover:shadow-sm active:cursor-grabbing"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex min-w-0 items-start gap-1.5">
+                <GripVertical className="mt-0.5 size-4 shrink-0 text-sky-500" />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="rounded bg-sky-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                      {c.code}
+                    </span>
+                    <span className="text-[11px] font-bold text-sky-900">
+                      Hạng {c.licenseClassCode} · {gearbox[c.transmission]}
+                    </span>
+                  </div>
+                  <p className="mt-1 truncate text-xs font-bold text-slate-900">{c.name}</p>
+                  <p className="mt-0.5 text-[11px] text-slate-600">
+                    Khung khóa: {formatDdMmYyyy(c.startDate)} → {formatDdMmYyyy(c.endDate)}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                title="Xếp nhanh buổi Lý thuyết cho khóa này"
+                onClick={() => {
+                  const slot = findFirstUnlockedSlot();
+                  onOpenDraft(payload, slot.dateYmd, slot.shift, true);
+                }}
+                className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-sky-600 text-white hover:bg-sky-700"
+              >
+                <Plus className="size-4" />
+              </button>
+            </div>
+            <div className="mt-2 flex items-center justify-between border-t border-sky-200/70 pt-1.5 text-[11px]">
+              <span className="font-semibold text-sky-800">
+                {c.status === "IN_PROGRESS" ? "Đang đào tạo" : "Đang mở lớp"}
+              </span>
+              <span className="rounded-full bg-white px-2 py-0.5 font-bold text-sky-700 ring-1 ring-sky-200">
+                {weekSessions} buổi tuần này
+              </span>
+            </div>
+          </div>
+        );
+      })
+    ) : (
+      <p className="py-6 text-center text-xs text-slate-500">
+        Không có khóa học đang hoạt động nào khớp bộ lọc.
+      </p>
+    );
+  }
+
+  if (backlogTab === "SA_HINH") {
+    return saHinhBacklog.length > 0 ? (
+      saHinhBacklog.map((st) => {
+        const payload: DragPayload = { kind: "SA_HINH", enrollmentId: st.enrollmentId };
+        const isMine = st.assignedTeacherId === selectedTeacherId;
+        const lacking = st.saHinhHours < st.saHinhMinHours;
+        const weekSessions = weeklyCountsByTarget.saHinhByEnroll.get(st.enrollmentId) ?? 0;
+        return (
+          <div
+            key={st.enrollmentId}
+            draggable
+            onDragStart={(e) => onDragStart(e, payload)}
+            onDragEnd={onDragEnd}
+            className="group cursor-grab rounded-xl border-2 border-orange-200 bg-orange-50/70 p-3 transition hover:border-orange-400 hover:shadow-sm active:cursor-grabbing"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex min-w-0 items-start gap-1.5">
+                <GripVertical className="mt-0.5 size-4 shrink-0 text-orange-500" />
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-extrabold text-slate-900">{st.name}</p>
+                  <p className="mt-0.5 text-[11px] text-slate-600">
+                    {st.classCode} · Hạng {st.licenseClassCode} ({gearbox[st.transmission]})
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                    {isMine ? (
+                      <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                        GV phụ trách
+                      </span>
+                    ) : st.assignedTeacherName ? (
+                      <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                        GV: {st.assignedTeacherName}
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                        Chưa phân công GV
+                      </span>
+                    )}
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        lacking ? "bg-orange-600 text-white" : "bg-emerald-100 text-emerald-800"
+                      }`}
+                    >
+                      Sa hình: {st.saHinhHours.toFixed(1)}/{st.saHinhMinHours}h
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                title="Xếp nhanh buổi Sa hình cho học viên này"
+                onClick={() => {
+                  const slot = findFirstUnlockedSlot();
+                  onOpenDraft(payload, slot.dateYmd, slot.shift, true);
+                }}
+                className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-orange-600 text-white hover:bg-orange-700"
+              >
+                <Plus className="size-4" />
+              </button>
+            </div>
+            <div className="mt-2 flex items-center justify-between border-t border-orange-200/70 pt-1.5 text-[11px]">
+              <span className={lacking ? "font-bold text-orange-800" : "font-semibold text-emerald-700"}>
+                {lacking
+                  ? `Thiếu ${(st.saHinhMinHours - st.saHinhHours).toFixed(1)} giờ`
+                  : "Đủ chỉ tiêu sa hình"}
+              </span>
+              <span className="rounded-full bg-white px-2 py-0.5 font-bold text-orange-700 ring-1 ring-orange-200">
+                {weekSessions} buổi tuần này
+              </span>
+            </div>
+          </div>
+        );
+      })
+    ) : (
+      <p className="py-6 text-center text-xs text-slate-500">
+        Không có học viên đang học (đã đóng học phí) nào khớp bộ lọc.
+      </p>
+    );
+  }
+
+  return datBacklog.length > 0 ? (
+    datBacklog.map((st) => {
+      const payload: DragPayload = { kind: "DAT", enrollmentId: st.enrollmentId };
+      const isMine = st.assignedTeacherId === selectedTeacherId;
+      const lackingNight = st.datNightHours < st.datMinNightHours;
+      const lackingKm = st.datKm < st.datMinKm;
+      const weekSessions = weeklyCountsByTarget.datByEnroll.get(st.enrollmentId) ?? 0;
+      return (
+        <div
+          key={st.enrollmentId}
+          draggable
+          onDragStart={(e) => onDragStart(e, payload)}
+          onDragEnd={onDragEnd}
+          className="group cursor-grab rounded-xl border-2 border-purple-200 bg-purple-50/70 p-3 transition hover:border-purple-400 hover:shadow-sm active:cursor-grabbing"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex min-w-0 items-start gap-1.5">
+              <GripVertical className="mt-0.5 size-4 shrink-0 text-purple-500" />
+              <div className="min-w-0">
+                <p className="truncate text-xs font-extrabold text-slate-900">{st.name}</p>
+                <p className="mt-0.5 text-[11px] text-slate-600">
+                  {st.classCode} · Hạng {st.licenseClassCode} ({gearbox[st.transmission]})
+                </p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                  {isMine ? (
+                    <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                      GV phụ trách
+                    </span>
+                  ) : null}
+                  <span
+                    className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      lackingNight ? "bg-indigo-600 text-white" : "bg-emerald-100 text-emerald-800"
+                    }`}
+                  >
+                    <Moon className="size-2.5" />
+                    Đêm: {st.datNightHours.toFixed(1)}/{st.datMinNightHours}h
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      lackingKm ? "bg-purple-600 text-white" : "bg-emerald-100 text-emerald-800"
+                    }`}
+                  >
+                    {Math.round(st.datKm)}/{st.datMinKm} km
+                  </span>
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              title="Xếp nhanh buổi Chạy DAT cho học viên này"
+              onClick={() => {
+                const slot = findFirstUnlockedSlot();
+                // Nếu thiếu giờ đêm ưu tiên gợi ý Ca Tối
+                const preferredShift: ShiftKey = lackingNight ? "EVENING" : slot.shift;
+                const av = cellAvailabilityMap.get(`${slot.dateYmd}__${preferredShift}`);
+                onOpenDraft(
+                  payload,
+                  slot.dateYmd,
+                  av && av.leaves.length > 0 ? slot.shift : preferredShift,
+                  true,
+                );
+              }}
+              className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-purple-600 text-white hover:bg-purple-700"
+            >
+              <Plus className="size-4" />
+            </button>
+          </div>
+          <div className="mt-2 flex items-center justify-between border-t border-purple-200/70 pt-1.5 text-[11px]">
+            <span
+              className={
+                lackingNight
+                  ? "font-bold text-indigo-700"
+                  : lackingKm
+                    ? "font-bold text-purple-800"
+                    : "font-semibold text-emerald-700"
+              }
+            >
+              {lackingNight
+                ? `Ưu tiên: thiếu ${(st.datMinNightHours - st.datNightHours).toFixed(1)}h đêm`
+                : lackingKm
+                  ? `Thiếu ${Math.ceil(st.datMinKm - st.datKm)} km`
+                  : "Đủ định mức DAT"}
+            </span>
+            <span className="rounded-full bg-white px-2 py-0.5 font-bold text-purple-700 ring-1 ring-purple-200">
+              {weekSessions} buổi tuần này
+            </span>
+          </div>
+        </div>
+      );
+    })
+  ) : (
+    <p className="py-6 text-center text-xs text-slate-500">
+      Không có học viên đang học (đã đóng học phí) nào khớp bộ lọc.
+    </p>
+  );
+});
+
 export function BangXepLichTrello({
   teachers,
   activeCourses,
@@ -222,8 +491,39 @@ export function BangXepLichTrello({
   initialWeek: string;
   initialTeacherId: number | null;
 }) {
-  const router = useRouter();
   const todayYmd = useMemo(() => ngayVietNam(new Date()), []);
+  // Đồng bộ dữ liệu từ Server Component vào state cục bộ để cập nhật tức thì sau khi Lưu/Hủy (không chờ router.refresh())
+  const [prevTheoryProp, setPrevTheoryProp] = useState(theorySchedules);
+  const [theoryList, setTheoryList] = useState<BuoiLyThuyet[]>(theorySchedules);
+  if (theorySchedules !== prevTheoryProp) {
+    setPrevTheoryProp(theorySchedules);
+    setTheoryList(theorySchedules);
+  }
+  const [prevPracticeProp, setPrevPracticeProp] = useState(practiceSchedules);
+  const [practiceList, setPracticeList] = useState<Schedule[]>(practiceSchedules);
+  if (practiceSchedules !== prevPracticeProp) {
+    setPrevPracticeProp(practiceSchedules);
+    setPracticeList(practiceSchedules);
+  }
+
+  const checkAbortRef = useRef<AbortController | null>(null);
+  const checkCacheRef = useRef<
+    Map<
+      string,
+      {
+        ts: number;
+        theory?: TheoryWeekCheckResult;
+        practice?: PracticeAvailabilityCheckResult;
+      }
+    >
+  >(new Map());
+
+  useEffect(() => {
+    return () => {
+      checkAbortRef.current?.abort();
+    };
+  }, []);
+
   const [weekMonday, setWeekMonday] = useState<string>(() => getMondayYmd(initialWeek));
   const [selectedTeacherId, setSelectedTeacherId] = useState<number | null>(initialTeacherId);
   const [selectedCourseId, setSelectedCourseId] = useState<string>("ALL");
@@ -292,24 +592,71 @@ export function BangXepLichTrello({
     [teachers, selectedTeacherId],
   );
 
+  // Tiền xử lý ngày/giờ/timestamp một lần để không gọi Intl.DateTimeFormat và Date.parse lặp lại
+  const indexedAvailabilities = useMemo(
+    () =>
+      availabilities.map((a) => ({
+        raw: a,
+        startMs: Date.parse(a.startsAt),
+        endMs: Date.parse(a.endsAt),
+      })),
+    [availabilities],
+  );
+
+  const indexedTheory = useMemo(
+    () =>
+      theoryList.map((b) => {
+        const dateYmd = ngayVietNam(b.startsAt);
+        const start = gioPhutVietNam(b.startsAt);
+        const end = gioPhutVietNam(b.endsAt);
+        return { raw: b, dateYmd, start, end, shift: shiftOf(start.hour, start.minute) };
+      }),
+    [theoryList],
+  );
+
+  const indexedPractice = useMemo(
+    () =>
+      practiceList.map((s) => {
+        const dateYmd = ngayVietNam(s.startsAt);
+        const start = gioPhutVietNam(s.startsAt);
+        const end = gioPhutVietNam(s.endsAt);
+        const isDat = isDatSchedule(s);
+        const isNight =
+          Boolean(s.isNightSession) ||
+          (isDat &&
+            Math.min(end.hour * 60 + end.minute, 22 * 60) >
+              Math.max(start.hour * 60 + start.minute, 18 * 60));
+        return {
+          raw: s,
+          dateYmd,
+          start,
+          end,
+          shift: shiftOf(start.hour, start.minute),
+          isDat,
+          isNight,
+        };
+      }),
+    [practiceList],
+  );
+
   // Đếm số buổi đã xếp trong tuần đang xem cho từng Giáo viên (gộp cả Lý thuyết & Thực hành)
   const teacherWeekCounts = useMemo(() => {
     const counts = new Map<number, number>();
     for (const t of teachers) counts.set(t.id, 0);
-    for (const b of theorySchedules) {
-      if (b.status === "CANCELLED") continue;
-      if (weekDaySet.has(ngayVietNam(b.startsAt))) {
-        counts.set(b.teacher.id, (counts.get(b.teacher.id) ?? 0) + 1);
+    for (const it of indexedTheory) {
+      if (it.raw.status === "CANCELLED") continue;
+      if (weekDaySet.has(it.dateYmd)) {
+        counts.set(it.raw.teacher.id, (counts.get(it.raw.teacher.id) ?? 0) + 1);
       }
     }
-    for (const s of practiceSchedules) {
-      if (s.status === "CANCELLED") continue;
-      if (weekDaySet.has(ngayVietNam(s.startsAt))) {
-        counts.set(s.teacher.id, (counts.get(s.teacher.id) ?? 0) + 1);
+    for (const it of indexedPractice) {
+      if (it.raw.status === "CANCELLED") continue;
+      if (weekDaySet.has(it.dateYmd)) {
+        counts.set(it.raw.teacher.id, (counts.get(it.raw.teacher.id) ?? 0) + 1);
       }
     }
     return counts;
-  }, [teachers, theorySchedules, practiceSchedules, weekDaySet]);
+  }, [teachers, indexedTheory, indexedPractice, weekDaySet]);
 
   // Đếm số buổi tuần này theo lớp (Lý thuyết) và theo học viên (Sa hình / DAT) để hiển thị tiến độ trên thẻ Backlog
   const weeklyCountsByTarget = useMemo(() => {
@@ -317,22 +664,20 @@ export function BangXepLichTrello({
     const saHinhByEnroll = new Map<number, number>();
     const datByEnroll = new Map<number, number>();
 
-    for (const b of theorySchedules) {
-      if (b.status === "CANCELLED") continue;
-      if (!weekDaySet.has(ngayVietNam(b.startsAt))) continue;
-      theoryByClass.set(b.class.id, (theoryByClass.get(b.class.id) ?? 0) + 1);
+    for (const it of indexedTheory) {
+      if (it.raw.status === "CANCELLED" || !weekDaySet.has(it.dateYmd)) continue;
+      theoryByClass.set(it.raw.class.id, (theoryByClass.get(it.raw.class.id) ?? 0) + 1);
     }
-    for (const s of practiceSchedules) {
-      if (s.status === "CANCELLED") continue;
-      if (!weekDaySet.has(ngayVietNam(s.startsAt))) continue;
-      if (isDatSchedule(s)) {
-        datByEnroll.set(s.enrollment.id, (datByEnroll.get(s.enrollment.id) ?? 0) + 1);
+    for (const it of indexedPractice) {
+      if (it.raw.status === "CANCELLED" || !weekDaySet.has(it.dateYmd)) continue;
+      if (it.isDat) {
+        datByEnroll.set(it.raw.enrollment.id, (datByEnroll.get(it.raw.enrollment.id) ?? 0) + 1);
       } else {
-        saHinhByEnroll.set(s.enrollment.id, (saHinhByEnroll.get(s.enrollment.id) ?? 0) + 1);
+        saHinhByEnroll.set(it.raw.enrollment.id, (saHinhByEnroll.get(it.raw.enrollment.id) ?? 0) + 1);
       }
     }
     return { theoryByClass, saHinhByEnroll, datByEnroll };
-  }, [theorySchedules, practiceSchedules, weekDaySet]);
+  }, [indexedTheory, indexedPractice, weekDaySet]);
 
   // Kiểm tra trạng thái LEAVE / BUSY cho từng ô (dateYmd, shift) của giáo viên đang chọn
   const cellAvailabilityMap = useMemo(() => {
@@ -341,8 +686,8 @@ export function BangXepLichTrello({
       { leaves: AdminAvailability[]; busies: AdminAvailability[] }
     >();
     if (!selectedTeacherId) return map;
-    const teacherAvails = availabilities.filter(
-      (a) => a.teacher.id === selectedTeacherId && (a.type === "LEAVE" || a.type === "BUSY"),
+    const teacherAvails = indexedAvailabilities.filter(
+      (a) => a.raw.teacher.id === selectedTeacherId && (a.raw.type === "LEAVE" || a.raw.type === "BUSY"),
     );
 
     for (const dayYmd of weekDays) {
@@ -352,42 +697,37 @@ export function BangXepLichTrello({
         const leaves: AdminAvailability[] = [];
         const busies: AdminAvailability[] = [];
         for (const a of teacherAvails) {
-          const aStart = Date.parse(a.startsAt);
-          const aEnd = Date.parse(a.endsAt);
-          if (aStart < cellEnd && aEnd > cellStart) {
-            if (a.type === "LEAVE") leaves.push(a);
-            else if (a.type === "BUSY") busies.push(a);
+          if (a.startMs < cellEnd && a.endMs > cellStart) {
+            if (a.raw.type === "LEAVE") leaves.push(a.raw);
+            else if (a.raw.type === "BUSY") busies.push(a.raw);
           }
         }
         map.set(`${dayYmd}__${sh.key}`, { leaves, busies });
       }
     }
     return map;
-  }, [availabilities, selectedTeacherId, weekDays]);
+  }, [indexedAvailabilities, selectedTeacherId, weekDays]);
 
   // Gộp lịch từ cả 2 bảng (lich_ly_thuyet + lich_thuc_hanh) vào lưới tuần của Giáo viên đang chọn
   const gridMap = useMemo(() => {
     const map = new Map<string, GridCard[]>();
     if (!selectedTeacherId) return map;
 
-    for (const b of theorySchedules) {
+    for (const it of indexedTheory) {
+      const b = it.raw;
       if (b.status === "CANCELLED" || b.teacher.id !== selectedTeacherId) continue;
-      const dateYmd = ngayVietNam(b.startsAt);
-      if (!weekDaySet.has(dateYmd)) continue;
-      const s = gioPhutVietNam(b.startsAt);
-      const e = gioPhutVietNam(b.endsAt);
-      const shift = shiftOf(s.hour, s.minute);
-      const key = `${dateYmd}__${shift}`;
+      if (!weekDaySet.has(it.dateYmd)) continue;
+      const key = `${it.dateYmd}__${it.shift}`;
       const list = map.get(key) ?? [];
       list.push({
         key: `T-${b.id}`,
         scheduleId: b.id,
         sourceTable: "THEORY",
         kind: "THEORY",
-        dateYmd,
-        shift,
-        startMinutes: s.hour * 60 + s.minute,
-        timeRange: `${s.text}–${e.text}`,
+        dateYmd: it.dateYmd,
+        shift: it.shift,
+        startMinutes: it.start.hour * 60 + it.start.minute,
+        timeRange: `${it.start.text}–${it.end.text}`,
         title: b.class.code,
         subtitle: b.class.name,
         resourceLabel: b.room ?? (b.meetingUrl ? "Học Online" : "Chưa gán phòng"),
@@ -400,32 +740,27 @@ export function BangXepLichTrello({
       map.set(key, list);
     }
 
-    for (const s of practiceSchedules) {
+    for (const it of indexedPractice) {
+      const s = it.raw;
       if (s.status === "CANCELLED" || s.teacher.id !== selectedTeacherId) continue;
-      const dateYmd = ngayVietNam(s.startsAt);
-      if (!weekDaySet.has(dateYmd)) continue;
-      const st = gioPhutVietNam(s.startsAt);
-      const en = gioPhutVietNam(s.endsAt);
-      const shift = shiftOf(st.hour, st.minute);
-      const dat = isDatSchedule(s);
-      const night = Boolean(s.isNightSession) || (dat && laKhungGioChayDemIso(s.startsAt, s.endsAt));
-      const key = `${dateYmd}__${shift}`;
+      if (!weekDaySet.has(it.dateYmd)) continue;
+      const key = `${it.dateYmd}__${it.shift}`;
       const list = map.get(key) ?? [];
       list.push({
         key: `P-${s.id}`,
         scheduleId: s.id,
         sourceTable: "PRACTICE",
-        kind: dat ? "DAT" : "SA_HINH",
-        dateYmd,
-        shift,
-        startMinutes: st.hour * 60 + st.minute,
-        timeRange: `${st.text}–${en.text}`,
+        kind: it.isDat ? "DAT" : "SA_HINH",
+        dateYmd: it.dateYmd,
+        shift: it.shift,
+        startMinutes: it.start.hour * 60 + it.start.minute,
+        timeRange: `${it.start.text}–${it.end.text}`,
         title: s.enrollment.student.user.name,
         subtitle: s.enrollment.class?.code ?? `HV #${s.enrollment.id}`,
         resourceLabel: s.vehicle?.plate ?? "Chưa gán xe",
         meetingUrl: null,
         content: s.content,
-        isNightSession: night,
+        isNightSession: it.isNight,
         statusLabel: s.session ? "Đã ghi nhận buổi học" : tenTrangThaiLich[s.status],
         hasSession: Boolean(s.session),
       });
@@ -436,28 +771,50 @@ export function BangXepLichTrello({
       list.sort((a, b) => a.startMinutes - b.startMinutes);
     }
     return map;
-  }, [theorySchedules, practiceSchedules, selectedTeacherId, weekDaySet]);
+  }, [indexedTheory, indexedPractice, selectedTeacherId, weekDaySet]);
 
   // Danh sách thẻ Backlog đã lọc và sắp xếp ưu tiên theo yêu cầu
   const qNorm = useMemo(() => normalizeSearch(deferredSearchQuery), [deferredSearchQuery]);
 
+  const coursesWithSearch = useMemo(
+    () =>
+      activeCourses.map((c) => ({
+        item: c,
+        search: normalizeSearch(`${c.code} ${c.name} ${c.licenseClassCode} ${gearbox[c.transmission]}`),
+      })),
+    [activeCourses],
+  );
+
+  const studentsWithSearch = useMemo(
+    () =>
+      students.map((st) => ({
+        item: st,
+        search: normalizeSearch(
+          `${st.name} ${st.classCode} ${st.licenseClassCode} ${gearbox[st.transmission]} ${st.assignedTeacherName ?? ""}`,
+        ),
+      })),
+    [students],
+  );
+
   const theoryBacklog = useMemo(() => {
-    return activeCourses.filter((c) => {
-      if (selectedCourseId !== "ALL" && String(c.id) !== selectedCourseId) return false;
-      if (!qNorm) return true;
-      return normalizeSearch(`${c.code} ${c.name} ${c.licenseClassCode} ${gearbox[c.transmission]}`).includes(qNorm);
-    });
-  }, [activeCourses, selectedCourseId, qNorm]);
+    const out: ActiveCourseOption[] = [];
+    for (const { item: c, search } of coursesWithSearch) {
+      if (selectedCourseId !== "ALL" && String(c.id) !== selectedCourseId) continue;
+      if (qNorm && !search.includes(qNorm)) continue;
+      out.push(c);
+    }
+    return out;
+  }, [coursesWithSearch, selectedCourseId, qNorm]);
 
   const filteredStudents = useMemo(() => {
-    return students.filter((st) => {
-      if (selectedCourseId !== "ALL" && String(st.classId) !== selectedCourseId) return false;
-      if (!qNorm) return true;
-      return normalizeSearch(
-        `${st.name} ${st.classCode} ${st.licenseClassCode} ${gearbox[st.transmission]} ${st.assignedTeacherName ?? ""}`,
-      ).includes(qNorm);
-    });
-  }, [students, selectedCourseId, qNorm]);
+    const out: SmartStudentOption[] = [];
+    for (const { item: st, search } of studentsWithSearch) {
+      if (selectedCourseId !== "ALL" && String(st.classId) !== selectedCourseId) continue;
+      if (qNorm && !search.includes(qNorm)) continue;
+      out.push(st);
+    }
+    return out;
+  }, [studentsWithSearch, selectedCourseId, qNorm]);
 
   const saHinhBacklog = useMemo(() => {
     return [...filteredStudents].sort((a, b) => {
@@ -506,10 +863,45 @@ export function BangXepLichTrello({
   const courseById = useMemo(() => new Map(activeCourses.map((c) => [c.id, c])), [activeCourses]);
   const studentById = useMemo(() => new Map(students.map((s) => [s.enrollmentId, s])), [students]);
 
-  // Chạy API kiểm tra khả dụng 4 chiều thời gian thực mỗi khi mở modal hoặc đổi ngày/giờ
+  // Chạy API kiểm tra khả dụng 4 chiều thời gian thực (có AbortController + cache ngắn 15s chống giật/race condition)
   const runFourWayCheck = useCallback(
-    async (target: ModalDraft) => {
+    async (target: ModalDraft, forceFresh = false) => {
       if (!selectedTeacherId) return;
+      checkAbortRef.current?.abort();
+      if (!target.dateYmd || !target.startTime || !target.endTime || target.endTime <= target.startTime) {
+        setChecking(false);
+        setCheckError(null);
+        return;
+      }
+
+      const targetId = target.payload.kind === "THEORY" ? target.payload.courseId : target.payload.enrollmentId;
+      const cacheKey = `${target.payload.kind}:${targetId}:${target.dateYmd}:${target.startTime}:${target.endTime}`;
+      const cached = !forceFresh ? checkCacheRef.current.get(cacheKey) : undefined;
+      if (cached && Date.now() - cached.ts < 15_000) {
+        setChecking(false);
+        setCheckError(null);
+        setSaveError(null);
+        if (target.payload.kind === "THEORY" && cached.theory) {
+          setPracticeCheck(null);
+          setTheoryCheck(cached.theory);
+          const availNorm = cached.theory.availableRooms.map(normalizeRoomOption);
+          setSelectedRoom((prev) => (prev && availNorm.includes(prev) ? prev : availNorm[0] ?? ""));
+        } else if (target.payload.kind !== "THEORY" && cached.practice) {
+          setTheoryCheck(null);
+          setPracticeCheck(cached.practice);
+          setSelectedVehicleId((prev) =>
+            prev && cached.practice!.availableVehicles.some((v) => String(v.id) === prev)
+              ? prev
+              : cached.practice!.availableVehicles[0]
+                ? String(cached.practice!.availableVehicles[0].id)
+                : "",
+          );
+        }
+        return;
+      }
+
+      const controller = new AbortController();
+      checkAbortRef.current = controller;
       setChecking(true);
       setCheckError(null);
       setSaveError(null);
@@ -519,22 +911,29 @@ export function BangXepLichTrello({
 
       if (target.payload.kind === "THEORY") {
         setPracticeCheck(null);
-        const res = await call<TheoryWeekCheckResult>("admin/theory-schedules/check-week", {
-          classId: target.payload.courseId,
-          slots: [
-            {
-              label: `${formatDdMm(target.dateYmd)} (${target.startTime}–${target.endTime})`,
-              startsAt,
-              endsAt,
-            },
-          ],
-        });
+        const res = await call<TheoryWeekCheckResult>(
+          "admin/theory-schedules/check-week",
+          {
+            classId: target.payload.courseId,
+            slots: [
+              {
+                label: `${formatDdMm(target.dateYmd)} (${target.startTime}–${target.endTime})`,
+                startsAt,
+                endsAt,
+              },
+            ],
+          },
+          "POST",
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
         setChecking(false);
         if (res.error !== null) {
           setCheckError(res.error);
           setTheoryCheck(null);
           return;
         }
+        checkCacheRef.current.set(cacheKey, { ts: Date.now(), theory: res.data });
         setTheoryCheck(res.data);
         const firstAvailRoom = res.data.availableRooms[0] ? normalizeRoomOption(res.data.availableRooms[0]) : "";
         setSelectedRoom((prev) => {
@@ -544,18 +943,25 @@ export function BangXepLichTrello({
         });
       } else {
         setTheoryCheck(null);
-        const res = await call<PracticeAvailabilityCheckResult>("admin/practice/check", {
-          enrollmentId: target.payload.enrollmentId,
-          startsAt,
-          endsAt,
-          isDat: target.payload.kind === "DAT",
-        });
+        const res = await call<PracticeAvailabilityCheckResult>(
+          "admin/practice/check",
+          {
+            enrollmentId: target.payload.enrollmentId,
+            startsAt,
+            endsAt,
+            isDat: target.payload.kind === "DAT",
+          },
+          "POST",
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
         setChecking(false);
         if (res.error !== null) {
           setCheckError(res.error);
           setPracticeCheck(null);
           return;
         }
+        checkCacheRef.current.set(cacheKey, { ts: Date.now(), practice: res.data });
         setPracticeCheck(res.data);
         setSelectedVehicleId((prev) =>
           prev && res.data.availableVehicles.some((v) => String(v.id) === prev)
@@ -569,7 +975,24 @@ export function BangXepLichTrello({
     [selectedTeacherId],
   );
 
-  // Mở hộp thoại xác nhận khi thả thẻ vào ô hoặc bấm nút "+" trên thẻ
+  const closeDraftModal = useCallback(() => {
+    checkAbortRef.current?.abort();
+    setDraft(null);
+  }, []);
+
+  const updateDraftSlot = useCallback(
+    (patch: Partial<Pick<ModalDraft, "dateYmd" | "shift" | "startTime" | "endTime">>) => {
+      setDraft((prev) => {
+        if (!prev) return null;
+        const next = { ...prev, ...patch };
+        void runFourWayCheck(next);
+        return next;
+      });
+    },
+    [runFourWayCheck],
+  );
+
+  // Mở hộp thoại xác nhận khi thả thẻ vào ô hoặc bấm nút "+" trên thẻ (gọi kiểm tra ngay, không chờ effect/microtask)
   const openDraftModal = useCallback(
     (payload: DragPayload, dateYmd: string, shift: ShiftKey, allowChangeSlot: boolean) => {
       if (!selectedTeacherId) {
@@ -601,20 +1024,10 @@ export function BangXepLichTrello({
         const isNight = tinhPhutChayDem(sh.defaultStart, sh.defaultEnd) > 0;
         setNoteContent(isNight ? "Chạy DAT ban đêm (18:00–22:00)" : "Chạy DAT đường trường");
       }
+      void runFourWayCheck(nextDraft);
     },
-    [selectedTeacherId, courseById],
+    [selectedTeacherId, courseById, runFourWayCheck],
   );
-
-  useEffect(() => {
-    if (!draft) return;
-    let active = true;
-    queueMicrotask(() => {
-      if (active) void runFourWayCheck(draft);
-    });
-    return () => {
-      active = false;
-    };
-  }, [draft, runFourWayCheck]);
 
   // Tính toán trạng thái hợp lệ & cảnh báo cho Modal đang mở
   const modalValidation = useMemo(() => {
@@ -635,13 +1048,11 @@ export function BangXepLichTrello({
       blockErrors.push("Giờ kết thúc phải sau giờ bắt đầu.");
     }
 
-    // Kiểm tra LEAVE / BUSY trực tiếp với khoảng giờ đang chọn
+    // Kiểm tra LEAVE / BUSY trực tiếp với khoảng giờ đang chọn (dùng timestamp đã tiền xử lý)
     const startMs = Date.parse(ghepGioVietNam(draft.dateYmd, draft.startTime));
     const endMs = Date.parse(ghepGioVietNam(draft.dateYmd, draft.endTime));
-    for (const a of availabilities) {
+    for (const { raw: a, startMs: aStart, endMs: aEnd } of indexedAvailabilities) {
       if (a.teacher.id !== selectedTeacherId) continue;
-      const aStart = Date.parse(a.startsAt);
-      const aEnd = Date.parse(a.endsAt);
       if (aStart < endMs && aEnd > startMs) {
         if (a.type === "LEAVE") {
           blockErrors.push(
@@ -719,7 +1130,7 @@ export function BangXepLichTrello({
   }, [
     draft,
     selectedTeacherId,
-    availabilities,
+    indexedAvailabilities,
     theoryCheck,
     practiceCheck,
     selectedRoom,
@@ -740,21 +1151,30 @@ export function BangXepLichTrello({
     const endsAt = ghepGioVietNam(draft.dateYmd, draft.endTime);
 
     if (draft.payload.kind === "THEORY") {
-      const err = await send("admin/theory-schedules", {
-        classId: draft.payload.courseId,
-        teacherId: selectedTeacherId,
-        startsAt,
-        endsAt,
-        room: selectedRoom,
-        meetingUrl: layLinkPhongOnline(selectedRoom),
-        content: noteContent.trim() || "Học lý thuyết",
-      });
+      const err = await send<BuoiLyThuyet>(
+        "admin/theory-schedules",
+        {
+          classId: draft.payload.courseId,
+          teacherId: selectedTeacherId,
+          startsAt,
+          endsAt,
+          room: selectedRoom,
+          meetingUrl: layLinkPhongOnline(selectedRoom),
+          content: noteContent.trim() || "Học lý thuyết",
+        },
+        "POST",
+        (data) => {
+          if (data?.id) setTheoryList((prev) => [data, ...prev.filter((x) => x.id !== data.id)]);
+        },
+      );
       setSaving(false);
       if (err) {
         setSaveError(err);
-        void runFourWayCheck(draft);
+        checkCacheRef.current.clear();
+        void runFourWayCheck(draft, true);
         return;
       }
+      checkCacheRef.current.clear();
       const cls = courseById.get(draft.payload.courseId);
       setToast({
         type: "ok",
@@ -770,21 +1190,30 @@ export function BangXepLichTrello({
         finalContent = "Thực hành Sa hình (1 kèm 1)";
       }
 
-      const err = await send("admin/practice/schedules", {
-        enrollmentId: draft.payload.enrollmentId,
-        teacherId: selectedTeacherId,
-        vehicleId: Number(selectedVehicleId),
-        startsAt,
-        endsAt,
-        content: finalContent,
-        sessionType: draft.payload.kind === "DAT" ? "DAT" : "SA_HINH",
-      });
+      const err = await send<Schedule>(
+        "admin/practice/schedules",
+        {
+          enrollmentId: draft.payload.enrollmentId,
+          teacherId: selectedTeacherId,
+          vehicleId: Number(selectedVehicleId),
+          startsAt,
+          endsAt,
+          content: finalContent,
+          sessionType: draft.payload.kind === "DAT" ? "DAT" : "SA_HINH",
+        },
+        "POST",
+        (data) => {
+          if (data?.id) setPracticeList((prev) => [data, ...prev.filter((x) => x.id !== data.id)]);
+        },
+      );
       setSaving(false);
       if (err) {
         setSaveError(err);
-        void runFourWayCheck(draft);
+        checkCacheRef.current.clear();
+        void runFourWayCheck(draft, true);
         return;
       }
+      checkCacheRef.current.clear();
       const st = studentById.get(draft.payload.enrollmentId);
       setToast({
         type: "ok",
@@ -792,8 +1221,7 @@ export function BangXepLichTrello({
       });
     }
 
-    setDraft(null);
-    router.refresh();
+    closeDraftModal();
   }
 
   // Hủy lịch ngay trên thẻ ở lưới
@@ -811,12 +1239,21 @@ export function BangXepLichTrello({
       setCancelError(err);
       return;
     }
+    if (cancelTarget.sourceTable === "THEORY") {
+      setTheoryList((prev) =>
+        prev.map((x) => (x.id === cancelTarget.scheduleId ? { ...x, status: "CANCELLED" } : x)),
+      );
+    } else {
+      setPracticeList((prev) =>
+        prev.map((x) => (x.id === cancelTarget.scheduleId ? { ...x, status: "CANCELLED" } : x)),
+      );
+    }
+    checkCacheRef.current.clear();
     setToast({
       type: "ok",
       text: `Đã hủy lịch ${cancelTarget.title} (${formatDdMm(cancelTarget.dateYmd)} · ${cancelTarget.timeRange}).`,
     });
     setCancelTarget(null);
-    router.refresh();
   }
 
   const handlePublishTimetable = async () => {
@@ -840,11 +1277,11 @@ export function BangXepLichTrello({
           text: data?.message ?? "Không thể xác nhận lưu thời khóa biểu tuần này.",
         });
       } else {
+        phatTinHieuDongBo("admin/schedules/publish");
         setPublishResult({
           type: "ok",
           text: `Đã xác nhận lưu thời khóa biểu tuần ${data.weekLabel} (${data.total} buổi) — đã gửi thông báo và tải lịch lên phía Giáo viên & ${data.notifiedStudents} Học viên.`,
         });
-        router.refresh();
       }
     } catch {
       setPublishResult({ type: "err", text: "Không thể kết nối máy chủ khi phát hành thời khóa biểu." });
@@ -854,16 +1291,16 @@ export function BangXepLichTrello({
   };
 
   // Drag handlers (CHỈ kéo từ Backlog -> nhân bản)
-  const handleBacklogDragStart = (e: React.DragEvent, payload: DragPayload) => {
+  const handleBacklogDragStart = useCallback((e: React.DragEvent, payload: DragPayload) => {
     setDraggingPayload(payload);
     e.dataTransfer.effectAllowed = "copy";
     e.dataTransfer.setData("application/json", JSON.stringify(payload));
-  };
+  }, []);
 
-  const handleBacklogDragEnd = () => {
+  const handleBacklogDragEnd = useCallback(() => {
     setDraggingPayload(null);
     setDragOverCell(null);
-  };
+  }, []);
 
   const handleCellDragOver = (e: React.DragEvent, cellKey: string, isLocked: boolean) => {
     if (isLocked) {
@@ -900,7 +1337,7 @@ export function BangXepLichTrello({
   };
 
   // Tìm ngày + ca rảnh mặc định khi bấm nút "+" nhanh trên thẻ
-  const findFirstUnlockedSlot = (): { dateYmd: string; shift: ShiftKey } => {
+  const findFirstUnlockedSlot = useCallback((): { dateYmd: string; shift: ShiftKey } => {
     const startDay = weekDaySet.has(todayYmd) ? todayYmd : weekDays[0];
     const orderedDays = [startDay, ...weekDays.filter((d) => d !== startDay)];
     for (const d of orderedDays) {
@@ -910,7 +1347,7 @@ export function BangXepLichTrello({
       }
     }
     return { dateYmd: weekDays[0], shift: "MORNING" };
-  };
+  }, [weekDaySet, todayYmd, weekDays, cellAvailabilityMap]);
 
   const weekEndYmd = weekDays[6];
   const selectedTeacherTotal = selectedTeacherId ? teacherWeekCounts.get(selectedTeacherId) ?? 0 : 0;
@@ -1146,246 +1583,19 @@ export function BangXepLichTrello({
           </div>
 
           <div className="max-h-[680px] space-y-2.5 overflow-y-auto p-3">
-            {/* TAB 1: THẺ LÝ THUYẾT (XANH DƯƠNG) */}
-            {backlogTab === "THEORY" ? (
-              theoryBacklog.length > 0 ? (
-                theoryBacklog.map((c) => {
-                  const payload: DragPayload = { kind: "THEORY", courseId: c.id };
-                  const weekSessions = weeklyCountsByTarget.theoryByClass.get(c.id) ?? 0;
-                  return (
-                    <div
-                      key={c.id}
-                      draggable
-                      onDragStart={(e) => handleBacklogDragStart(e, payload)}
-                      onDragEnd={handleBacklogDragEnd}
-                      className="group cursor-grab rounded-xl border-2 border-sky-200 bg-sky-50/75 p-3 transition hover:border-sky-400 hover:shadow-sm active:cursor-grabbing"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex min-w-0 items-start gap-1.5">
-                          <GripVertical className="mt-0.5 size-4 shrink-0 text-sky-500" />
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="rounded bg-sky-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-                                {c.code}
-                              </span>
-                              <span className="text-[11px] font-bold text-sky-900">
-                                Hạng {c.licenseClassCode} · {gearbox[c.transmission]}
-                              </span>
-                            </div>
-                            <p className="mt-1 truncate text-xs font-bold text-slate-900">{c.name}</p>
-                            <p className="mt-0.5 text-[11px] text-slate-600">
-                              Khung khóa: {formatDdMmYyyy(c.startDate)} → {formatDdMmYyyy(c.endDate)}
-                            </p>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          title="Xếp nhanh buổi Lý thuyết cho khóa này"
-                          onClick={() => {
-                            const slot = findFirstUnlockedSlot();
-                            openDraftModal(payload, slot.dateYmd, slot.shift, true);
-                          }}
-                          className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-sky-600 text-white hover:bg-sky-700"
-                        >
-                          <Plus className="size-4" />
-                        </button>
-                      </div>
-                      <div className="mt-2 flex items-center justify-between border-t border-sky-200/70 pt-1.5 text-[11px]">
-                        <span className="font-semibold text-sky-800">
-                          {c.status === "IN_PROGRESS" ? "Đang đào tạo" : "Đang mở lớp"}
-                        </span>
-                        <span className="rounded-full bg-white px-2 py-0.5 font-bold text-sky-700 ring-1 ring-sky-200">
-                          {weekSessions} buổi tuần này
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })
-              ) : (
-                <p className="py-6 text-center text-xs text-slate-500">
-                  Không có khóa học đang hoạt động nào khớp bộ lọc.
-                </p>
-              )
-            ) : null}
-
-            {/* TAB 2: THẺ SA HÌNH (CAM) */}
-            {backlogTab === "SA_HINH" ? (
-              saHinhBacklog.length > 0 ? (
-                saHinhBacklog.map((st) => {
-                  const payload: DragPayload = { kind: "SA_HINH", enrollmentId: st.enrollmentId };
-                  const isMine = st.assignedTeacherId === selectedTeacherId;
-                  const lacking = st.saHinhHours < st.saHinhMinHours;
-                  const weekSessions = weeklyCountsByTarget.saHinhByEnroll.get(st.enrollmentId) ?? 0;
-                  return (
-                    <div
-                      key={st.enrollmentId}
-                      draggable
-                      onDragStart={(e) => handleBacklogDragStart(e, payload)}
-                      onDragEnd={handleBacklogDragEnd}
-                      className="group cursor-grab rounded-xl border-2 border-orange-200 bg-orange-50/70 p-3 transition hover:border-orange-400 hover:shadow-sm active:cursor-grabbing"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex min-w-0 items-start gap-1.5">
-                          <GripVertical className="mt-0.5 size-4 shrink-0 text-orange-500" />
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-extrabold text-slate-900">{st.name}</p>
-                            <p className="mt-0.5 text-[11px] text-slate-600">
-                              {st.classCode} · Hạng {st.licenseClassCode} ({gearbox[st.transmission]})
-                            </p>
-                            <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                              {isMine ? (
-                                <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
-                                  GV phụ trách
-                                </span>
-                              ) : st.assignedTeacherName ? (
-                                <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
-                                  GV: {st.assignedTeacherName}
-                                </span>
-                              ) : (
-                                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                                  Chưa phân công GV
-                                </span>
-                              )}
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                  lacking ? "bg-orange-600 text-white" : "bg-emerald-100 text-emerald-800"
-                                }`}
-                              >
-                                Sa hình: {st.saHinhHours.toFixed(1)}/{st.saHinhMinHours}h
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          title="Xếp nhanh buổi Sa hình cho học viên này"
-                          onClick={() => {
-                            const slot = findFirstUnlockedSlot();
-                            openDraftModal(payload, slot.dateYmd, slot.shift, true);
-                          }}
-                          className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-orange-600 text-white hover:bg-orange-700"
-                        >
-                          <Plus className="size-4" />
-                        </button>
-                      </div>
-                      <div className="mt-2 flex items-center justify-between border-t border-orange-200/70 pt-1.5 text-[11px]">
-                        <span className={lacking ? "font-bold text-orange-800" : "font-semibold text-emerald-700"}>
-                          {lacking
-                            ? `Thiếu ${(st.saHinhMinHours - st.saHinhHours).toFixed(1)} giờ`
-                            : "Đủ chỉ tiêu sa hình"}
-                        </span>
-                        <span className="rounded-full bg-white px-2 py-0.5 font-bold text-orange-700 ring-1 ring-orange-200">
-                          {weekSessions} buổi tuần này
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })
-              ) : (
-                <p className="py-6 text-center text-xs text-slate-500">
-                  Không có học viên đang học (đã đóng học phí) nào khớp bộ lọc.
-                </p>
-              )
-            ) : null}
-
-            {/* TAB 3: THẺ CHẠY DAT (TÍM) */}
-            {backlogTab === "DAT" ? (
-              datBacklog.length > 0 ? (
-                datBacklog.map((st) => {
-                  const payload: DragPayload = { kind: "DAT", enrollmentId: st.enrollmentId };
-                  const isMine = st.assignedTeacherId === selectedTeacherId;
-                  const lackingNight = st.datNightHours < st.datMinNightHours;
-                  const lackingKm = st.datKm < st.datMinKm;
-                  const weekSessions = weeklyCountsByTarget.datByEnroll.get(st.enrollmentId) ?? 0;
-                  return (
-                    <div
-                      key={st.enrollmentId}
-                      draggable
-                      onDragStart={(e) => handleBacklogDragStart(e, payload)}
-                      onDragEnd={handleBacklogDragEnd}
-                      className="group cursor-grab rounded-xl border-2 border-purple-200 bg-purple-50/70 p-3 transition hover:border-purple-400 hover:shadow-sm active:cursor-grabbing"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex min-w-0 items-start gap-1.5">
-                          <GripVertical className="mt-0.5 size-4 shrink-0 text-purple-500" />
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-extrabold text-slate-900">{st.name}</p>
-                            <p className="mt-0.5 text-[11px] text-slate-600">
-                              {st.classCode} · Hạng {st.licenseClassCode} ({gearbox[st.transmission]})
-                            </p>
-                            <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                              {isMine ? (
-                                <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
-                                  GV phụ trách
-                                </span>
-                              ) : null}
-                              <span
-                                className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                  lackingNight ? "bg-indigo-600 text-white" : "bg-emerald-100 text-emerald-800"
-                                }`}
-                              >
-                                <Moon className="size-2.5" />
-                                Đêm: {st.datNightHours.toFixed(1)}/{st.datMinNightHours}h
-                              </span>
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                  lackingKm ? "bg-purple-600 text-white" : "bg-emerald-100 text-emerald-800"
-                                }`}
-                              >
-                                {Math.round(st.datKm)}/{st.datMinKm} km
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          title="Xếp nhanh buổi Chạy DAT cho học viên này"
-                          onClick={() => {
-                            const slot = findFirstUnlockedSlot();
-                            // Nếu thiếu giờ đêm ưu tiên gợi ý Ca Tối
-                            const preferredShift: ShiftKey = lackingNight ? "EVENING" : slot.shift;
-                            const av = cellAvailabilityMap.get(`${slot.dateYmd}__${preferredShift}`);
-                            openDraftModal(
-                              payload,
-                              slot.dateYmd,
-                              av && av.leaves.length > 0 ? slot.shift : preferredShift,
-                              true,
-                            );
-                          }}
-                          className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-purple-600 text-white hover:bg-purple-700"
-                        >
-                          <Plus className="size-4" />
-                        </button>
-                      </div>
-                      <div className="mt-2 flex items-center justify-between border-t border-purple-200/70 pt-1.5 text-[11px]">
-                        <span
-                          className={
-                            lackingNight
-                              ? "font-bold text-indigo-700"
-                              : lackingKm
-                                ? "font-bold text-purple-800"
-                                : "font-semibold text-emerald-700"
-                          }
-                        >
-                          {lackingNight
-                            ? `Ưu tiên: thiếu ${(st.datMinNightHours - st.datNightHours).toFixed(1)}h đêm`
-                            : lackingKm
-                              ? `Thiếu ${Math.ceil(st.datMinKm - st.datKm)} km`
-                              : "Đủ định mức DAT"}
-                        </span>
-                        <span className="rounded-full bg-white px-2 py-0.5 font-bold text-purple-700 ring-1 ring-purple-200">
-                          {weekSessions} buổi tuần này
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })
-              ) : (
-                <p className="py-6 text-center text-xs text-slate-500">
-                  Không có học viên đang học (đã đóng học phí) nào khớp bộ lọc.
-                </p>
-              )
-            ) : null}
+            <BacklogCardList
+              backlogTab={backlogTab}
+              theoryBacklog={theoryBacklog}
+              saHinhBacklog={saHinhBacklog}
+              datBacklog={datBacklog}
+              weeklyCountsByTarget={weeklyCountsByTarget}
+              selectedTeacherId={selectedTeacherId}
+              cellAvailabilityMap={cellAvailabilityMap}
+              onDragStart={handleBacklogDragStart}
+              onDragEnd={handleBacklogDragEnd}
+              findFirstUnlockedSlot={findFirstUnlockedSlot}
+              onOpenDraft={openDraftModal}
+            />
           </div>
         </aside>
 
@@ -1698,7 +1908,7 @@ export function BangXepLichTrello({
               </div>
               <button
                 type="button"
-                onClick={() => setDraft(null)}
+                onClick={closeDraftModal}
                 className="cursor-pointer rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
                 aria-label="Đóng hộp thoại"
               >
@@ -1713,7 +1923,7 @@ export function BangXepLichTrello({
                   Ngày học
                   <select
                     value={draft.dateYmd}
-                    onChange={(e) => setDraft((prev) => (prev ? { ...prev, dateYmd: e.target.value } : null))}
+                    onChange={(e) => updateDraftSlot({ dateYmd: e.target.value })}
                     className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm font-normal"
                   >
                     {weekDays.map((d, idx) => (
@@ -1730,10 +1940,7 @@ export function BangXepLichTrello({
                     type="time"
                     required
                     value={draft.startTime}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setDraft((prev) => (prev ? { ...prev, startTime: val } : null));
-                    }}
+                    onChange={(e) => updateDraftSlot({ startTime: e.target.value })}
                     className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm font-normal"
                   />
                 </label>
@@ -1744,10 +1951,7 @@ export function BangXepLichTrello({
                     type="time"
                     required
                     value={draft.endTime}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setDraft((prev) => (prev ? { ...prev, endTime: val } : null));
-                    }}
+                    onChange={(e) => updateDraftSlot({ endTime: e.target.value })}
                     className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm font-normal"
                   />
                 </label>
@@ -1761,16 +1965,11 @@ export function BangXepLichTrello({
                       key={sh.key}
                       type="button"
                       onClick={() =>
-                        setDraft((prev) =>
-                          prev
-                            ? {
-                                ...prev,
-                                shift: sh.key,
-                                startTime: sh.defaultStart,
-                                endTime: sh.defaultEnd,
-                              }
-                            : null,
-                        )
+                        updateDraftSlot({
+                          shift: sh.key,
+                          startTime: sh.defaultStart,
+                          endTime: sh.defaultEnd,
+                        })
                       }
                       className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-bold ${
                         draft.shift === sh.key
@@ -1971,7 +2170,7 @@ export function BangXepLichTrello({
               <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
                 <button
                   type="button"
-                  onClick={() => setDraft(null)}
+                  onClick={closeDraftModal}
                   className="cursor-pointer rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
                 >
                   Đóng

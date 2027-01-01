@@ -20,8 +20,14 @@ async function xuLy(req: NextRequest, { params }: { params: Promise<{ path: stri
   const body = req.method === "GET" || req.method === "DELETE" ? undefined : await req.json().catch(() => ({}));
   try {
     const data = await chayRoute(await supabaseServer(), req.method, path.join("/"), req.nextUrl.searchParams, body);
-    // Nhân viên vừa lưu (bài viết, học phí, lớp, đề thi...): bỏ cache dữ liệu công khai ngay
-    if (req.method !== "GET" && /^(admin|admissions)$/.test(path[0])) revalidateTag("cong-khai", { expire: 0 });
+    // Nhân viên vừa lưu (bài viết, học phí, lớp, đề thi...): bỏ cache dữ liệu công khai ngay.
+    // Bỏ qua các API kiểm tra khả dụng và xếp lịch nội bộ để không hủy cache công khai vô ích.
+    const routePath = path.join("/");
+    const skipPublicRevalidate =
+      /^admin\/(practice\/(check|schedules)|theory-schedules)(\/|$)/.test(routePath);
+    if (req.method !== "GET" && /^(admin|admissions)$/.test(path[0]) && !skipPublicRevalidate) {
+      revalidateTag("cong-khai", { expire: 0 });
+    }
     return data === undefined ? new NextResponse(null, { status: 204 }) : NextResponse.json(data);
   } catch (e) {
     const loi = e instanceof LoiHttp ? e : new LoiHttp(500, "Lỗi máy chủ");

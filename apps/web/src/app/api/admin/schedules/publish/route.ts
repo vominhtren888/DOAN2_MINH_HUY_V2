@@ -101,42 +101,77 @@ export async function POST(req: Request) {
   const teacherUserId = Number(teacherRes.data.userId);
   const weekLabel = `${fmtDdMm(weekStart)} – ${fmtDdMm(weekEnd)}`;
 
-  // 1. Gửi thông báo cho Giáo viên
-  if (teacherUserId > 0) {
-    await auth.adminDb.rpc("gui_thong_bao_he_thong", {
-      p_actor_id: auth.actor.id,
-      p_user_id: teacherUserId,
-      p_title: `Thời khóa biểu tuần ${weekLabel} đã được xác nhận`,
-      p_body: `Admin đã xác nhận lưu thời khóa biểu dạy và học tuần ${weekLabel} gồm ${total} buổi (${theoryRows.length} Lý thuyết, ${practiceRows.length} Thực hành/Sa hình/DAT). Lịch đã được tải lên mục Thời khóa biểu của bạn.`,
-    });
-  }
+  const studentIds = [...studentUserIds];
+  const studentTitle = `Thời khóa biểu học tuần ${weekLabel} đã được cập nhật`.slice(0, 150);
+  const studentBody =
+    `Admin đã xác nhận lưu thời khóa biểu tuần ${weekLabel} (GV ${teacherName}). Lịch học mới đã được tải lên mục Lịch học của bạn.`.slice(
+      0,
+      5000,
+    );
 
-  // 2. Gửi thông báo cho từng Học viên có lịch trong tuần
-  for (const studentUserId of studentUserIds) {
-    await auth.adminDb.rpc("gui_thong_bao_he_thong", {
-      p_actor_id: auth.actor.id,
-      p_user_id: studentUserId,
-      p_title: `Thời khóa biểu học tuần ${weekLabel} đã được cập nhật`,
-      p_body: `Admin đã xác nhận lưu thời khóa biểu tuần ${weekLabel} (GV ${teacherName}). Lịch học mới đã được tải lên mục Lịch học của bạn.`,
-    });
-  }
+  // Gửi thông báo giáo viên, gửi hàng loạt cho học viên (1 thong_bao + 1 bulk insert), và ghi audit log song song
+  const notifyStudents = async () => {
+    if (studentIds.length === 0) return;
+    if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      const notifRes = await auth.adminDb
+        .from("thong_bao")
+        .insert({ title: studentTitle, body: studentBody, createdById: auth.actor.id })
+        .select("id")
+        .single();
+      if (!notifRes.error && notifRes.data?.id) {
+        const recRes = await auth.adminDb.from("nguoi_nhan_thong_bao").insert(
+          studentIds.map((userId) => ({
+            notificationId: notifRes.data.id,
+            userId,
+            emailStatus: "SKIPPED" as const,
+          })),
+        );
+        if (!recRes.error) return;
+      }
+    }
+    // Fallback nếu không có service role hoặc lỗi insert trực tiếp: chạy song song theo lô
+    const BATCH = 10;
+    for (let i = 0; i < studentIds.length; i += BATCH) {
+      await Promise.all(
+        studentIds.slice(i, i + BATCH).map((studentUserId) =>
+          auth.adminDb.rpc("gui_thong_bao_he_thong", {
+            p_actor_id: auth.actor.id,
+            p_user_id: studentUserId,
+            p_title: studentTitle,
+            p_body: studentBody,
+          }),
+        ),
+      );
+    }
+  };
 
-  await auth.adminDb.from("nhat_ky_thao_tac").insert({
-    actorId: auth.actor.id,
-    action: "PUBLISH_WEEKLY_SCHEDULE",
-    entity: "WeeklySchedule",
-    entityId: `${teacherId}:${weekStart}`,
-    ip: auth.actor.ip,
-    after: {
-      teacherId,
-      weekStart,
-      weekEnd,
-      total,
-      theoryCount: theoryRows.length,
-      practiceCount: practiceRows.length,
-      notifiedStudents: studentUserIds.size,
-    },
-  });
+  await Promise.all([
+    teacherUserId > 0
+      ? auth.adminDb.rpc("gui_thong_bao_he_thong", {
+          p_actor_id: auth.actor.id,
+          p_user_id: teacherUserId,
+          p_title: `Thời khóa biểu tuần ${weekLabel} đã được xác nhận`,
+          p_body: `Admin đã xác nhận lưu thời khóa biểu dạy và học tuần ${weekLabel} gồm ${total} buổi (${theoryRows.length} Lý thuyết, ${practiceRows.length} Thực hành/Sa hình/DAT). Lịch đã được tải lên mục Thời khóa biểu của bạn.`,
+        })
+      : Promise.resolve(),
+    notifyStudents(),
+    auth.adminDb.from("nhat_ky_thao_tac").insert({
+      actorId: auth.actor.id,
+      action: "PUBLISH_WEEKLY_SCHEDULE",
+      entity: "WeeklySchedule",
+      entityId: `${teacherId}:${weekStart}`,
+      ip: auth.actor.ip,
+      after: {
+        teacherId,
+        weekStart,
+        weekEnd,
+        total,
+        theoryCount: theoryRows.length,
+        practiceCount: practiceRows.length,
+        notifiedStudents: studentIds.length,
+      },
+    }),
+  ]);
 
   return NextResponse.json({
     ok: true,
@@ -144,6 +179,6 @@ export async function POST(req: Request) {
     total,
     theoryCount: theoryRows.length,
     practiceCount: practiceRows.length,
-    notifiedStudents: studentUserIds.size,
+    notifiedStudents: studentIds.length,
   });
 }

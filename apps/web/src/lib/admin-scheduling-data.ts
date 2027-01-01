@@ -35,25 +35,40 @@ export async function taiDuLieuXepLichBanTuDong(): Promise<{
   students: SmartStudentOption[];
 }> {
   const sb = await supabaseServer();
-  const [coursesRes, enrollRes, assignsRes, paidRes] = await Promise.all([
-    sb
-      .from("lop_hoc")
-      .select("id, code, name, licenseClassCode, transmission, status, startDate, endDate")
-      .order("startDate", { ascending: false }),
-    sb
-      .from("ghi_danh")
-      .select(
-        "id, classId, status, registrationId, ho_so_hoc_vien(nguoi_dung(name)), ho_so_dang_ky(fullName, feeSchedule, khoa_hoc(licenseClassCode, transmission))",
-      )
-      .eq("status", "STUDYING")
-      .not("classId", "is", null)
-      .order("id", { ascending: true }),
-    sb
-      .from("phan_cong_giao_vien")
-      .select("enrollmentId, teacherId, ho_so_giao_vien(nguoi_dung(name))")
-      .is("endedAt", null),
-    sb.from("giao_dich_thanh_toan").select("registrationId, amount").eq("status", "PAID"),
-  ]);
+  // Gom cả 8 truy vấn vào 1 vòng mạng song song duy nhất (bỏ wave chờ thứ 2)
+  const [coursesRes, enrollRes, assignsRes, paidRes, reqRes, datRes, practiceRes, extraRes] =
+    await Promise.all([
+      sb
+        .from("lop_hoc")
+        .select("id, code, name, licenseClassCode, transmission, status, startDate, endDate")
+        .order("startDate", { ascending: false }),
+      sb
+        .from("ghi_danh")
+        .select(
+          "id, classId, status, registrationId, ho_so_hoc_vien(nguoi_dung(name)), ho_so_dang_ky(fullName, feeSchedule, khoa_hoc(licenseClassCode, transmission))",
+        )
+        .eq("status", "STUDYING")
+        .not("classId", "is", null)
+        .order("id", { ascending: true }),
+      sb
+        .from("phan_cong_giao_vien")
+        .select("enrollmentId, teacherId, ho_so_giao_vien(nguoi_dung(name))")
+        .is("endedAt", null),
+      sb.from("giao_dich_thanh_toan").select("registrationId, amount").eq("status", "PAID"),
+      sb.from("dinh_muc_dat").select("licenseClassCode, transmission, minKm, requiresNight"),
+      sb
+        .from("phien_chay_dat")
+        .select("enrollmentId, distanceMeters, nightSeconds")
+        .eq("verification", "VERIFIED"),
+      sb
+        .from("buoi_thuc_hanh")
+        .select("scheduleId, startedAt, endedAt, content, lich_thuc_hanh!inner(enrollmentId, content)")
+        .eq("attendance", "PRESENT"),
+      sb
+        .from("dang_ky_tap_them")
+        .select("enrollmentId, hours, scheduleId")
+        .eq("status", "APPROVED"),
+    ]);
 
   type RawCourse = {
     id: number;
@@ -128,30 +143,10 @@ export async function taiDuLieuXepLichBanTuDong(): Promise<{
     },
   );
 
-  const eligibleIds = eligibleRaw.map((e) => Number(e.id));
-  if (eligibleIds.length === 0) {
+  if (eligibleRaw.length === 0) {
     return { activeCourses, inactiveCourseCount, students: [] };
   }
-
-  // Thay 84x N+1 RPC kiem_tra_dieu_kien_enrollment bằng 4 truy vấn gom nhóm song song (1 vòng mạng)
-  const [reqRes, datRes, practiceRes, extraRes] = await Promise.all([
-    sb.from("dinh_muc_dat").select("licenseClassCode, transmission, minKm, requiresNight"),
-    sb
-      .from("phien_chay_dat")
-      .select("enrollmentId, distanceMeters, nightSeconds")
-      .eq("verification", "VERIFIED")
-      .in("enrollmentId", eligibleIds),
-    sb
-      .from("buoi_thuc_hanh")
-      .select("scheduleId, startedAt, endedAt, content, lich_thuc_hanh!inner(enrollmentId, content)")
-      .eq("attendance", "PRESENT")
-      .in("lich_thuc_hanh.enrollmentId" as never, eligibleIds),
-    sb
-      .from("dang_ky_tap_them")
-      .select("enrollmentId, hours, scheduleId")
-      .eq("status", "APPROVED")
-      .in("enrollmentId", eligibleIds),
-  ]);
+  const eligibleIdSet = new Set(eligibleRaw.map((e) => Number(e.id)));
 
   const reqByKey = new Map<string, { minKm: number; requiresNight: boolean }>();
   for (const q of reqRes.data ?? []) {
@@ -165,6 +160,7 @@ export async function taiDuLieuXepLichBanTuDong(): Promise<{
   const datNightSecByEnroll = new Map<number, number>();
   for (const d of datRes.data ?? []) {
     const eid = Number(d.enrollmentId);
+    if (!eligibleIdSet.has(eid)) continue;
     datMetersByEnroll.set(eid, (datMetersByEnroll.get(eid) ?? 0) + Number(d.distanceMeters ?? 0));
     datNightSecByEnroll.set(eid, (datNightSecByEnroll.get(eid) ?? 0) + Number(d.nightSeconds ?? 0));
   }
@@ -182,6 +178,8 @@ export async function taiDuLieuXepLichBanTuDong(): Promise<{
   for (const ps of (practiceRes.data ?? []) as unknown as PracticeRow[]) {
     const sch = Array.isArray(ps.lich_thuc_hanh) ? ps.lich_thuc_hanh[0] : ps.lich_thuc_hanh;
     if (!sch) continue;
+    const eid = Number(sch.enrollmentId);
+    if (!eligibleIdSet.has(eid)) continue;
     if (ps.scheduleId != null) presentScheduleIds.add(Number(ps.scheduleId));
     const startMs = new Date(ps.startedAt).getTime();
     const endMs = new Date(ps.endedAt).getTime();
@@ -189,15 +187,15 @@ export async function taiDuLieuXepLichBanTuDong(): Promise<{
       const contentA = String(ps.content ?? "");
       const contentB = String(sch.content ?? "");
       if (SA_HINH_RE.test(contentA) || SA_HINH_RE.test(contentB)) {
-        const eid = Number(sch.enrollmentId);
         saHinhHoursByEnroll.set(eid, (saHinhHoursByEnroll.get(eid) ?? 0) + (endMs - startMs) / 3_600_000);
       }
     }
   }
 
   for (const b of extraRes.data ?? []) {
-    if (b.scheduleId != null && presentScheduleIds.has(Number(b.scheduleId))) continue;
     const eid = Number(b.enrollmentId);
+    if (!eligibleIdSet.has(eid)) continue;
+    if (b.scheduleId != null && presentScheduleIds.has(Number(b.scheduleId))) continue;
     saHinhHoursByEnroll.set(eid, (saHinhHoursByEnroll.get(eid) ?? 0) + Number(b.hours ?? 0));
   }
 

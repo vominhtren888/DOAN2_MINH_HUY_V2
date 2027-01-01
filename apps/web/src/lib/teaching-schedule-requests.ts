@@ -260,6 +260,20 @@ export type PracticeAvailabilityCheckResult = {
   canSave: boolean;
 };
 
+const VN_DATE_FMT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Ho_Chi_Minh",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+const VN_TIME_FMT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Ho_Chi_Minh",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
 /** Ghép ngày YYYY-MM-DD và giờ HH:mm theo múi giờ Việt Nam (+07:00) thành ISO chuẩn */
 export function ghepGioVietNam(dateStr: string, timeStr: string): string {
   const cleanTime = timeStr.length === 5 ? `${timeStr}:00` : timeStr;
@@ -269,23 +283,14 @@ export function ghepGioVietNam(dateStr: string, timeStr: string): string {
 /** Lấy chuỗi ngày YYYY-MM-DD theo múi giờ Việt Nam */
 export function ngayVietNam(d: Date | string): string {
   const dt = typeof d === "string" ? new Date(d) : d;
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(dt);
+  return VN_DATE_FMT.format(dt);
 }
 
 /** Lấy giờ và phút (0..23, 0..59) theo múi giờ Việt Nam */
 export function gioPhutVietNam(iso: string): { hour: number; minute: number; text: string } {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(new Date(iso));
-  const hour = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
+  const parts = VN_TIME_FMT.formatToParts(new Date(iso));
+  const rawHour = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
+  const hour = rawHour === 24 ? 0 : rawHour;
   const minute = Number(parts.find((p) => p.type === "minute")?.value ?? "0");
   return {
     hour,
