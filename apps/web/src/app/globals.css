@@ -10,6 +10,138 @@
   --color-go: #1b7a3d; /* xanh đèn giao thông: câu đúng, đạt */
 }
 
+/* Biến khung cổng nội bộ (mặc định giữ nguyên giao diện gốc Minh Huy) */
+:root {
+  --theme-accent: #ffc107;
+  --theme-sidebar-from: #0b3c59;
+  --theme-sidebar-to: #082f49;
+  --theme-sidebar-muted: #bae6fd;
+  --theme-sidebar-badge-bg: #fbbf24;
+  --theme-sidebar-badge-fg: #0c4a6e;
+}
+
+/* Ghi đè màu theo từng dịp lễ (hoạt động cả SSR :has() lẫn xem thử trực tiếp từ Admin) */
+:root:has([data-holiday="tet_duong_lich"]),
+:root[data-holiday-preview="tet_duong_lich"] {
+  --color-sign: #1d4ed8;
+  --color-navy: #172554;
+  --color-mist: #eff6ff;
+  --theme-accent: #fbbf24;
+  --theme-sidebar-from: #172554;
+  --theme-sidebar-to: #0f172a;
+  --theme-sidebar-muted: #fde68a;
+  --theme-sidebar-badge-bg: #fbbf24;
+  --theme-sidebar-badge-fg: #0f172a;
+}
+
+:root:has([data-holiday="tet_nguyen_dan"]),
+:root[data-holiday-preview="tet_nguyen_dan"] {
+  --color-sign: #a61c24;
+  --color-navy: #6b1016;
+  --color-mist: #fdf6ea;
+  --theme-accent: #e8b931;
+  --theme-sidebar-from: #6b1016;
+  --theme-sidebar-to: #4a0a0e;
+  --theme-sidebar-muted: #fde68a;
+  --theme-sidebar-badge-bg: #e8b931;
+  --theme-sidebar-badge-fg: #4a0a0e;
+}
+
+:root:has([data-holiday="valentine"]),
+:root[data-holiday-preview="valentine"] {
+  --color-sign: #be123c;
+  --color-navy: #881337;
+  --color-mist: #fff1f2;
+  --theme-accent: #fde68a;
+  --theme-sidebar-from: #881337;
+  --theme-sidebar-to: #4c0519;
+  --theme-sidebar-muted: #fecdd3;
+  --theme-sidebar-badge-bg: #fde68a;
+  --theme-sidebar-badge-fg: #4c0519;
+}
+
+:root:has([data-holiday="phu_nu_8_3"]),
+:root[data-holiday-preview="phu_nu_8_3"],
+:root:has([data-holiday="phu_nu_20_10"]),
+:root[data-holiday-preview="phu_nu_20_10"] {
+  --color-sign: #be185d;
+  --color-navy: #831843;
+  --color-mist: #fdf2f8;
+  --theme-accent: #fde68a;
+  --theme-sidebar-from: #831843;
+  --theme-sidebar-to: #500724;
+  --theme-sidebar-muted: #fbcfe8;
+  --theme-sidebar-badge-bg: #fde68a;
+  --theme-sidebar-badge-fg: #500724;
+}
+
+:root:has([data-holiday="gio_to"]),
+:root[data-holiday-preview="gio_to"] {
+  --color-sign: #854d0e;
+  --color-navy: #422006;
+  --color-mist: #fbf7ee;
+  --theme-accent: #f5c542;
+  --theme-sidebar-from: #422006;
+  --theme-sidebar-to: #2e1604;
+  --theme-sidebar-muted: #fde68a;
+  --theme-sidebar-badge-bg: #f5c542;
+  --theme-sidebar-badge-fg: #2e1604;
+}
+
+:root:has([data-holiday="dai_le_30_4"]),
+:root[data-holiday-preview="dai_le_30_4"],
+:root:has([data-holiday="quoc_khanh"]),
+:root[data-holiday-preview="quoc_khanh"] {
+  --color-sign: #b91c1c;
+  --color-navy: #7f1d1d;
+  --color-mist: #fef7f5;
+  --theme-accent: #facc15;
+  --theme-sidebar-from: #7f1d1d;
+  --theme-sidebar-to: #5c1111;
+  --theme-sidebar-muted: #fef08a;
+  --theme-sidebar-badge-bg: #facc15;
+  --theme-sidebar-badge-fg: #5c1111;
+}
+
+:root:has([data-holiday="trung_thu"]),
+:root[data-holiday-preview="trung_thu"] {
+  --color-sign: #263c6e;
+  --color-navy: #162344;
+  --color-mist: #f5f6fb;
+  --theme-accent: #f0b429;
+  --theme-sidebar-from: #162344;
+  --theme-sidebar-to: #0e172e;
+  --theme-sidebar-muted: #fde68a;
+  --theme-sidebar-badge-bg: #f0b429;
+  --theme-sidebar-badge-fg: #0e172e;
+}
+
+:root:has([data-holiday="nha_giao"]),
+:root[data-holiday-preview="nha_giao"] {
+  --color-sign: #0f766e;
+  --color-navy: #0d4a46;
+  --color-mist: #f0fdfa;
+  --theme-accent: #fbbf24;
+  --theme-sidebar-from: #0d4a46;
+  --theme-sidebar-to: #042f2e;
+  --theme-sidebar-muted: #99f6e4;
+  --theme-sidebar-badge-bg: #fbbf24;
+  --theme-sidebar-badge-fg: #042f2e;
+}
+
+:root:has([data-holiday="noel"]),
+:root[data-holiday-preview="noel"] {
+  --color-sign: #165b33;
+  --color-navy: #0f3a25;
+  --color-mist: #f1f7f4;
+  --theme-accent: #f0c14b;
+  --theme-sidebar-from: #0f3a25;
+  --theme-sidebar-to: #082517;
+  --theme-sidebar-muted: #bbf7d0;
+  --theme-sidebar-badge-bg: #f0c14b;
+  --theme-sidebar-badge-fg: #082517;
+}
+
 @theme inline {
   --font-sans: var(--font-be-vietnam), system-ui, sans-serif;
 }
@@ -127,8 +259,130 @@
   }
 }
 
+/* Chuyển động giao diện ngày lễ: thuần CSS GPU, tắt hẳn khi bật giảm chuyển động */
+@media (prefers-reduced-motion: no-preference) {
+  .mh-drift {
+    animation-name: mh-drift;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+  }
+
+  .mh-flyover-track {
+    animation: mh-fly-across 8s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  }
+
+  .mh-reindeer-bob {
+    animation: mh-reindeer-bob 0.65s ease-in-out infinite alternate;
+    transform-origin: center;
+  }
+
+  .mh-reindeer-bob-delay {
+    animation: mh-reindeer-bob 0.65s ease-in-out 0.28s infinite alternate;
+    transform-origin: center;
+  }
+
+  .mh-firework {
+    opacity: 0;
+    animation: mh-firework-burst 1.45s ease-out forwards;
+  }
+
+  .mh-intro-banner {
+    animation: mh-intro-pop 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+
+@keyframes mh-drift {
+  0% {
+    transform: translate3d(0, -16px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.78;
+  }
+  50% {
+    transform: translate3d(24px, 50vh, 0) rotate(180deg);
+  }
+  90% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(-18px, 104vh, 0) rotate(360deg);
+    opacity: 0;
+  }
+}
+
+@keyframes mh-fly-across {
+  0% {
+    transform: translate3d(-110%, 10px, 0);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  35% {
+    transform: translate3d(35vw, -8px, 0);
+  }
+  65% {
+    transform: translate3d(68vw, 14px, 0);
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(118vw, -6px, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes mh-reindeer-bob {
+  from {
+    translate: 0 3px;
+  }
+  to {
+    translate: 0 -6px;
+  }
+}
+
+@keyframes mh-firework-burst {
+  0% {
+    opacity: 0;
+    scale: 0.12;
+  }
+  18% {
+    opacity: 1;
+    scale: 1;
+  }
+  68% {
+    opacity: 0.9;
+    scale: 1.24;
+  }
+  100% {
+    opacity: 0;
+    scale: 1.42;
+  }
+}
+
+@keyframes mh-intro-pop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -18px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  .mh-drift,
+  .mh-flyover-track,
+  .mh-firework,
+  .mh-reindeer-bob,
+  .mh-reindeer-bob-delay {
+    animation: none;
   }
 }

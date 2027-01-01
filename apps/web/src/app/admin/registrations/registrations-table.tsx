@@ -105,7 +105,7 @@ export function DanhSachHoSoDangKy({ items }: { items: RegistrationListItem[] })
                   onClick={() => setTab(t.key)}
                   className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                     active
-                      ? "bg-[#0b3c59] text-white shadow-xs"
+                      ? "bg-navy text-white shadow-xs"
                       : "border border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-slate-100"
                   }`}
                 >
@@ -127,7 +127,7 @@ export function DanhSachHoSoDangKy({ items }: { items: RegistrationListItem[] })
             aria-label="Lọc theo hạng bằng"
             value={licenseFilter}
             onChange={(e) => setLicenseFilter(e.target.value as "ALL" | "B" | "C1")}
-            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:border-[#0279b8] focus:outline-none"
+            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:border-sign focus:outline-none"
           >
             <option value="ALL">Tất cả hạng</option>
             <option value="B">Hạng B</option>
@@ -141,7 +141,7 @@ export function DanhSachHoSoDangKy({ items }: { items: RegistrationListItem[] })
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Tìm mã, họ tên, SĐT..."
-              className="w-52 rounded-lg border border-slate-200 bg-white py-1.5 pr-3 pl-8 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#0279b8] focus:outline-none"
+              className="w-52 rounded-lg border border-slate-200 bg-white py-1.5 pr-3 pl-8 text-xs text-slate-800 placeholder:text-slate-400 focus:border-sign focus:outline-none"
             />
           </label>
         </div>
@@ -164,7 +164,7 @@ export function DanhSachHoSoDangKy({ items }: { items: RegistrationListItem[] })
               {filtered.map((r) => (
                 <tr key={r.id} className="hover:bg-slate-50/70">
                   <td className="px-3.5 py-2.5">
-                    <Link href={`/admin/registrations/${r.id}`} className="font-bold text-[#0279b8] underline">
+                    <Link href={`/admin/registrations/${r.id}`} className="font-bold text-sign underline">
                       {r.code}
                     </Link>
                   </td>

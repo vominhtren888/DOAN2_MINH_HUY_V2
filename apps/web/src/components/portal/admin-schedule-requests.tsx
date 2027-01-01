@@ -206,7 +206,7 @@ function TheDonDangKy({
             </span>
           </div>
 
-          <p className="text-sm font-bold text-[#0b3c59]">{slot(req.startsAt, req.endsAt)}</p>
+          <p className="text-sm font-bold text-navy">{slot(req.startsAt, req.endsAt)}</p>
 
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-700">
             <span className="inline-flex items-center gap-1">
@@ -256,7 +256,7 @@ function TheDonDangKy({
               type="button"
               disabled={checking}
               onClick={() => void handleCheck()}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0279b8] px-3.5 py-2 text-xs font-bold text-white shadow-2xs hover:opacity-95 disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-sign px-3.5 py-2 text-xs font-bold text-white shadow-2xs hover:opacity-95 disabled:opacity-60"
             >
               <SearchCheck className="size-4" aria-hidden="true" />
               {checking ? "Đang kiểm tra..." : checkResult ? "Kiểm tra lại điều kiện" : "Kiểm tra điều kiện"}
@@ -666,7 +666,7 @@ export function KhuVucDuyetDangKyLichDay({
         {compact ? (
           <Link
             href="/admin/schedule-requests"
-            className="text-xs font-bold text-[#0279b8] underline hover:opacity-80"
+            className="text-xs font-bold text-sign underline hover:opacity-80"
           >
             Xem tất cả đơn đăng ký ({requests.length}) →
           </Link>
@@ -688,7 +688,7 @@ export function KhuVucDuyetDangKyLichDay({
                   onClick={() => setFilter(k)}
                   className={`cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
                     filter === k
-                      ? "bg-[#0b3c59] text-white"
+                      ? "bg-navy text-white"
                       : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
                   }`}
                 >
@@ -819,7 +819,7 @@ export function LichSuDuyetDangKyLichDay({ requests }: { requests: TeachingSched
             type="button"
             onClick={() => setStatusFilter(k)}
             className={`cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-              statusFilter === k ? "bg-[#0b3c59] text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
+              statusFilter === k ? "bg-navy text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
             }`}
           >
             {label}

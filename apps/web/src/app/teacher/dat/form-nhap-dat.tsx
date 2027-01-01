@@ -8,7 +8,7 @@ import { input } from "@/components/portal/form";
 
 const select = `${input} min-h-11 font-normal`;
 const primaryBtn =
-  "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#0279b8] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-95 disabled:opacity-60";
+  "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-sign px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-95 disabled:opacity-60";
 
 const formatDec = (n: number) => Number(n.toFixed(1)).toLocaleString("vi-VN");
 
@@ -231,7 +231,7 @@ export function FormTeacherNhapDat({ enrollments }: { enrollments: TeacherDatOpt
       {open && selected ? (
         <section
           aria-label="Nhập thêm số liệu DAT cộng dồn"
-          className="mt-4 max-w-3xl rounded-xl border-2 border-[#0279b8]/30 bg-white p-5 shadow-sm sm:p-6"
+          className="mt-4 max-w-3xl rounded-xl border-2 border-sign/30 bg-white p-5 shadow-sm sm:p-6"
         >
           <div className="border-b border-slate-100 pb-3">
             <h2 className="text-lg font-extrabold text-navy">Nhập thêm (cộng dồn) số liệu DAT</h2>
@@ -271,7 +271,7 @@ export function FormTeacherNhapDat({ enrollments }: { enrollments: TeacherDatOpt
                   <dd className="flex flex-wrap items-center gap-2">
                     <span className="font-bold text-navy">{selected.packageLabel}</span>
                     {selected.minKm != null && selected.minHours != null ? (
-                      <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-bold text-[#0b3c59]">
+                      <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-bold text-navy">
                         Yêu cầu {formatDec(selected.minKm)} km | {formatDec(selected.minHours)} giờ
                         {selected.requiresNight ? ` | ${formatDec(selected.minNightHours || 2)} giờ đêm` : ""}
                       </span>
@@ -297,7 +297,7 @@ export function FormTeacherNhapDat({ enrollments }: { enrollments: TeacherDatOpt
 
             {/* CỤM 2: CÁC Ô NHẬP SỐ LIỆU LŨY KẾ */}
             <fieldset className="rounded-xl border border-slate-200 bg-white p-4">
-              <legend className="flex items-center gap-1.5 px-1.5 text-xs font-extrabold uppercase tracking-wide text-[#0279b8]">
+              <legend className="flex items-center gap-1.5 px-1.5 text-xs font-extrabold uppercase tracking-wide text-sign">
                 <ClipboardCheck className="size-3.5" aria-hidden="true" />
                 Cụm 2: Số liệu chạy thêm (cộng dồn vào hiện có)
               </legend>
@@ -487,7 +487,7 @@ export function FormTeacherNhapDat({ enrollments }: { enrollments: TeacherDatOpt
                         </span>
                       )}
                       {schoolApproved ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-bold text-[#0b3c59]">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-bold text-navy">
                           <ShieldCheck className="size-3" aria-hidden="true" />
                           Trường đã duyệt
                         </span>

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Be_Vietnam_Pro } from "next/font/google";
+import { Suspense } from "react";
+import { LopGiaoDienLe } from "@/components/holiday/holiday-theme-server";
 import "./globals.css";
 
 const font = Be_Vietnam_Pro({
@@ -20,6 +22,9 @@ export default function BoCucGoc({ children }: LayoutProps<"/">) {
   return (
     <html lang="vi" className={`${font.variable} antialiased`} suppressHydrationWarning>
       <body className="flex min-h-screen flex-col font-sans">
+        <Suspense fallback={null}>
+          <LopGiaoDienLe />
+        </Suspense>
         {children}
       </body>
     </html>

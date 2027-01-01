@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { Field, Form } from "@/components/portal/form";
+import { HOLIDAY_LOGIN_FLAG } from "@/components/holiday/holiday-theme-layer";
 import { Turnstile } from "@/components/turnstile";
 import { trangChuCua, type User } from "@/lib/roles";
 import { send } from "@/lib/send";
@@ -31,6 +32,11 @@ export function FormDangNhap() {
             : user.role === "TEACHER"
               ? "/teacher/dashboard"
               : trangChuCua(user.role);
+        try {
+          sessionStorage.setItem(HOLIDAY_LOGIN_FLAG, "1");
+        } catch {
+          // ignore
+        }
         router.replace(nextUrl);
         return null;
       }}

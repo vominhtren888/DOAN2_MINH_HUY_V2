@@ -342,7 +342,7 @@ export function PhanCongClient({
                 type="button"
                 disabled={bulkBusy}
                 onClick={handleAssignCourseTeacher}
-                className="cursor-pointer rounded-lg bg-[#0279b8] px-3.5 py-2 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50"
+                className="cursor-pointer rounded-lg bg-sign px-3.5 py-2 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50"
               >
                 {bulkBusy
                   ? "Đang phân công..."

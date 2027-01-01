@@ -337,7 +337,7 @@ export function TienDoDatCoTimKiem({
                         <button
                           type="button"
                           onClick={() => setSelectedId(h.enrollmentId)}
-                          className="cursor-pointer rounded border border-sky-200 bg-sky-50 px-2 py-1 text-[11px] font-bold text-[#0279b8] hover:bg-sky-100"
+                          className="cursor-pointer rounded border border-sky-200 bg-sky-50 px-2 py-1 text-[11px] font-bold text-sign hover:bg-sky-100"
                         >
                           Xem
                         </button>
@@ -393,7 +393,7 @@ export function TienDoDatCoTimKiem({
               onClick={() => setSelectedCohortKey("ALL")}
               className={`cursor-pointer rounded-full px-3 py-1 text-xs font-bold transition ${
                 selectedCohortKey === "ALL"
-                  ? "bg-[#0279b8] text-white shadow-2xs"
+                  ? "bg-sign text-white shadow-2xs"
                   : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
               }`}
             >
@@ -406,7 +406,7 @@ export function TienDoDatCoTimKiem({
                 onClick={() => setSelectedCohortKey(c.key)}
                 className={`cursor-pointer rounded-full px-3 py-1 text-xs font-bold transition ${
                   selectedCohortKey === c.key
-                    ? "bg-[#0279b8] text-white shadow-2xs"
+                    ? "bg-sign text-white shadow-2xs"
                     : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                 }`}
               >
@@ -446,7 +446,7 @@ export function TienDoDatCoTimKiem({
                   <div key={group.info.key} className="space-y-3 rounded-2xl border border-slate-200/90 bg-slate-50/70 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5">
                       <div className="flex items-center gap-2">
-                        <span className="inline-flex size-7 items-center justify-center rounded-lg bg-[#0b3c59] text-white">
+                        <span className="inline-flex size-7 items-center justify-center rounded-lg bg-navy text-white">
                           <Layers className="size-3.5" aria-hidden="true" />
                         </span>
                         <h3 className="text-base font-extrabold text-slate-900">{group.info.label}</h3>
@@ -580,7 +580,7 @@ export function TienDoDatCoTimKiem({
                 {studentHrefPrefix ? (
                   <Link
                     href={`${studentHrefPrefix}/${selectedDetail.id}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-bold text-[#0279b8] hover:bg-sky-100"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sign hover:bg-sky-100"
                   >
                     Hồ sơ học viên
                     <ExternalLink className="size-3.5" aria-hidden="true" />

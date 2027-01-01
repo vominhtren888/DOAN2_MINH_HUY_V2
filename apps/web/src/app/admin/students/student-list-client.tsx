@@ -505,7 +505,7 @@ export function DanhSachHocVienTheoKhoa({
             onClick={() => setOnlyResetWaiting((v) => !v)}
             className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-bold ${
               onlyResetWaiting
-                ? "border-[#0279b8] bg-[#0279b8] text-white"
+                ? "border-sign bg-sign text-white"
                 : pendingResetRequests.length > 0
                   ? "border-sky-300 bg-sky-50 text-sky-900 hover:bg-sky-100"
                   : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -531,7 +531,7 @@ export function DanhSachHocVienTheoKhoa({
           <button
             type="button"
             onClick={() => setShowCreate((v) => !v)}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0279b8] px-4 py-2 text-sm font-bold text-white hover:opacity-95"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-sign px-4 py-2 text-sm font-bold text-white hover:opacity-95"
           >
             <Plus className="size-4" aria-hidden="true" />
             {showCreate ? "Đóng form thêm" : "Thêm học viên / Nhập Excel"}
@@ -553,8 +553,8 @@ export function DanhSachHocVienTheoKhoa({
       {pendingResetRequests.length > 0 ? (
         <section className="rounded-xl border-2 border-sky-300 bg-sky-50/70 p-4 shadow-sm print:hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-200 pb-2">
-            <h2 className="flex items-center gap-2 text-sm font-extrabold text-[#0b3c59]">
-              <KeyRound className="size-4 text-[#0279b8]" aria-hidden="true" />
+            <h2 className="flex items-center gap-2 text-sm font-extrabold text-navy">
+              <KeyRound className="size-4 text-sign" aria-hidden="true" />
               Yêu cầu xin cấp lại mật khẩu từ học viên ({pendingResetRequests.length})
             </h2>
           </div>
@@ -583,7 +583,7 @@ export function DanhSachHocVienTheoKhoa({
                       <button
                         type="button"
                         onClick={() => openResetPassword(st)}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0279b8] px-3 py-1.5 text-xs font-bold text-white hover:opacity-95"
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-sign px-3 py-1.5 text-xs font-bold text-white hover:opacity-95"
                       >
                         <KeyRound className="size-3.5" aria-hidden="true" />
                         Cấp lại ngay
@@ -648,10 +648,10 @@ export function DanhSachHocVienTheoKhoa({
       {resetting ? (() => {
         const pendingReq = resetRequestByUserId.get(resetting.userId);
         return (
-          <form onSubmit={saveResetPassword} className="rounded-xl border-2 border-[#0279b8] bg-sky-50/50 p-5 shadow-sm print:hidden">
+          <form onSubmit={saveResetPassword} className="rounded-xl border-2 border-sign bg-sky-50/50 p-5 shadow-sm print:hidden">
             <div className="flex items-center justify-between gap-2 border-b border-sky-200 pb-2">
-              <h3 className="flex items-center gap-2 text-base font-extrabold text-[#0b3c59]">
-                <KeyRound className="size-4 text-[#0279b8]" aria-hidden="true" />
+              <h3 className="flex items-center gap-2 text-base font-extrabold text-navy">
+                <KeyRound className="size-4 text-sign" aria-hidden="true" />
                 Cấp lại mật khẩu tài khoản — {resetting.name}
               </h3>
               <button type="button" onClick={() => setResetting(null)} className="cursor-pointer rounded p-1 text-slate-500 hover:bg-white">
@@ -689,7 +689,7 @@ export function DanhSachHocVienTheoKhoa({
                 <button
                   type="submit"
                   disabled={busy}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0279b8] px-4 py-2 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-sign px-4 py-2 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50"
                 >
                   <KeyRound className="size-3.5" aria-hidden="true" />
                   {busy ? "Đang cấp lại..." : "Cấp lại mật khẩu mặc định"}
@@ -777,7 +777,7 @@ export function DanhSachHocVienTheoKhoa({
                       type="button"
                       disabled={busy || !retakeCourseId}
                       onClick={saveRetakeCourse}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0279b8] px-4 py-2 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-sign px-4 py-2 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50"
                     >
                       <CalendarClock className="size-3.5" aria-hidden="true" />
                       {busy ? "Đang ghép..." : "Thêm vào khóa mới (Chỉ thi chung)"}
@@ -795,7 +795,7 @@ export function DanhSachHocVienTheoKhoa({
               ) : (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                   <span>Chưa có khóa mới phù hợp hạng &amp; hộp số. Mở khóa mới trước để ghép học viên vào.</span>
-                  <Link href="/admin/courses" className="rounded-lg bg-[#0279b8] px-3 py-1.5 font-bold text-white hover:opacity-95">
+                  <Link href="/admin/courses" className="rounded-lg bg-sign px-3 py-1.5 font-bold text-white hover:opacity-95">
                     Mở khóa mới →
                   </Link>
                 </div>
@@ -844,9 +844,9 @@ export function DanhSachHocVienTheoKhoa({
 
       {/* Form sửa học viên */}
       {editing ? (
-        <form onSubmit={saveEdit} className="rounded-xl border-2 border-[#0279b8] bg-sky-50/40 p-5 shadow-sm print:hidden">
+        <form onSubmit={saveEdit} className="rounded-xl border-2 border-sign bg-sky-50/40 p-5 shadow-sm print:hidden">
           <div className="flex items-center justify-between gap-2 border-b border-sky-200 pb-2">
-            <h3 className="text-base font-extrabold text-[#0b3c59]">
+            <h3 className="text-base font-extrabold text-navy">
               Chỉnh sửa học viên #{editing.id} — {editing.email}
             </h3>
             <button type="button" onClick={() => setEditing(null)} className="cursor-pointer rounded p-1 text-slate-500 hover:bg-white">
@@ -919,7 +919,7 @@ export function DanhSachHocVienTheoKhoa({
               <button
                 type="submit"
                 disabled={busy}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0279b8] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-sign px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
               >
                 <Save className="size-3.5" aria-hidden="true" />
                 {busy ? "Đang lưu..." : "Lưu thay đổi"}

@@ -51,7 +51,7 @@ export default async function TrangLichHocVien({
           </Link>
           <Link
             href="/student/extra-practice"
-            className="inline-flex min-h-10 items-center rounded-lg bg-[#0279b8] px-4 py-2 text-xs font-bold text-white hover:opacity-95"
+            className="inline-flex min-h-10 items-center rounded-lg bg-sign px-4 py-2 text-xs font-bold text-white hover:opacity-95"
           >
             + Đăng ký thêm giờ sa hình
           </Link>

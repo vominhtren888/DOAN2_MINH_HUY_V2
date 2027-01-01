@@ -274,7 +274,7 @@ export function LuoiThoiKhoaBieuTuan({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h2 id="tieu-de-tkb-tuan" className="flex items-center gap-2 text-lg font-extrabold text-slate-900">
-              <Calendar className="size-5 text-[#0279b8]" aria-hidden="true" />
+              <Calendar className="size-5 text-sign" aria-hidden="true" />
               Thời khóa biểu tuần
             </h2>
             <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700">
@@ -313,7 +313,7 @@ export function LuoiThoiKhoaBieuTuan({
             <button
               type="button"
               onClick={() => setWeekMonday(defaultMonday)}
-              className="cursor-pointer rounded-md px-3 py-1.5 text-xs font-bold text-[#0279b8] hover:bg-white hover:shadow-xs"
+              className="cursor-pointer rounded-md px-3 py-1.5 text-xs font-bold text-sign hover:bg-white hover:shadow-xs"
             >
               Tuần này
             </button>
@@ -363,7 +363,7 @@ export function LuoiThoiKhoaBieuTuan({
                     d.isFocused
                       ? "bg-amber-50 text-amber-950 ring-2 ring-inset ring-amber-400"
                       : d.isToday
-                        ? "bg-sky-50 text-[#0b3c59]"
+                        ? "bg-sky-50 text-navy"
                         : "bg-slate-50/90 text-slate-700"
                   }`}
                 >
@@ -373,7 +373,7 @@ export function LuoiThoiKhoaBieuTuan({
                       d.isFocused
                         ? "bg-amber-500 text-white"
                         : d.isToday
-                          ? "bg-[#0279b8] text-white"
+                          ? "bg-sign text-white"
                           : "text-slate-500"
                     }`}
                   >

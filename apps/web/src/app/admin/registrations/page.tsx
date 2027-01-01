@@ -28,7 +28,7 @@ export default async function TrangHoSoDangKy() {
         </div>
         <Link
           href="/admin/students"
-          className="rounded-lg bg-[#0b3c59] px-4 py-2 text-xs font-bold text-white hover:opacity-95"
+          className="rounded-lg bg-navy px-4 py-2 text-xs font-bold text-white hover:opacity-95"
         >
           Tạo học viên trực tiếp →
         </Link>

@@ -297,7 +297,7 @@ export function BangTienDoDat({
                     <button
                       type="button"
                       onClick={() => onSelectDetail(r.id)}
-                      className="cursor-pointer text-left text-slate-900 underline-offset-2 hover:text-[#0279b8] hover:underline"
+                      className="cursor-pointer text-left text-slate-900 underline-offset-2 hover:text-sign hover:underline"
                     >
                       {r.student.user.name}
                     </button>
@@ -331,7 +331,7 @@ export function BangTienDoDat({
                     <button
                       type="button"
                       onClick={() => onSelectDetail(r.id)}
-                      className="cursor-pointer rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-bold text-[#0279b8] hover:bg-sky-100"
+                      className="cursor-pointer rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-bold text-sign hover:bg-sky-100"
                     >
                       Xem chi tiết
                     </button>

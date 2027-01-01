@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { getSiteInfo, telHref } from "@/lib/api";
+import { HOLIDAY_THEMES, resolveActiveHoliday } from "@/lib/holiday-theme";
+import { NutXemLaiHieuUng } from "./holiday/holiday-replay-button";
 import { wrap, zaloHref } from "./ui";
 
 type Muc = { href: string; label: string; con?: [string, string][] };
@@ -33,14 +35,28 @@ const NAV: Muc[] = [
 
 export async function ThanhTren() {
   const info = await getSiteInfo();
+  const holiday = resolveActiveHoliday(info);
   return (
-    <div className="bg-sign text-sm text-white">
-      <div className={`${wrap} flex flex-wrap justify-between gap-x-6 gap-y-1 py-2`}>
-        <span className="font-semibold">{info.working_hours}</span>
-        <span>{info.address}</span>
-        {info.email ? <a href={`mailto:${info.email}`} className="hover:underline">{info.email}</a> : null}
+    <>
+      {holiday.activeTheme !== "default" && holiday.greeting ? (
+        <div
+          className="border-b border-white/15 text-xs text-white print:hidden"
+          style={{ backgroundColor: HOLIDAY_THEMES[holiday.activeTheme].colors.dark }}
+        >
+          <div className={`${wrap} flex flex-wrap items-center justify-between gap-2 py-1.5`}>
+            <p className="font-semibold text-[var(--theme-accent)]">{holiday.greeting}</p>
+            <NutXemLaiHieuUng theme={holiday.activeTheme} label="Xem hiệu ứng" />
+          </div>
+        </div>
+      ) : null}
+      <div className="bg-sign text-sm text-white">
+        <div className={`${wrap} flex flex-wrap justify-between gap-x-6 gap-y-1 py-2`}>
+          <span className="font-semibold">{info.working_hours}</span>
+          <span>{info.address}</span>
+          {info.email ? <a href={`mailto:${info.email}`} className="hover:underline">{info.email}</a> : null}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 

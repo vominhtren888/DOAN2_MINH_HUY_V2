@@ -235,7 +235,7 @@ export function BaoCaoTaiChinhClient({ groups }: { groups: CourseRevenueGroup[] 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="flex items-center gap-2 text-lg font-extrabold text-slate-900">
-              <Wallet className="size-5 text-[#0279b8]" aria-hidden="true" />
+              <Wallet className="size-5 text-sign" aria-hidden="true" />
               Bảng tổng hợp doanh thu theo từng khóa học
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
@@ -274,7 +274,7 @@ export function BaoCaoTaiChinhClient({ groups }: { groups: CourseRevenueGroup[] 
                     className={`cursor-pointer transition-colors ${active ? "bg-sky-50/80" : "hover:bg-slate-50/80"}`}
                   >
                     <td className="px-3.5 py-2.5">
-                      <p className="font-bold text-[#0b3c59]">{g.code}</p>
+                      <p className="font-bold text-navy">{g.code}</p>
                       <p className="text-xs text-slate-500">{g.name}</p>
                     </td>
                     <td className="px-3.5 py-2.5 text-xs font-bold text-slate-700">{g.licenseClassCode || "—"}</td>
@@ -341,7 +341,7 @@ export function BaoCaoTaiChinhClient({ groups }: { groups: CourseRevenueGroup[] 
               type="button"
               onClick={() => setOnlyTab(val)}
               className={`cursor-pointer rounded-full px-3 py-1.5 text-xs font-bold ${
-                onlyTab === val ? "bg-[#0b3c59] text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                onlyTab === val ? "bg-navy text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
               }`}
             >
               {label}
@@ -442,7 +442,7 @@ export function BaoCaoTaiChinhClient({ groups }: { groups: CourseRevenueGroup[] 
                             <div className="inline-flex items-center gap-3">
                               <Link
                                 href={`/admin/payments/receipts/${s.latestPayment.id}`}
-                                className="font-semibold text-[#0279b8] underline"
+                                className="font-semibold text-sign underline"
                               >
                                 Xem biên nhận
                               </Link>

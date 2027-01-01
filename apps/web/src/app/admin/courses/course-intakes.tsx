@@ -33,7 +33,7 @@ export function FormMoKhoa() {
   return (
     <details className="mt-4 max-w-2xl rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm">
       <summary className="flex cursor-pointer items-center gap-2 font-semibold text-slate-900">
-        <CalendarPlus className="size-4 text-[#0279b8]" aria-hidden="true" />
+        <CalendarPlus className="size-4 text-sign" aria-hidden="true" />
         Mở khóa mới theo tháng / đợt
       </summary>
       <div className="mt-4">

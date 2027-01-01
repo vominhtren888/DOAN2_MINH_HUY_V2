@@ -169,7 +169,7 @@ export function DuyetDatLich({ b }: { b: DatLichQuanTri }) {
             type="button"
             disabled={checking || pending}
             onClick={() => void handleCheck()}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0279b8] px-3.5 py-2 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-sign px-3.5 py-2 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50"
           >
             <SearchCheck className="size-4" />
             {checking ? "Đang kiểm tra..." : checkData ? "Kiểm tra lại điều kiện" : "Kiểm tra điều kiện"}

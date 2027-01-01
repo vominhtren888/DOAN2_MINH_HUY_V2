@@ -271,7 +271,7 @@ export function QuanLyGiaoVienClient({ rows }: { rows: TeacherAdminRow[] }) {
         <button
           type="button"
           onClick={() => setShowAdd((v) => !v)}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0279b8] px-4 py-2 text-sm font-bold text-white hover:opacity-95"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-sign px-4 py-2 text-sm font-bold text-white hover:opacity-95"
         >
           <Plus className="size-4" aria-hidden="true" />
           {showAdd ? "Đóng form thêm" : "Thêm giáo viên mới"}
@@ -280,7 +280,7 @@ export function QuanLyGiaoVienClient({ rows }: { rows: TeacherAdminRow[] }) {
 
       {showAdd ? (
         <form onSubmit={handleAdd} className="rounded-xl border border-sky-200 bg-sky-50/40 p-5 shadow-sm">
-          <h2 className="text-base font-extrabold text-[#0b3c59]">Thêm giáo viên mới</h2>
+          <h2 className="text-base font-extrabold text-navy">Thêm giáo viên mới</h2>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="block text-xs font-bold text-slate-700">
               Họ và tên <span className="text-red-600">*</span>
@@ -329,7 +329,7 @@ export function QuanLyGiaoVienClient({ rows }: { rows: TeacherAdminRow[] }) {
           <button
             type="submit"
             disabled={busy}
-            className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0279b8] px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+            className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-sign px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
           >
             <UserPlus className="size-4" aria-hidden="true" />
             {busy ? "Đang thêm..." : "Lưu giáo viên"}
@@ -338,9 +338,9 @@ export function QuanLyGiaoVienClient({ rows }: { rows: TeacherAdminRow[] }) {
       ) : null}
 
       {editing ? (
-        <form onSubmit={handleEdit} className="rounded-xl border-2 border-[#0279b8] bg-sky-50/40 p-5 shadow-sm">
+        <form onSubmit={handleEdit} className="rounded-xl border-2 border-sign bg-sky-50/40 p-5 shadow-sm">
           <div className="flex items-center justify-between border-b border-sky-200 pb-2">
-            <h3 className="text-base font-extrabold text-[#0b3c59]">Sửa giáo viên — {editing.email}</h3>
+            <h3 className="text-base font-extrabold text-navy">Sửa giáo viên — {editing.email}</h3>
             <button type="button" onClick={() => setEditing(null)} className="cursor-pointer rounded p-1 text-slate-500">
               <X className="size-4" aria-hidden="true" />
             </button>
@@ -382,7 +382,7 @@ export function QuanLyGiaoVienClient({ rows }: { rows: TeacherAdminRow[] }) {
               <button
                 type="submit"
                 disabled={busy}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0279b8] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-sign px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
               >
                 <Save className="size-3.5" aria-hidden="true" />
                 Lưu thay đổi
@@ -466,7 +466,7 @@ export function QuanLyGiaoVienClient({ rows }: { rows: TeacherAdminRow[] }) {
                         <button
                           type="button"
                           onClick={() => openCourseDetail(t)}
-                          className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-bold text-[#0279b8] hover:underline"
+                          className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-bold text-sign hover:underline"
                         >
                           <BookOpen className="size-3" aria-hidden="true" />
                           Xem chi tiết {t.courses.length} khóa &amp; học viên
@@ -488,7 +488,7 @@ export function QuanLyGiaoVienClient({ rows }: { rows: TeacherAdminRow[] }) {
                       {t.isActive ? "Hoạt động" : "Đã xóa / Khóa"}
                     </span>
                   </td>
-                  <td className="px-4 py-3 font-bold text-[#0b3c59]">{t.activeStudents} HV</td>
+                  <td className="px-4 py-3 font-bold text-navy">{t.activeStudents} HV</td>
                   <td className="px-4 py-3 text-right">
                     <div className="inline-flex gap-1.5">
                       <button
@@ -650,7 +650,7 @@ export function QuanLyGiaoVienClient({ rows }: { rows: TeacherAdminRow[] }) {
                           <div className="mt-2.5 flex justify-end">
                             <Link
                               href={`/admin/assignments?classId=${c.id}`}
-                              className="inline-flex items-center gap-1 text-xs font-bold text-[#0279b8] hover:underline"
+                              className="inline-flex items-center gap-1 text-xs font-bold text-sign hover:underline"
                             >
                               Mở khóa {c.code} tại Phân công giáo viên →
                             </Link>

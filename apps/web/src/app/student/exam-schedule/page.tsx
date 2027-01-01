@@ -104,7 +104,7 @@ export default async function TrangLichThi({
           </Link>
           <Link
             href="/student/progress"
-            className="inline-flex min-h-10 items-center rounded-lg bg-[#0279b8] px-4 py-2 text-xs font-bold text-white hover:opacity-95"
+            className="inline-flex min-h-10 items-center rounded-lg bg-sign px-4 py-2 text-xs font-bold text-white hover:opacity-95"
           >
             Xem tiến độ &amp; DAT
           </Link>

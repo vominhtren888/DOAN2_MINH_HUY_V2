@@ -23,7 +23,7 @@ export function NhapTaiKhoanExcel() {
   return (
     <details className="mt-4 max-w-2xl rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm">
       <summary className="flex cursor-pointer items-center gap-2 font-semibold text-slate-900">
-        <FileSpreadsheet className="size-4 text-[#0279b8]" aria-hidden="true" />
+        <FileSpreadsheet className="size-4 text-sign" aria-hidden="true" />
         Nhập tài khoản hàng loạt từ file Excel (mật khẩu mặc định: 12345678)
       </summary>
       <div className="mt-4 space-y-4">
@@ -83,7 +83,7 @@ export function NhapTaiKhoanExcel() {
           <button
             type="submit"
             disabled={pending}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[#0279b8] px-4 py-2 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-60"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-sign px-4 py-2 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-60"
           >
             <Upload className="size-4" aria-hidden="true" />
             {pending ? "Đang tạo tài khoản..." : "Nhập tài khoản (mặc định 12345678)"}

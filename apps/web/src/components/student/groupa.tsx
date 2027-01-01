@@ -307,7 +307,7 @@ function NutThanhToanTapThem({
           type="button"
           disabled={pending || expired}
           onClick={() => void handlePay()}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0279b8] px-3 py-1.5 text-xs font-bold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-sign px-3 py-1.5 text-xs font-bold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {pending
             ? "Đang tạo mã VietQR PayOS..."

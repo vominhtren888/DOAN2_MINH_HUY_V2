@@ -27,6 +27,7 @@ import {
   Lightbulb,
   MessageSquarePlus,
   Newspaper,
+  Palette,
   Route,
   ScrollText,
   Search,
@@ -74,6 +75,7 @@ const ICONS: Record<string, LucideIcon> = {
   clipboardList: ClipboardList,
   wallet: Wallet,
   newspaper: Newspaper,
+  palette: Palette,
   settings: Settings,
   scrollText: ScrollText,
   database: Database,
@@ -84,7 +86,7 @@ const ICONS: Record<string, LucideIcon> = {
 
 function renderIcon(name: string | undefined, active: boolean) {
   const Icon = (name && ICONS[name]) || LayoutDashboard;
-  return <Icon className={`size-4 shrink-0 ${active ? "text-navy" : "text-sky-200/80"}`} strokeWidth={2} aria-hidden="true" />;
+  return <Icon className={`size-4 shrink-0 ${active ? "text-navy" : "text-[var(--theme-sidebar-muted)] opacity-85"}`} strokeWidth={2} aria-hidden="true" />;
 }
 
 // Mục đang mở: href dài nhất khớp đường dẫn hiện tại (vd /admin/dat/reports không làm sáng /admin/dat)
@@ -162,7 +164,7 @@ export function MenuChucNang({
                 {renderIcon(item.icon, mo)}
                 <span>{item.label}</span>
                 {item.badge && item.badge > 0 ? (
-                  <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold text-navy">
+                  <span className="rounded-full bg-[var(--theme-sidebar-badge-bg)] px-1.5 py-0.5 text-[10px] font-extrabold text-[var(--theme-sidebar-badge-fg)]">
                     {item.badge}
                   </span>
                 ) : null}
@@ -187,17 +189,17 @@ export function MenuChucNang({
                   aria-expanded={isOpen}
                   onClick={() => toggleGroup(key)}
                   className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-bold tracking-wider uppercase transition-colors ${
-                    hasActive ? "text-white" : "text-sky-200/80 hover:bg-white/5 hover:text-white"
+                    hasActive ? "text-white" : "text-[var(--theme-sidebar-muted)] opacity-85 hover:bg-white/5 hover:text-white hover:opacity-100"
                   }`}
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="truncate">{group.title}</span>
-                    <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-sky-100/90">
+                    <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white/90">
                       {group.items.length}
                     </span>
                   </span>
                   <ChevronDown
-                    className={`size-4 shrink-0 text-sky-200/70 transition-transform duration-200 ${
+                    className={`size-4 shrink-0 text-[var(--theme-sidebar-muted)] opacity-80 transition-transform duration-200 ${
                       isOpen ? "rotate-180" : ""
                     }`}
                     aria-hidden="true"
@@ -228,7 +230,9 @@ export function MenuChucNang({
                           {item.badge && item.badge > 0 ? (
                             <span
                               className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                                mo ? "bg-amber-500 text-white" : "bg-amber-400 text-navy"
+                                mo
+                                  ? "bg-[var(--theme-sidebar-badge-bg)] text-[var(--theme-sidebar-badge-fg)]"
+                                  : "bg-[var(--theme-sidebar-badge-bg)] text-[var(--theme-sidebar-badge-fg)]"
                               }`}
                             >
                               {item.badge}

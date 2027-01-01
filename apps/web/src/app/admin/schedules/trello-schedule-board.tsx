@@ -1391,7 +1391,7 @@ export function BangXepLichTrello({
               id="trello-teacher-select"
               value={selectedTeacherId ?? ""}
               onChange={(e) => changeTeacher(Number(e.target.value))}
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900 focus:border-[#0279b8] focus:outline-none"
+              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900 focus:border-sign focus:outline-none"
             >
               {teachers.length === 0 ? (
                 <option value="">Chưa có giáo viên đang hoạt động</option>
@@ -1425,7 +1425,7 @@ export function BangXepLichTrello({
               <button
                 type="button"
                 onClick={() => changeWeek(getMondayYmd(todayYmd))}
-                className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg bg-[#0b3c59] px-3 py-2 text-xs font-bold text-white hover:opacity-95"
+                className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg bg-navy px-3 py-2 text-xs font-bold text-white hover:opacity-95"
               >
                 <Calendar className="size-3.5" />
                 Tuần này
@@ -1604,11 +1604,11 @@ export function BangXepLichTrello({
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/90 px-4 py-3">
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <User className="size-4 text-[#0279b8]" />
+                <User className="size-4 text-sign" />
                 <span className="text-sm font-extrabold text-slate-900">
                   {selectedTeacher ? `Thời khóa biểu dạy & học — GV: ${selectedTeacher.name}` : "Chưa chọn giáo viên"}
                 </span>
-                <span className="rounded-full bg-[#0b3c59] px-2.5 py-0.5 text-[11px] font-bold text-white">
+                <span className="rounded-full bg-navy px-2.5 py-0.5 text-[11px] font-bold text-white">
                   {selectedTeacherTotal} buổi tuần này
                 </span>
               </div>
@@ -1656,13 +1656,13 @@ export function BangXepLichTrello({
                           isToday ? "bg-sky-50" : ""
                         }`}
                       >
-                        <div className={`text-xs font-extrabold ${isToday ? "text-[#0279b8]" : "text-slate-800"}`}>
+                        <div className={`text-xs font-extrabold ${isToday ? "text-sign" : "text-slate-800"}`}>
                           {DAY_LABELS[idx]}
                         </div>
                         <div className="mt-0.5 text-[11px] font-semibold text-slate-500">
                           {formatDdMm(dayYmd)}
                           {isToday ? (
-                            <span className="ml-1 rounded bg-[#0279b8] px-1 py-0.5 text-[9px] font-bold text-white">
+                            <span className="ml-1 rounded bg-sign px-1 py-0.5 text-[9px] font-bold text-white">
                               Hôm nay
                             </span>
                           ) : null}
@@ -1973,7 +1973,7 @@ export function BangXepLichTrello({
                       }
                       className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-bold ${
                         draft.shift === sh.key
-                          ? "border-[#0b3c59] bg-[#0b3c59] text-white"
+                          ? "border-navy bg-navy text-white"
                           : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                       }`}
                     >
@@ -2178,7 +2178,7 @@ export function BangXepLichTrello({
                 <button
                   type="submit"
                   disabled={saving || !modalValidation.canSave}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0b3c59] px-5 py-2 text-xs font-bold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-45"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-navy px-5 py-2 text-xs font-bold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   {saving ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}
                   {saving ? "Đang lưu lịch..." : "Xác nhận & Lưu lịch"}

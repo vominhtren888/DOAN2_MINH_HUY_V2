@@ -298,11 +298,11 @@ export function KhuVucDangKyLichDay({
             onClick={() => setActiveTab("register")}
             className={`inline-flex cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-bold transition-colors ${
               activeTab === "register"
-                ? "bg-white text-[#0b3c59] shadow-xs"
+                ? "bg-white text-navy shadow-xs"
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            <CalendarPlus className="size-4 text-[#0279b8]" aria-hidden="true" />
+            <CalendarPlus className="size-4 text-sign" aria-hidden="true" />
             Đăng ký lịch dạy
             {pendingCount > 0 ? (
               <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
@@ -317,7 +317,7 @@ export function KhuVucDangKyLichDay({
             onClick={() => setActiveTab("busy")}
             className={`inline-flex cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors ${
               activeTab === "busy"
-                ? "bg-white text-[#0b3c59] shadow-xs"
+                ? "bg-white text-navy shadow-xs"
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
@@ -361,7 +361,7 @@ export function KhuVucDangKyLichDay({
                       }}
                       className={`flex cursor-pointer flex-col items-start rounded-xl border-2 px-3 py-2.5 text-left transition-all ${
                         active
-                          ? "border-[#0279b8] bg-sky-50/90 text-[#0b3c59] shadow-2xs"
+                          ? "border-sign bg-sky-50/90 text-navy shadow-2xs"
                           : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
                       }`}
                     >
@@ -392,7 +392,7 @@ export function KhuVucDangKyLichDay({
                       required
                       value={classId}
                       onChange={(e) => setClassId(e.target.value)}
-                      className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900 focus:border-[#0279b8] focus:outline-none"
+                      className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900 focus:border-sign focus:outline-none"
                     >
                       {options.classes.length ? (
                         options.classes.map((c) => (
@@ -423,7 +423,7 @@ export function KhuVucDangKyLichDay({
                               : requestedRoom
                         }
                         onChange={(e) => setRequestedRoom(e.target.value)}
-                        className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900 focus:border-[#0279b8] focus:outline-none"
+                        className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900 focus:border-sign focus:outline-none"
                       >
                         {freeRooms.length > 0 ? (
                           <option value="">
@@ -458,7 +458,7 @@ export function KhuVucDangKyLichDay({
                             value={onlineMeetingUrl}
                             onChange={(e) => setOnlineMeetingUrl(e.target.value)}
                             placeholder="https://meet.google.com/..."
-                            className="mt-1 block w-full rounded-md border border-sky-300 bg-white px-2.5 py-1.5 font-mono text-xs font-normal text-slate-900 focus:border-[#0279b8] focus:outline-none"
+                            className="mt-1 block w-full rounded-md border border-sky-300 bg-white px-2.5 py-1.5 font-mono text-xs font-normal text-slate-900 focus:border-sign focus:outline-none"
                           />
                         </label>
                       </div>
@@ -485,7 +485,7 @@ export function KhuVucDangKyLichDay({
                         setEnrollmentId(firstInCourse ? String(firstInCourse.id) : "");
                         setRequestedVehicleId("");
                       }}
-                      className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900 focus:border-[#0279b8] focus:outline-none"
+                      className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900 focus:border-sign focus:outline-none"
                     >
                       {practiceCourses.length ? (
                         practiceCourses.map((c) => (
@@ -507,7 +507,7 @@ export function KhuVucDangKyLichDay({
                         setEnrollmentId(e.target.value);
                         setRequestedVehicleId("");
                       }}
-                      className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900 focus:border-[#0279b8] focus:outline-none"
+                      className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900 focus:border-sign focus:outline-none"
                     >
                       {courseEnrollments.length ? (
                         courseEnrollments.map((en) => (
@@ -525,7 +525,7 @@ export function KhuVucDangKyLichDay({
                     <select
                       value={requestedVehicleId}
                       onChange={(e) => setRequestedVehicleId(e.target.value)}
-                      className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900 focus:border-[#0279b8] focus:outline-none"
+                      className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900 focus:border-sign focus:outline-none"
                     >
                       <option value="">Để Admin kiểm tra và chọn xe rảnh</option>
                       {matchingVehicles.map((v) => (
@@ -575,7 +575,7 @@ export function KhuVucDangKyLichDay({
                     required
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
-                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0279b8] focus:outline-none"
+                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sign focus:outline-none"
                   />
                 </label>
                 <label className="block text-xs font-semibold text-slate-600">
@@ -585,7 +585,7 @@ export function KhuVucDangKyLichDay({
                     required
                     value={startTime}
                     onChange={(e) => setStartTime(e.target.value)}
-                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0279b8] focus:outline-none"
+                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sign focus:outline-none"
                   />
                 </label>
                 <label className="block text-xs font-semibold text-slate-600">
@@ -595,7 +595,7 @@ export function KhuVucDangKyLichDay({
                     required
                     value={endTime}
                     onChange={(e) => setEndTime(e.target.value)}
-                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0279b8] focus:outline-none"
+                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sign focus:outline-none"
                   />
                 </label>
               </div>
@@ -616,7 +616,7 @@ export function KhuVucDangKyLichDay({
                       ? "Ví dụ: Chạy DAT tuyến QL1A Bạc Liêu – Giá Rai (90 km)..."
                       : "Ví dụ: Luyện đề-pa lên dốc, ghép dọc và ghép ngang..."
                 }
-                className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900 focus:border-[#0279b8] focus:outline-none"
+                className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900 focus:border-sign focus:outline-none"
               />
             </label>
 
@@ -638,7 +638,7 @@ export function KhuVucDangKyLichDay({
               <button
                 type="submit"
                 disabled={pending || (sessionType === "THEORY" ? !options.classes.length : !options.enrollments.length)}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#0279b8] px-5 py-2.5 text-sm font-bold text-white shadow-xs transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-sign px-5 py-2.5 text-sm font-bold text-white shadow-xs transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Send className="size-4" aria-hidden="true" />
                 {pending ? "Đang gửi đăng ký..." : "Lưu đăng ký lịch dạy"}
@@ -669,7 +669,7 @@ export function KhuVucDangKyLichDay({
                       onClick={() => setStatusFilter(st)}
                       className={`cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
                         active
-                          ? "bg-[#0b3c59] text-white"
+                          ? "bg-navy text-white"
                           : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
                       }`}
                     >

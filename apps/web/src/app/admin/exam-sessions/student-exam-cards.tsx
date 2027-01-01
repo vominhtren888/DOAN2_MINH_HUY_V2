@@ -454,7 +454,7 @@ export function LichThiHocVienGrid({
                 onChange={(e) => setSearch(e.target.value)}
                 aria-label="Tìm theo tên học viên"
                 placeholder="Tìm tên HV (có/không dấu), lớp, ngày..."
-                className="w-64 rounded-lg border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs focus:border-[#0279b8] focus:outline-none focus:ring-2 focus:ring-sky-100"
+                className="w-64 rounded-lg border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs focus:border-sign focus:outline-none focus:ring-2 focus:ring-sky-100"
               />
             </div>
             <select
@@ -917,7 +917,7 @@ export function LichThiHocVienGrid({
                     value={resultNote}
                     onChange={(e) => setResultNote(e.target.value)}
                     placeholder="VD: Biên bản số 14/BB-KM ngày 31/12/2026"
-                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-normal text-slate-900 focus:border-[#0279b8] focus:outline-none"
+                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-normal text-slate-900 focus:border-sign focus:outline-none"
                   />
                 </label>
                 {editMode ? (
@@ -945,7 +945,7 @@ export function LichThiHocVienGrid({
                     (editMode && editReason.trim().length < 5)
                   }
                   onClick={() => void handleConfirm()}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0279b8] px-4 py-2 text-xs font-extrabold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-sign px-4 py-2 text-xs font-extrabold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <CheckCircle2 className="size-4" />
                   {pending
@@ -989,7 +989,7 @@ export function LichThiHocVienGrid({
               {feedback.actionHref && feedback.actionLabel ? (
                 <Link
                   href={feedback.actionHref}
-                  className="inline-flex shrink-0 items-center rounded-md bg-white px-2.5 py-1 text-[11px] font-extrabold text-[#0279b8] ring-1 ring-[#0279b8]/30 hover:bg-sky-50"
+                  className="inline-flex shrink-0 items-center rounded-md bg-white px-2.5 py-1 text-[11px] font-extrabold text-sign ring-1 ring-[#0279b8]/30 hover:bg-sky-50"
                 >
                   {feedback.actionLabel}
                 </Link>
@@ -1014,7 +1014,7 @@ export function LichThiHocVienGrid({
                 onClick={() => selectCard(item)}
                 className={`flex aspect-square cursor-pointer flex-col justify-between rounded-xl border-2 p-3.5 text-left transition ${
                   isSelected
-                    ? "border-[#0279b8] bg-sky-50/70 shadow-sm"
+                    ? "border-sign bg-sky-50/70 shadow-sm"
                     : isPassed
                       ? "border-emerald-200 bg-emerald-50/30 hover:border-emerald-400"
                       : isRetake

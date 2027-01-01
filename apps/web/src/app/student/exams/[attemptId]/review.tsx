@@ -63,7 +63,7 @@ export function Review({ attempt, questions }: { attempt: KetQua; questions: Rev
           onClick={() => setTab("all")}
           className={`cursor-pointer rounded-lg border px-4 py-2 text-sm font-bold ${
             tab === "all"
-              ? "border-[#0279b8] bg-[#0279b8] text-white"
+              ? "border-sign bg-sign text-white"
               : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
           }`}
         >

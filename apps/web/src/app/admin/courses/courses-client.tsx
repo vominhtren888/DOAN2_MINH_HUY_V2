@@ -1234,7 +1234,7 @@ export function QuanLyKhoaHocClient({
                   <button
                     type="submit"
                     disabled={assignBusy || !assignFile}
-                    className="cursor-pointer rounded-lg bg-[#0279b8] px-4 py-2 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50"
+                    className="cursor-pointer rounded-lg bg-sign px-4 py-2 text-xs font-bold text-white hover:opacity-95 disabled:opacity-50"
                   >
                     {assignBusy
                       ? "Đang nhập..."

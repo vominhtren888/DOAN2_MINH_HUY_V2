@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import { Car } from "lucide-react";
+import { getSiteInfo } from "@/lib/api";
+import { resolveActiveHoliday } from "@/lib/holiday-theme";
 import { trangChuCua, type Role, tenVaiTro } from "@/lib/roles";
 import { layDuLieuXacThuc, yeuCauDangNhap } from "@/lib/session";
 import { DongBoThoiGianThuc } from "./live-sync";
@@ -120,6 +122,7 @@ function menuGroupsFor(
     {
       title: "Tài khoản",
       items: [
+        { href: "/admin/theme", label: "Giao diện ngày lễ", icon: "palette" },
         { href: "/account/password", label: "Đổi mật khẩu", icon: "key" },
       ],
     },
@@ -160,12 +163,12 @@ async function ThanhBen({ roles }: { roles: Role[] }) {
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 pb-4">
         <div className="flex items-center gap-2.5">
-          <span className="inline-flex size-9 items-center justify-center rounded-lg bg-sky-500/20 text-sky-200 ring-1 ring-sky-300/30">
+          <span className="inline-flex size-9 items-center justify-center rounded-lg bg-white/12 text-[var(--theme-sidebar-muted)] ring-1 ring-white/25">
             <Car className="size-5" aria-hidden="true" />
           </span>
           <div>
             <p className="text-sm font-extrabold leading-tight tracking-tight text-white">Lái xe Minh Huy</p>
-            <p className="text-[11px] text-sky-200/70">Hệ thống đào tạo</p>
+            <p className="text-[11px] text-[var(--theme-sidebar-muted)] opacity-85">Hệ thống đào tạo</p>
           </div>
         </div>
         <div className="md:hidden">
@@ -174,12 +177,12 @@ async function ThanhBen({ roles }: { roles: Role[] }) {
       </div>
 
       <div className="mt-4 flex shrink-0 items-center gap-3 rounded-xl bg-white/8 p-2.5 ring-1 ring-white/10">
-        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-marking text-xs font-extrabold text-navy shadow-sm">
+        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--theme-sidebar-badge-bg)] text-xs font-extrabold text-[var(--theme-sidebar-badge-fg)] shadow-sm">
           {initials(user.name)}
         </span>
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-white">{user.name}</p>
-          <span className="mt-0.5 inline-block rounded-full bg-sky-400/20 px-2 py-0.5 text-[10px] font-semibold text-sky-100 ring-1 ring-sky-300/25">
+          <span className="mt-0.5 inline-block rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white ring-1 ring-white/20">
             {tenVaiTro[user.role]}
           </span>
         </div>
@@ -195,13 +198,15 @@ async function ThanhBen({ roles }: { roles: Role[] }) {
 }
 
 async function ThanhTren({ roles }: { roles: Role[] }) {
-  const user = await yeuCauDangNhap(...roles);
+  const [user, info] = await Promise.all([yeuCauDangNhap(...roles), getSiteInfo()]);
   const flat = menuGroupsFor(user.role, user.daKichHoat === false).flatMap((g) => g.items);
+  const holiday = resolveActiveHoliday(info);
   return (
     <TopbarPortal
       items={flat}
       role={user.role}
       choKichHoat={user.daKichHoat === false}
+      holiday={holiday}
       bell={<ChuongThongBao role={user.role} light />}
     />
   );
@@ -212,7 +217,7 @@ export function KhungCong({ roles = [], children }: { roles?: Role[]; children: 
   return (
     <div className="flex min-h-screen flex-1 flex-col bg-slate-50 md:flex-row">
       <DongBoThoiGianThuc />
-      <aside className="bg-gradient-to-b from-[#0b3c59] to-[#082f49] p-4 text-white shadow-lg md:sticky md:top-0 md:flex md:h-screen md:w-64 md:shrink-0 md:flex-col md:self-start md:overflow-hidden print:hidden">
+      <aside className="bg-gradient-to-b from-[var(--theme-sidebar-from)] to-[var(--theme-sidebar-to)] p-4 text-white shadow-lg md:sticky md:top-0 md:flex md:h-screen md:w-64 md:shrink-0 md:flex-col md:self-start md:overflow-hidden print:hidden">
         <Suspense fallback={<p className="font-extrabold text-white">Lái xe Minh Huy</p>}>
           <ThanhBen roles={roles} />
         </Suspense>

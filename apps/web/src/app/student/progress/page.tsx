@@ -47,7 +47,7 @@ export default async function TienDoHocVien() {
         <div className="flex flex-wrap gap-2">
           <Link
             href="/student/exams"
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[#0279b8] px-4 py-2 text-sm font-semibold text-white hover:opacity-95"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-sign px-4 py-2 text-sm font-semibold text-white hover:opacity-95"
           >
             <Award className="size-4" aria-hidden="true" />
             Thi thử 20 đề

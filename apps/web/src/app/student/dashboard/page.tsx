@@ -299,7 +299,7 @@ export default async function BangDieuKhienHocVien() {
               {primaryCourse?.retakeClass ? (
                 <>
                   <span className="inline-flex items-center gap-1.5">
-                    <BookOpen className="size-4 text-[#0279b8]" aria-hidden="true" />
+                    <BookOpen className="size-4 text-sign" aria-hidden="true" />
                     Khóa mới: <strong className="text-slate-800">{primaryCourse.retakeClass.name}</strong> (KG{" "}
                     {date(primaryCourse.retakeClass.startDate)})
                   </span>
@@ -324,12 +324,12 @@ export default async function BangDieuKhienHocVien() {
                 href="/student/schedule"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
               >
-                <Calendar className="size-4 text-[#0279b8]" aria-hidden="true" />
+                <Calendar className="size-4 text-sign" aria-hidden="true" />
                 Xem lịch học
               </Link>
               <Link
                 href="/student/extra-practice"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0279b8] px-3.5 py-2 text-xs font-bold text-white hover:opacity-95"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-sign px-3.5 py-2 text-xs font-bold text-white hover:opacity-95"
               >
                 <Car className="size-4" aria-hidden="true" />
                 Đăng ký giờ sa hình
@@ -394,7 +394,7 @@ export default async function BangDieuKhienHocVien() {
               </Link>
               <Link
                 href="/student/exam-schedule"
-                className="inline-flex items-center gap-1 rounded-lg bg-[#0b3c59] px-3 py-1.5 text-xs font-bold text-white hover:opacity-95"
+                className="inline-flex items-center gap-1 rounded-lg bg-navy px-3 py-1.5 text-xs font-bold text-white hover:opacity-95"
               >
                 Xem lịch thi
                 <ArrowRight className="size-3.5" aria-hidden="true" />
@@ -453,7 +453,7 @@ export default async function BangDieuKhienHocVien() {
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
           <div>
             <h2 id="lich-hoc-sap-toi" className="flex items-center gap-2 text-base font-extrabold text-slate-900">
-              <CalendarClock className="size-5 text-[#0279b8]" aria-hidden="true" />
+              <CalendarClock className="size-5 text-sign" aria-hidden="true" />
               Lịch học sắp tới ({upcomingRows.length})
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
@@ -462,7 +462,7 @@ export default async function BangDieuKhienHocVien() {
           </div>
           <Link
             href="/student/schedule"
-            className="inline-flex items-center gap-1 text-xs font-bold text-[#0279b8] hover:underline"
+            className="inline-flex items-center gap-1 text-xs font-bold text-sign hover:underline"
           >
             Xem đầy đủ lịch học
             <ArrowRight className="size-3.5" aria-hidden="true" />
@@ -508,7 +508,7 @@ export default async function BangDieuKhienHocVien() {
                             href={row.meetingUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="ml-2 inline-flex items-center gap-1 font-bold text-[#0279b8] underline"
+                            className="ml-2 inline-flex items-center gap-1 font-bold text-sign underline"
                           >
                             Vào lớp đúng giờ
                             <ExternalLink className="size-3" aria-hidden="true" />

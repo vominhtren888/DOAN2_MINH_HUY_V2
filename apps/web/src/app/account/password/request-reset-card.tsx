@@ -58,7 +58,7 @@ export function XinCapLaiMatKhau({ initialPending }: { initialPending: PendingRe
   return (
     <section className="mt-8 rounded-xl border border-slate-200 bg-slate-50/80 p-5">
       <div className="flex items-start gap-2.5">
-        <KeyRound className="mt-0.5 size-5 shrink-0 text-[#0279b8]" aria-hidden="true" />
+        <KeyRound className="mt-0.5 size-5 shrink-0 text-sign" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <h2 className="text-base font-extrabold text-slate-900">Quên mật khẩu cũ?</h2>
           <p className="mt-1 text-sm text-slate-600">
@@ -97,7 +97,7 @@ export function XinCapLaiMatKhau({ initialPending }: { initialPending: PendingRe
                 type="button"
                 disabled={busy}
                 onClick={() => void guiYeuCau()}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#0279b8] bg-white px-4 py-2 text-sm font-bold text-[#0279b8] hover:bg-sky-50 disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-sign bg-white px-4 py-2 text-sm font-bold text-sign hover:bg-sky-50 disabled:opacity-50"
               >
                 <KeyRound className="size-4" aria-hidden="true" />
                 {busy ? "Đang gửi yêu cầu..." : "Xin cấp lại mật khẩu"}

@@ -124,7 +124,7 @@ export function BieuDoBonDieuKien({ e }: { e: DieuKienDuThi | null }) {
       className={`rounded-2xl border-2 p-5 shadow-md sm:p-6 ${
         e.allMet
           ? "border-emerald-400 bg-gradient-to-br from-emerald-50/90 via-white to-white"
-          : "border-[#0279b8]/50 bg-gradient-to-br from-sky-50/90 via-white to-white"
+          : "border-sign/50 bg-gradient-to-br from-sky-50/90 via-white to-white"
       }`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">

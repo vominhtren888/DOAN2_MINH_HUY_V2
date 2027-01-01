@@ -350,7 +350,7 @@ export function ThoiKhoaBieuLichThi({
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2">
-            <GraduationCap className="size-5 text-[#0279b8]" aria-hidden="true" />
+            <GraduationCap className="size-5 text-sign" aria-hidden="true" />
             <h2 id="ds-lich-thi" className="text-base font-extrabold text-slate-900">
               Lịch thi &amp; Kết quả từ trung tâm ({sortedExams.length})
             </h2>
@@ -537,7 +537,7 @@ export function ThoiKhoaBieuLichThi({
                             setFeedback(null);
                             setConfirmTarget(e);
                           }}
-                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0279b8] px-3.5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:opacity-95"
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-sign px-3.5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:opacity-95"
                         >
                           <CheckCircle2 className="size-4" />
                           Tôi đã thi xong
@@ -579,7 +579,7 @@ export function ThoiKhoaBieuLichThi({
       <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-4 py-3">
           <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
-            <Calendar className="size-4 text-[#0279b8]" />
+            <Calendar className="size-4 text-sign" />
             <span>
               Lịch thi tuần {formatDdMm(weekMonday)} – {formatDdMm(weekSunday)}
             </span>
@@ -625,7 +625,7 @@ export function ThoiKhoaBieuLichThi({
                       d.isToday ? "bg-sky-50" : ""
                     }`}
                   >
-                    <div className={`font-extrabold ${d.isToday ? "text-[#0279b8]" : "text-slate-800"}`}>
+                    <div className={`font-extrabold ${d.isToday ? "text-sign" : "text-slate-800"}`}>
                       {d.label}
                     </div>
                     <div className="text-[11px] font-medium text-slate-500">{d.ddMm}</div>
@@ -722,7 +722,7 @@ export function ThoiKhoaBieuLichThi({
                 type="button"
                 disabled={confirming}
                 onClick={() => void handleConfirmAttended()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0279b8] px-4 py-2 text-xs font-extrabold text-white hover:opacity-95 disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-sign px-4 py-2 text-xs font-extrabold text-white hover:opacity-95 disabled:opacity-50"
               >
                 {confirming ? <Loader2 className="size-3.5 animate-spin" /> : <CheckCircle2 className="size-3.5" />}
                 {confirming ? "Đang gửi tín hiệu..." : "Xác nhận đã thi xong"}

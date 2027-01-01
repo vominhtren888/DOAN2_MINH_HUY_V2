@@ -47,7 +47,12 @@ export type SiteInfo = Partial<
     | "email"
     | "zalo"
     | "facebook"
-    | "logo_url",
+    | "logo_url"
+    | "holiday_mode"
+    | "holiday_theme"
+    | "holiday_effects"
+    | "holiday_sound"
+    | "holiday_greeting",
     string
   >
 >;

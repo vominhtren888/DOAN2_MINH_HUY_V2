@@ -212,7 +212,7 @@ export function TaoHocVienPanel({ openCourses }: { openCourses: OpenCourseOption
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#0279b8] px-4 py-2 text-sm font-bold text-white hover:opacity-95 disabled:opacity-50"
+          className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-sign px-4 py-2 text-sm font-bold text-white hover:opacity-95 disabled:opacity-50"
         >
           <UserPlus className="size-4" aria-hidden="true" />
           {submitting ? "Đang tạo học viên..." : "Tạo tài khoản học viên"}

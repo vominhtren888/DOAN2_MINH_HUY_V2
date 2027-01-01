@@ -267,7 +267,7 @@ export function ThoiKhoaBieuHocVien({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <Calendar className="size-5 text-[#0279b8]" aria-hidden="true" />
+            <Calendar className="size-5 text-sign" aria-hidden="true" />
             <h2 className="text-lg font-extrabold tracking-tight text-slate-900">Thời khóa biểu tuần</h2>
             <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700">
               {formatDdMmYyyy(weekMonday)} – {formatDdMmYyyy(weekSunday)}
@@ -305,7 +305,7 @@ export function ThoiKhoaBieuHocVien({
             <button
               type="button"
               onClick={() => setWeekMonday(defaultMonday)}
-              className="cursor-pointer rounded-md px-2.5 py-1.5 text-xs font-bold text-[#0279b8] hover:bg-white hover:shadow-2xs"
+              className="cursor-pointer rounded-md px-2.5 py-1.5 text-xs font-bold text-sign hover:bg-white hover:shadow-2xs"
             >
               Tuần này
             </button>
@@ -355,7 +355,7 @@ export function ThoiKhoaBieuHocVien({
                     d.isFocused
                       ? "bg-amber-50 text-amber-950 ring-2 ring-inset ring-amber-400"
                       : d.isToday
-                        ? "bg-sky-50 text-[#0b3c59]"
+                        ? "bg-sky-50 text-navy"
                         : "bg-slate-50/90 text-slate-700"
                   }`}
                 >
@@ -365,7 +365,7 @@ export function ThoiKhoaBieuHocVien({
                       d.isFocused
                         ? "bg-amber-500 text-white"
                         : d.isToday
-                          ? "bg-[#0279b8] text-white"
+                          ? "bg-sign text-white"
                           : "text-slate-500"
                     }`}
                   >

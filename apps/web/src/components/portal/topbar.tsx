@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Award, CreditCard, FileSpreadsheet, TrendingUp } from "lucide-react";
+import { NutGiaoDienLe } from "@/components/holiday/admin-theme-switcher";
+import { NutXemLaiHieuUng } from "@/components/holiday/holiday-replay-button";
+import { HOLIDAY_THEMES, type ResolvedHoliday } from "@/lib/holiday-theme";
 import type { Role } from "@/lib/roles";
 import type { MenuItem } from "./menu-chuc-nang";
 
@@ -10,11 +13,13 @@ export function TopbarPortal({
   items,
   role,
   choKichHoat = false,
+  holiday,
   bell,
 }: {
   items: MenuItem[];
   role: Role;
   choKichHoat?: boolean;
+  holiday?: ResolvedHoliday;
   bell?: React.ReactNode;
 }) {
   const path = usePathname();
@@ -37,11 +42,24 @@ export function TopbarPortal({
         <p className="text-xs capitalize text-slate-500" suppressHydrationWarning>{today}</p>
       </div>
       <div className="flex items-center gap-2">
+        {holiday && holiday.activeTheme !== "default" ? (
+          <div className="hidden items-center gap-2 rounded-full border border-sign/20 bg-mist px-3 py-1 xl:flex">
+            <span className="max-w-60 truncate text-[11px] font-semibold text-navy">
+              {HOLIDAY_THEMES[holiday.activeTheme].shortName}: {holiday.greeting}
+            </span>
+            <NutXemLaiHieuUng
+              theme={holiday.activeTheme}
+              label="Hiệu ứng"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full bg-sign px-2 py-0.5 text-[10px] font-bold text-white hover:opacity-90"
+            />
+          </div>
+        ) : null}
+        {role === "ADMIN" && holiday ? <NutGiaoDienLe holiday={holiday} /> : null}
         {role === "TEACHER" ? (
           <div className="hidden items-center gap-2 sm:flex">
             <Link
               href="/teacher/dat"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0279b8] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-sign px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
             >
               <FileSpreadsheet className="size-3.5" aria-hidden="true" />
               Tiến độ DAT
@@ -69,7 +87,7 @@ export function TopbarPortal({
                 </Link>
                 <Link
                   href="/student/exams"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0279b8] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-sign px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
                 >
                   <Award className="size-3.5" aria-hidden="true" />
                   Thi thử

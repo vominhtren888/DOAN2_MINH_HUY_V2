@@ -194,7 +194,7 @@ export function BangLichRanh({ rows, defaultDateYmd }: { rows: Availability[]; d
     <div className="mt-4 space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-2.5 rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 text-xs text-sky-950">
         <div className="flex items-start gap-2.5">
-          <Info className="mt-0.5 size-4 shrink-0 text-[#0279b8]" aria-hidden="true" />
+          <Info className="mt-0.5 size-4 shrink-0 text-sign" aria-hidden="true" />
           <p className="leading-relaxed">
             <strong>Quy định khai báo:</strong> Giáo viên phải báo bận hoặc xin nghỉ của <strong>tuần sau</strong>{" "}
             <strong>trước khi Admin xếp thời khóa biểu vào Chủ nhật hàng tuần</strong>. <strong>Không được nghỉ quá 3 buổi trong 1 tuần</strong>{" "}
@@ -271,7 +271,7 @@ export function BangLichRanh({ rows, defaultDateYmd }: { rows: Availability[]; d
                   }}
                   className={`flex cursor-pointer flex-col items-center rounded-lg border px-2 py-1.5 text-xs transition ${
                     active
-                      ? "border-[#0279b8] bg-[#0279b8] font-bold text-white"
+                      ? "border-sign bg-sign font-bold text-white"
                       : "border-slate-200 bg-white text-slate-700 hover:border-sky-300"
                   }`}
                 >
@@ -289,7 +289,7 @@ export function BangLichRanh({ rows, defaultDateYmd }: { rows: Availability[]; d
               setSelectedDate(e.target.value);
               setError(null);
             }}
-            className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:border-[#0279b8] focus:outline-none sm:max-w-xs"
+            className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:border-sign focus:outline-none sm:max-w-xs"
           />
         </div>
 
@@ -336,7 +336,7 @@ export function BangLichRanh({ rows, defaultDateYmd }: { rows: Availability[]; d
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Nhập lý do cụ thể (VD: Khám sức khỏe, bận việc gia đình, đi công tác...)"
-            className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900 focus:border-[#0279b8] focus:outline-none"
+            className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900 focus:border-sign focus:outline-none"
           />
         </label>
 
@@ -367,7 +367,7 @@ export function BangLichRanh({ rows, defaultDateYmd }: { rows: Availability[]; d
         <button
           type="submit"
           disabled={pending || exceedsWeeklyLimit}
-          className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#0279b8] px-5 py-2.5 text-sm font-bold text-white shadow-xs hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+          className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-sign px-5 py-2.5 text-sm font-bold text-white shadow-xs hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
         >
           <CalendarOff className="size-4" aria-hidden="true" />
           {pending

@@ -107,7 +107,7 @@ export default async function TrangLichGiaoVien({
         </div>
         <Link
           href="/teacher/schedule-requests"
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[#0279b8] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:opacity-95"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-sign px-4 py-2 text-sm font-semibold text-white shadow-sm hover:opacity-95"
         >
           <CalendarPlus className="size-4" aria-hidden="true" />
           Đăng ký lịch dạy

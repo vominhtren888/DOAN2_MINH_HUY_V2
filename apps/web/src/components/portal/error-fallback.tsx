@@ -35,7 +35,7 @@ export function ErrorFallback({
         <button
           type="button"
           onClick={() => (typeof reset === "function" ? reset() : window.location.reload())}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0279b8] px-4 py-2.5 text-sm font-bold text-white hover:opacity-95"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-sign px-4 py-2.5 text-sm font-bold text-white hover:opacity-95"
         >
           <RotateCcw className="size-4" aria-hidden="true" />
           Thử tải lại

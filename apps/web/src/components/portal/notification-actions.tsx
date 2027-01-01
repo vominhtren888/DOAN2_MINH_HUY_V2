@@ -17,7 +17,7 @@ function MatKhauAnTrongThongBao({ value, compact }: { value: string; compact: bo
 
   return (
     <span
-      className="mx-1 inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 align-middle font-mono text-xs font-bold text-[#0b3c59]"
+      className="mx-1 inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 align-middle font-mono text-xs font-bold text-navy"
       onClick={(e) => e.stopPropagation()}
     >
       <span className="select-all">{visible ? value : "••••••"}</span>
@@ -30,7 +30,7 @@ function MatKhauAnTrongThongBao({ value, compact }: { value: string; compact: bo
           e.preventDefault();
           setVisible((v) => !v);
         }}
-        className="inline-flex cursor-pointer items-center justify-center rounded p-0.5 text-[#0279b8] hover:bg-sky-100"
+        className="inline-flex cursor-pointer items-center justify-center rounded p-0.5 text-sign hover:bg-sky-100"
       >
         {visible ? <EyeOff className="size-3.5" aria-hidden="true" /> : <Eye className="size-3.5" aria-hidden="true" />}
       </button>
@@ -136,7 +136,7 @@ export function MucThongBaoBamDuoc({
       className={`group block w-full cursor-pointer text-left transition-all ${className}`}
     >
       {children}
-      <span className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#0279b8] group-hover:underline">
+      <span className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-sign group-hover:underline">
         {navigating ? "Đang mở..." : dest.label}
         <ArrowRight className="size-3 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
       </span>

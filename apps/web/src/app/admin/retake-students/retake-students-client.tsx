@@ -282,7 +282,7 @@ export function DanhSachThiTruotClient({
           </Link>
           <Link
             href="/admin/exam-sessions"
-            className="rounded-lg bg-[#0279b8] px-3.5 py-2 text-xs font-bold text-white hover:opacity-95"
+            className="rounded-lg bg-sign px-3.5 py-2 text-xs font-bold text-white hover:opacity-95"
           >
             Quản lý kỳ thi
           </Link>
@@ -320,7 +320,7 @@ export function DanhSachThiTruotClient({
                 value={draft.q}
                 onChange={(e) => setDraft((d) => ({ ...d, q: e.target.value }))}
                 placeholder="VD: Nguyen Van A, hv.test..."
-                className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-8 pr-3 text-sm font-normal focus:border-[#0279b8] focus:outline-none"
+                className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-8 pr-3 text-sm font-normal focus:border-sign focus:outline-none"
               />
             </div>
           </label>
@@ -381,7 +381,7 @@ export function DanhSachThiTruotClient({
           <div className="flex items-center gap-2">
             <button
               type="submit"
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0279b8] px-4 py-2 text-xs font-extrabold text-white hover:opacity-95"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-sign px-4 py-2 text-xs font-extrabold text-white hover:opacity-95"
             >
               <Search className="size-3.5" />
               Tìm kiếm
@@ -499,7 +499,7 @@ export function DanhSachThiTruotClient({
           ) : (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-white px-3.5 py-2.5 text-xs text-slate-700">
               <span>Chưa có khóa mới mở / đang học phù hợp hạng &amp; hộp số này.</span>
-              <Link href="/admin/courses" className="rounded-lg bg-[#0279b8] px-3 py-1.5 font-bold text-white">
+              <Link href="/admin/courses" className="rounded-lg bg-sign px-3 py-1.5 font-bold text-white">
                 Mở khóa mới →
               </Link>
             </div>

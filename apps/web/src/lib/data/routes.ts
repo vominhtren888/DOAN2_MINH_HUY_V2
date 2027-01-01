@@ -539,6 +539,32 @@ r("POST", "admissions/intakes", ({ sb, body }) => rpc(sb, "dot_luu", { p_id: nul
 r("PUT", "admissions/intakes/(\\d+)", async ({ sb, p, body }) => { await rpc(sb, "dot_luu", { p_id: Number(p[0]), p: body }); });
 
 // ---- CMS, báo cáo ----
+r("GET", "admin/cms/theme", async ({ sb }) => {
+  const s = (await rpc(sb, "cms_doc", { p_loai: "settings" })) as Record<string, string> | null;
+  return {
+    mode: s?.holiday_mode || "auto",
+    theme: s?.holiday_theme || "default",
+    effects: s?.holiday_effects || "on",
+    sound: s?.holiday_sound || "on",
+    greeting: s?.holiday_greeting || "",
+  };
+});
+r("PUT", "admin/cms/theme", async ({ sb, body }) => {
+  const payload: Record<string, string> = {};
+  if (body.mode !== undefined) payload.holiday_mode = String(body.mode);
+  if (body.theme !== undefined) payload.holiday_theme = String(body.theme);
+  if (body.effects !== undefined) payload.holiday_effects = String(body.effects);
+  if (body.sound !== undefined) payload.holiday_sound = String(body.sound);
+  if (body.greeting !== undefined) payload.holiday_greeting = String(body.greeting);
+  const s = (await rpc(sb, "cms_luu_cai_dat", { p: payload })) as Record<string, string> | null;
+  return {
+    mode: s?.holiday_mode || "auto",
+    theme: s?.holiday_theme || "default",
+    effects: s?.holiday_effects || "on",
+    sound: s?.holiday_sound || "on",
+    greeting: s?.holiday_greeting || "",
+  };
+});
 r("GET", "admin/cms/(categories|posts|faqs)", ({ sb, p }) => rpc(sb, "cms_doc", { p_loai: p[0] }));
 r("GET", "admin/cms/posts/(\\d+)", ({ sb, p }) => rpc(sb, "cms_doc", { p_loai: "posts", p_id: Number(p[0]) }));
 r("POST", "admin/cms/(categories|posts|faqs)", ({ sb, p, body }) => rpc(sb, "cms_luu", { p_loai: p[0], p_id: null, p: body }));
