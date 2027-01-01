@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useState } from "react";
 import { AlertTriangle, CalendarClock, CheckCircle2, ClipboardCheck, Lock, MapPin, Search, User, XCircle } from "lucide-react";
@@ -84,16 +85,23 @@ export function LichThiHocVienGrid({
   const [kindFilter, setKindFilter] = useState<"ALL" | LoaiKyThi>("ALL");
   const [studentFilter, setStudentFilter] = useState<string>("ALL");
   const [attendedFilter, setAttendedFilter] = useState<"ALL" | "STUDENT_CONFIRMED" | "ATTENDED" | "NOT_ATTENDED">("ALL");
-  const [selectedId, setSelectedId] = useState<number | null>(items[0]?.registrationId ?? null);
+  const initialSelected = useMemo(
+    () =>
+      items.find((i) => Boolean(i.studentConfirmedAt) && i.result === null && i.status === "APPROVED") ??
+      items[0] ??
+      null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const [selectedId, setSelectedId] = useState<number | null>(initialSelected?.registrationId ?? null);
 
-  const [theoryVal, setTheoryVal] = useState<KetQuaThi>("PASSED");
-  const [saHinhVal, setSaHinhVal] = useState<KetQuaThi>("PASSED");
-  const [licensingVal, setLicensingVal] = useState<KetQuaThi>("PASSED");
+  const [theoryVal, setTheoryVal] = useState<KetQuaThi>(initialSelected?.theoryResult ?? "PASSED");
+  const [saHinhVal, setSaHinhVal] = useState<KetQuaThi>(initialSelected?.saHinhResult ?? "PASSED");
   const [nextLicDate, setNextLicDate] = useState(() =>
-    items[0] ? (items[0].existingLicensingDate ?? addDaysYmd(items[0].examDate, 14)) : "",
+    initialSelected ? (initialSelected.existingLicensingDate ?? addDaysYmd(initialSelected.examDate, 14)) : "",
   );
   const [nextLicLocation, setNextLicLocation] = useState(
-    () => items[0]?.existingLicensingLocation ?? DIA_DIEM_SAT_HACH_MAC_DINH,
+    () => initialSelected?.existingLicensingLocation ?? DIA_DIEM_SAT_HACH_MAC_DINH,
   );
   const [deferClassId, setDeferClassId] = useState("");
   const [deferNote, setDeferNote] = useState("");
@@ -103,7 +111,12 @@ export function LichThiHocVienGrid({
   const [editReason, setEditReason] = useState("");
   const [pending, setPending] = useState(false);
   const [markingAttended, setMarkingAttended] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{
+    type: "ok" | "err";
+    text: string;
+    actionHref?: string;
+    actionLabel?: string;
+  } | null>(null);
 
   // Danh sách học viên duy nhất để chọn trực tiếp trong dropdown
   const uniqueStudents = useMemo(() => {
@@ -173,7 +186,6 @@ export function LichThiHocVienGrid({
     setResultNote("");
     setTheoryVal(item.theoryResult ?? "PASSED");
     setSaHinhVal(item.saHinhResult ?? "PASSED");
-    setLicensingVal(item.result ?? "PASSED");
     setNextLicDate(item.existingLicensingDate ?? addDaysYmd(item.examDate, 14));
     setNextLicLocation(item.existingLicensingLocation ?? DIA_DIEM_SAT_HACH_MAC_DINH);
     setDeferClassId("");
@@ -311,30 +323,43 @@ export function LichThiHocVienGrid({
         };
         const expLic = fmtVnYmd(data.licensingSession?.examDate ?? data.expectedLicensingDate);
         const licSess = data.licensingSession as {
+          id?: number;
           created?: boolean;
           updated?: boolean;
           notifiedOthers?: number;
           daysAfterGrad?: number;
         } | null | undefined;
         const licActionMsg = licSess?.created
-          ? ` Đã TẠO MỚI lịch Thi sát hạch cho khóa (${expLic}, cách ${licSess.daysAfterGrad ?? 14} ngày).`
+          ? ` Đã TỰ ĐỘNG TẠO lịch Thi sát hạch (${expLic}, cách ${licSess.daysAfterGrad ?? 14} ngày) và gửi thông báo cho học viên.`
           : licSess?.updated
-            ? ` Đã CẬP NHẬT lịch Thi sát hạch cho cả khóa sang ${expLic}${
+            ? ` Đã CẬP NHẬT lịch Thi sát hạch sang ${expLic}${
                 (licSess.notifiedOthers ?? 0) > 0 ? ` và báo cho ${licSess.notifiedOthers} học viên cùng khóa.` : "."
               }`
             : expLic
-              ? ` Đã tự xếp học viên vào lịch Thi sát hạch ngày ${expLic}.`
+              ? ` Đã TỰ ĐỘNG XẾP học viên vào lịch Thi sát hạch ngày ${expLic} và gửi thông báo.`
               : "";
+        const isGradPass = selectedItem.kind === "GRADUATION" && passed;
+        const isRetakePushed = !passed && Boolean(data.pushedToRetakeList ?? true);
         setFeedback({
           type: "ok",
           text:
             selectedItem.kind === "GRADUATION"
               ? passed
-                ? `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: ĐẬU Thi tốt nghiệp (đạt cả Lý thuyết & Sa hình).${licActionMsg}`
-                : `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: TRƯỢT Thi tốt nghiệp (trượt ${data.failedLabel ?? "1 trong 2 phần"}) — chờ Admin mở khóa mới & thêm vào thi chung (không học lại). Đã gửi 1 thông báo sang học viên.`
+                ? `Đã ${data.isEdit ? "đính chính" : "xác nhận"} ${selectedItem.studentName}: ĐẬU Thi tốt nghiệp (đạt cả Lý thuyết & Sa hình).${licActionMsg}`
+                : `Đã ${data.isEdit ? "đính chính" : "xác nhận"} ${selectedItem.studentName}: TRƯỢT Thi tốt nghiệp (trượt ${data.failedLabel ?? "1 trong 2 phần"}) — đã đẩy vào danh sách Thi trượt & Dời khóa sau và gửi thông báo ngay cho học viên (không học lại).`
               : passed
-                ? `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: ĐẬU cả Lý thuyết & Thực hành Thi sát hạch (đậu cả 2 kỳ — ĐƯỢC CẤP BẰNG) và đã gửi 1 thông báo sang học viên.`
-                : `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: TRƯỢT Thi sát hạch (trượt ${data.failedLabel ?? "1 trong 2 phần"}) — bảo lưu phần Đạt & Đậu Tốt nghiệp, chuyển sang khóa sau chỉ thi lại phần rớt. Đã gửi 1 thông báo sang học viên.`,
+                ? `Đã ${data.isEdit ? "đính chính" : "xác nhận"} ${selectedItem.studentName}: ĐẬU cả Lý thuyết & Thực hành Thi sát hạch (đậu cả 2 kỳ — ĐƯỢC CẤP BẰNG) và đã gửi thông báo sang học viên.`
+                : `Đã ${data.isEdit ? "đính chính" : "xác nhận"} ${selectedItem.studentName}: TRƯỢT Thi sát hạch (trượt ${data.failedLabel ?? "1 trong 2 phần"}) — đã đẩy vào danh sách Thi trượt & Dời khóa sau (bảo lưu phần Đạt & Đậu Tốt nghiệp) và gửi thông báo ngay cho học viên.`,
+          actionHref: isRetakePushed
+            ? "/admin/retake-students"
+            : isGradPass && licSess?.id
+              ? `/admin/exam-sessions/${licSess.id}`
+              : undefined,
+          actionLabel: isRetakePushed
+            ? "Mở danh sách Thi trượt & Dời khóa sau →"
+            : isGradPass && licSess?.id
+              ? "Xem kỳ Thi sát hạch đã xếp →"
+              : undefined,
         });
         phatTinHieuDongBo("admin/exam-sessions/confirm-result");
         router.refresh();
@@ -714,8 +739,8 @@ export function LichThiHocVienGrid({
                     }`}
                   >
                     {gradPassNow
-                      ? "Kết luận tự động: ĐẬU Thi tốt nghiệp (đạt cả Lý thuyết & Sa hình) — nhập/xác nhận lịch Thi sát hạch bên dưới để cập nhật cho cả khóa."
-                      : "Kết luận tự động: TRƯỢT Thi tốt nghiệp (rớt ít nhất 1 trong 2 phần) — chờ Admin mở khóa mới & thêm vào thi chung (không học lại)."}
+                      ? "Kết luận tự động: ĐẬU Thi tốt nghiệp (đạt cả Lý thuyết & Sa hình) — hệ thống sẽ báo ĐẬU cho học viên và tự động xếp lịch Thi sát hạch tiếp theo bên dưới."
+                      : "Kết luận tự động: TRƯỢT Thi tốt nghiệp (rớt ít nhất 1 trong 2 phần) — học viên sẽ bị đẩy vào mục Thi trượt & Dời khóa sau và nhận thông báo ngay (phần đã Đạt được bảo lưu, không học lại)."}
                   </div>
 
                   {gradPassNow ? (
@@ -865,8 +890,8 @@ export function LichThiHocVienGrid({
                         }`}
                       >
                         {theoryVal === "PASSED" && saHinhVal === "PASSED"
-                          ? "Kết luận tự động: ĐẬU cả 2 phần Thi sát hạch (đậu cả 2 kỳ Tốt nghiệp & Sát hạch) — ĐƯỢC CẤP BẰNG!"
-                          : "Kết luận tự động: TRƯỢT Thi sát hạch (rớt ít nhất 1 trong 2 phần) — bảo lưu phần Đạt & Đậu Tốt nghiệp, chuyển sang khóa sau chỉ thi lại phần rớt."}
+                          ? "Kết luận tự động: ĐẬU cả 2 phần Thi sát hạch (đậu cả 2 kỳ Tốt nghiệp & Sát hạch) — hệ thống sẽ báo ĐẬU & CẤP BẰNG cho học viên!"
+                          : "Kết luận tự động: TRƯỢT Thi sát hạch (rớt ít nhất 1 trong 2 phần) — học viên sẽ bị đẩy vào mục Thi trượt & Dời khóa sau và nhận thông báo ngay (bảo lưu phần Đạt & Đậu Tốt nghiệp)."}
                       </div>
                     </>
                   )}
@@ -918,8 +943,10 @@ export function LichThiHocVienGrid({
                     : editMode
                       ? "Lưu đính chính & Báo học viên"
                       : gradPassNow
-                        ? "Xác nhận Đậu TN & Lưu lịch Sát hạch cho khóa"
-                        : "Lưu kết quả & Báo học viên"}
+                        ? "Xác nhận Đậu TN, xếp lịch Sát hạch & Báo HV"
+                        : theoryVal === "RETAKE" || saHinhVal === "RETAKE"
+                          ? "Xác nhận Trượt, đẩy DS dời khóa & Báo HV"
+                          : "Lưu kết quả & Báo học viên"}
                 </button>
                 {editMode ? (
                   <button
@@ -940,13 +967,21 @@ export function LichThiHocVienGrid({
           {feedback ? (
             <div
               role="status"
-              className={`mt-3 rounded-lg border px-3 py-2 text-xs font-semibold ${
+              className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs font-semibold ${
                 feedback.type === "ok"
                   ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                   : "border-rose-200 bg-rose-50 text-rose-700"
               }`}
             >
-              {feedback.text}
+              <span>{feedback.text}</span>
+              {feedback.actionHref && feedback.actionLabel ? (
+                <Link
+                  href={feedback.actionHref}
+                  className="inline-flex shrink-0 items-center rounded-md bg-white px-2.5 py-1 text-[11px] font-extrabold text-[#0279b8] ring-1 ring-[#0279b8]/30 hover:bg-sky-50"
+                >
+                  {feedback.actionLabel}
+                </Link>
+              ) : null}
             </div>
           ) : null}
         </div>

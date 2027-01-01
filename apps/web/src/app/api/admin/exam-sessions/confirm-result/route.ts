@@ -229,24 +229,7 @@ export async function POST(req: Request) {
   if (resultNoteInput) note = `${note} · Biên bản: ${resultNoteInput}`;
   if (isEdit && editReason) note = `${note} · Lý do đính chính: ${editReason}`;
 
-  const { error: updErr } = await db
-    .from("dang_ky_du_thi")
-    .update({
-      status: "APPROVED",
-      attended: true,
-      result: finalResult,
-      theoryResult: nextTheory,
-      saHinhResult: nextSaHinh,
-      resultNote: note,
-      resultRecordedById: auth.actor.id,
-      updatedAt: nowIso,
-    } as never)
-    .eq("id", registrationId);
-
-  if (updErr) {
-    return NextResponse.json({ message: `Không lưu được kết quả thi: ${updErr.message}` }, { status: 500 });
-  }
-
+  // Kiểm tra ngày & địa điểm Thi sát hạch TRƯỚC khi ghi DB để tránh cập nhật nửa chừng
   let licensingExamDateArg: string | null = null;
   let licensingLocationArg: string | null = null;
   if (session.kind === "GRADUATION" && finalResult === "PASSED") {
@@ -268,6 +251,32 @@ export async function POST(req: Request) {
     if (rawLicLoc) licensingLocationArg = rawLicLoc;
   }
 
+  const prevSnapshot = {
+    status: reg.status,
+    attended: Boolean(reg.attended),
+    result: reg.result,
+    theoryResult: reg.theoryResult,
+    saHinhResult: reg.saHinhResult,
+  };
+
+  const { error: updErr } = await db
+    .from("dang_ky_du_thi")
+    .update({
+      status: "APPROVED",
+      attended: true,
+      result: finalResult,
+      theoryResult: nextTheory,
+      saHinhResult: nextSaHinh,
+      resultNote: note,
+      resultRecordedById: auth.actor.id,
+      updatedAt: nowIso,
+    } as never)
+    .eq("id", registrationId);
+
+  if (updErr) {
+    return NextResponse.json({ message: `Không lưu được kết quả thi: ${updErr.message}` }, { status: 500 });
+  }
+
   const { data: postData, error: postErr } = await db.rpc("xu_ly_sau_ket_qua_thi" as never, {
     p_reg_id: registrationId,
     p_actor_id: auth.actor.id,
@@ -276,6 +285,18 @@ export async function POST(req: Request) {
   } as never);
 
   if (postErr) {
+    // Khôi phục lại bản ghi dang_ky_du_thi nếu RPC xử lý hậu kết quả thất bại
+    await db
+      .from("dang_ky_du_thi")
+      .update({
+        status: prevSnapshot.status,
+        attended: prevSnapshot.attended,
+        result: prevSnapshot.result,
+        theoryResult: prevSnapshot.theoryResult,
+        saHinhResult: prevSnapshot.saHinhResult,
+        updatedAt: new Date().toISOString(),
+      } as never)
+      .eq("id", registrationId);
     return NextResponse.json({ message: `Không thể xử lý sau kết quả thi: ${postErr.message}` }, { status: 400 });
   }
 
@@ -319,6 +340,7 @@ export async function POST(req: Request) {
       editReason: isEdit ? editReason : null,
       expectedLicensingDate: postObj?.expectedLicensingDate ?? null,
       licensingSession: postObj?.licensingSession ?? null,
+      retakeKind: postObj?.retakeKind ?? null,
     },
   });
 
@@ -329,6 +351,8 @@ export async function POST(req: Request) {
     theoryResult: nextTheory,
     saHinhResult: nextSaHinh,
     failedLabel,
+    retakeKind: postObj?.retakeKind ?? null,
+    pushedToRetakeList: Boolean(postObj?.retakeKind),
     expectedLicensingDate: postObj?.expectedLicensingDate ?? null,
     autoScheduled: postObj?.autoScheduled ?? null,
     licensingSession: postObj?.licensingSession ?? null,
