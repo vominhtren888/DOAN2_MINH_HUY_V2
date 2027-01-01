@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Volume2, X } from "lucide-react";
-import { createFireworkAudioEngine, playHolidayAudio, stopHolidayAudio, type FireworkAudioEngine } from "@/lib/holiday-audio";
+import { playHolidayAudio, stopHolidayAudio } from "@/lib/holiday-audio";
 import {
   HOLIDAY_THEMES,
   isHolidayQuietPath,
@@ -91,7 +91,6 @@ export function HieuUngLeHoi({ holiday }: { holiday: ResolvedHoliday }) {
   const [introKey, setIntroKey] = useState(0);
   const [audioBlocked, setAudioBlocked] = useState(false);
   const hideTimerRef = useRef<number | null>(null);
-  const fwEngineRef = useRef<FireworkAudioEngine | null>(null);
 
   const isFireworkTheme = (t: HolidayThemeId | null) => t === "tet_duong_lich" || t === "tet_nguyen_dan";
 
@@ -100,8 +99,6 @@ export function HieuUngLeHoi({ holiday }: { holiday: ResolvedHoliday }) {
       window.clearTimeout(hideTimerRef.current);
       hideTimerRef.current = null;
     }
-    fwEngineRef.current?.dispose();
-    fwEngineRef.current = null;
     stopHolidayAudio();
     setIntroTheme(null);
     setAudioBlocked(false);
@@ -117,8 +114,6 @@ export function HieuUngLeHoi({ holiday }: { holiday: ResolvedHoliday }) {
         window.clearTimeout(hideTimerRef.current);
         hideTimerRef.current = null;
       }
-      fwEngineRef.current?.dispose();
-      fwEngineRef.current = null;
       stopHolidayAudio();
 
       setIntroTheme(targetTheme);
@@ -126,29 +121,13 @@ export function HieuUngLeHoi({ holiday }: { holiday: ResolvedHoliday }) {
       setAudioBlocked(false);
 
       if (withSound) {
-        if (isFireworkTheme(targetTheme)) {
-          const engine = createFireworkAudioEngine();
-          fwEngineRef.current = engine;
-          void engine.ready().then((status) => {
-            if (status === "blocked") {
-              setAudioBlocked(true);
-            } else if (status === "played") {
-              // Tiếng dê kêu "be-e-e" đồng bộ lúc dê vàng phi ngang màn hình
-              engine.goatBleat(1.15, -0.38, 0.95);
-              engine.goatBleat(4.55, 0.35, 0.72);
-            }
-          });
-        } else {
-          void playHolidayAudio(targetTheme).then((status) => {
-            if (status === "blocked") setAudioBlocked(true);
-          });
-        }
+        void playHolidayAudio(targetTheme).then((status) => {
+          if (status === "blocked") setAudioBlocked(true);
+        });
       }
 
       hideTimerRef.current = window.setTimeout(() => {
         hideTimerRef.current = null;
-        fwEngineRef.current?.dispose();
-        fwEngineRef.current = null;
         stopHolidayAudio();
         setIntroTheme(null);
         setAudioBlocked(false);
@@ -233,11 +212,7 @@ export function HieuUngLeHoi({ holiday }: { holiday: ResolvedHoliday }) {
           {introTheme === "noel" ? <NoelFlyover /> : null}
           {isFireworkTheme(introTheme) ? (
             <>
-              <FireworksCanvas
-                durationMs={introMeta.introDurationMs}
-                onLaunch={(pan) => fwEngineRef.current?.launch(pan)}
-                onBurst={(intensity, pan, isBig) => fwEngineRef.current?.boom(intensity, pan, isBig)}
-              />
+              <FireworksCanvas durationMs={introMeta.introDurationMs} />
               <TetGoatFlyover year={holiday.tetYear} />
             </>
           ) : null}
@@ -262,18 +237,7 @@ export function HieuUngLeHoi({ holiday }: { holiday: ResolvedHoliday }) {
                     type="button"
                     onClick={() => {
                       setAudioBlocked(false);
-                      if (isFireworkTheme(introTheme)) {
-                        const engine = fwEngineRef.current ?? createFireworkAudioEngine();
-                        fwEngineRef.current = engine;
-                        void engine.ready().then((status) => {
-                          if (status === "played") {
-                            engine.goatBleat(0.15, -0.2, 0.9);
-                            engine.goatBleat(2.8, 0.35, 0.72);
-                          }
-                        });
-                      } else {
-                        void playHolidayAudio(introTheme);
-                      }
+                      void playHolidayAudio(introTheme);
                     }}
                     className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[var(--theme-accent)] px-2.5 py-1.5 text-xs font-extrabold text-navy hover:brightness-95"
                   >

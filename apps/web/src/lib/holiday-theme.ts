@@ -73,33 +73,33 @@ export const HOLIDAY_THEMES: Record<HolidayThemeId, HolidayThemeMeta> = {
     id: "tet_duong_lich",
     name: "Tết Dương lịch",
     shortName: "Năm mới DL",
-    scheduleLabel: "30/12 – 02/01",
-    description: "Xanh đêm giao thừa phối vàng pháo hoa, chào đón năm mới dương lịch.",
+    scheduleLabel: "01/01 – 10/01 (10 ngày)",
+    description: "Xanh đêm giao thừa phối vàng pháo hoa, dê vàng 2027 chạy ngang & pháo hoa rợp trời.",
     defaultGreeting: "Chúc mừng năm mới {year} — Chúc học viên vững tay lái và vạn dặm bình an!",
     icon: "sparkles",
     colors: { sign: "#1d4ed8", navy: "#172554", dark: "#0f172a", accent: "#fbbf24", mist: "#eff6ff" },
     particleKind: "spark",
-    introDurationMs: 8000,
-    soundLabel: "Pháo bông nổ bụp bụp chân thực",
+    introDurationMs: 8500,
+    soundLabel: "Pháo hoa & tiếng dê kêu thật",
   },
   tet_nguyen_dan: {
     id: "tet_nguyen_dan",
     name: "Tết Nguyên Đán",
     shortName: "Tết ta",
-    scheduleLabel: "23 tháng Chạp – Mùng 6",
+    scheduleLabel: "26 tháng Chạp – Mùng 6 (10 ngày)",
     description: "Đỏ son sơn mài, hoa mai vàng miền Tây, dê vàng Đinh Mùi 2027 bay ngang & pháo hoa.",
     defaultGreeting: "Chúc mừng năm mới {year} — Xuân {zodiac} an khang, vạn sự hanh thông!",
     icon: "flame",
     colors: { sign: "#a61c24", navy: "#6b1016", dark: "#4a0a0e", accent: "#e8b931", mist: "#fdf6ea" },
     particleKind: "mai",
     introDurationMs: 8500,
-    soundLabel: "Pháo bông nổ bụp bụp + đại pháo",
+    soundLabel: "Pháo hoa & tiếng dê kêu thật",
   },
   valentine: {
     id: "valentine",
     name: "Lễ Tình Nhân 14/2",
     shortName: "Valentine",
-    scheduleLabel: "13/02 – 14/02",
+    scheduleLabel: "13/02 – 14/02 (2 ngày)",
     description: "Sắc đỏ hoa hồng & hồng phấn dịu, tim bay nhẹ và giai điệu hộp nhạc ấm áp.",
     defaultGreeting: "Chúc mừng Lễ Tình Nhân 14/2 — Đồng hành an toàn trên mọi cung đường yêu thương!",
     icon: "heart",
@@ -112,7 +112,7 @@ export const HOLIDAY_THEMES: Record<HolidayThemeId, HolidayThemeMeta> = {
     id: "phu_nu_8_3",
     name: "Quốc tế Phụ nữ 8/3",
     shortName: "8/3",
-    scheduleLabel: "07/03 – 08/03",
+    scheduleLabel: "07/03 – 08/03 (2 ngày)",
     description: "Tông hồng sen trang nhã, cánh hoa rơi nhẹ tri ân phái đẹp.",
     defaultGreeting: "Chúc mừng ngày Quốc tế Phụ nữ 8/3 — Tự tin tay lái, rạng rỡ mỗi hành trình!",
     icon: "flower2",
@@ -125,7 +125,7 @@ export const HOLIDAY_THEMES: Record<HolidayThemeId, HolidayThemeMeta> = {
     id: "gio_to",
     name: "Giỗ Tổ Hùng Vương",
     shortName: "Giỗ Tổ",
-    scheduleLabel: "09/03 – 10/03 âm lịch",
+    scheduleLabel: "09/03 – 10/03 ÂL (2 ngày)",
     description: "Nâu đồng & vàng trống đồng trang nghiêm tưởng nhớ các Vua Hùng.",
     defaultGreeting: "Hướng về cội nguồn — Chúc mừng Lễ Giỗ Tổ Hùng Vương 10/3 âm lịch!",
     icon: "landmark",
@@ -138,7 +138,7 @@ export const HOLIDAY_THEMES: Record<HolidayThemeId, HolidayThemeMeta> = {
     id: "dai_le_30_4",
     name: "Giải phóng & QT Lao động",
     shortName: "30/4 – 1/5",
-    scheduleLabel: "29/04 – 01/05",
+    scheduleLabel: "30/04 – 01/05 (2 ngày)",
     description: "Đỏ cờ sao vàng trang trọng chào mừng đại lễ 30/4 và 1/5.",
     defaultGreeting: "Chào mừng đại lễ 30/4 & 1/5 — Lái xe văn minh, kỳ nghỉ bình an!",
     icon: "flag",
@@ -151,7 +151,7 @@ export const HOLIDAY_THEMES: Record<HolidayThemeId, HolidayThemeMeta> = {
     id: "trung_thu",
     name: "Tết Trung thu",
     shortName: "Trung thu",
-    scheduleLabel: "13/08 – 15/08 âm lịch",
+    scheduleLabel: "14/08 – 15/08 ÂL (2 ngày)",
     description: "Xanh chàm đêm rằm, trăng vàng & đèn ông sao trôi nhẹ.",
     defaultGreeting: "Tết Trung thu đoàn viên — Chúc gia đình ấm áp và bình an trên mọi nẻo đường!",
     icon: "moonStar",
@@ -164,7 +164,7 @@ export const HOLIDAY_THEMES: Record<HolidayThemeId, HolidayThemeMeta> = {
     id: "quoc_khanh",
     name: "Quốc khánh 2/9",
     shortName: "2/9",
-    scheduleLabel: "01/09 – 03/09",
+    scheduleLabel: "01/09 – 02/09 (2 ngày)",
     description: "Đỏ cờ & vàng sao trang trọng kỷ niệm ngày Quốc khánh Việt Nam.",
     defaultGreeting: "Chào mừng Quốc khánh 2/9 — An toàn giao thông là hạnh phúc của mọi nhà!",
     icon: "flag",
@@ -177,7 +177,7 @@ export const HOLIDAY_THEMES: Record<HolidayThemeId, HolidayThemeMeta> = {
     id: "phu_nu_20_10",
     name: "Phụ nữ Việt Nam 20/10",
     shortName: "20/10",
-    scheduleLabel: "19/10 – 20/10",
+    scheduleLabel: "19/10 – 20/10 (2 ngày)",
     description: "Hồng sen ấm áp kèm cánh hoa rơi tôn vinh phụ nữ Việt Nam.",
     defaultGreeting: "Chúc mừng ngày Phụ nữ Việt Nam 20/10 — Mạnh mẽ, an toàn và hạnh phúc!",
     icon: "flower2",
@@ -190,7 +190,7 @@ export const HOLIDAY_THEMES: Record<HolidayThemeId, HolidayThemeMeta> = {
     id: "nha_giao",
     name: "Ngày Nhà giáo VN 20/11",
     shortName: "20/11",
-    scheduleLabel: "19/11 – 20/11",
+    scheduleLabel: "19/11 – 20/11 (2 ngày)",
     description: "Xanh ngọc & vàng tri ân đội ngũ giáo viên dạy lái xe Minh Huy.",
     defaultGreeting: "Tri ân ngày Nhà giáo Việt Nam 20/11 — Kính chúc quý thầy cô sức khỏe và vững bước!",
     icon: "graduationCap",
@@ -203,7 +203,7 @@ export const HOLIDAY_THEMES: Record<HolidayThemeId, HolidayThemeMeta> = {
     id: "noel",
     name: "Giáng sinh (Noel)",
     shortName: "Noel",
-    scheduleLabel: "20/12 – 26/12",
+    scheduleLabel: "24/12 – 25/12 (2 ngày)",
     description: "Xanh thông, tuyết rơi nhẹ, ông già Noel & tuần lộc bay qua kèm đoạn nhạc 8 giây.",
     defaultGreeting: "Giáng sinh an lành — Chúc học viên thi tốt, vững tay lái và tràn ngập niềm vui!",
     icon: "snowflake",
@@ -286,21 +286,22 @@ export function detectAutoHoliday(ymd: string): { theme: HolidayThemeId; label: 
   const year = Number(ymd.slice(0, 4));
   const mmdd = ymd.slice(5, 10);
 
-  // Ưu tiên Tết Nguyên Đán trước Valentine nếu trùng nhau (vd 2026)
+  // Tết Nguyên Đán: 10 ngày (từ 26 tháng Chạp đến hết Mùng 6 Tết), ưu tiên trước Valentine nếu trùng (vd 2026)
   const tet = LUNAR_TET_DATES[year];
-  if (tet && inOffsetRange(ymd, tet.ymd, 7, 5)) {
+  if (tet && inOffsetRange(ymd, tet.ymd, 4, 5)) {
     return { theme: "tet_nguyen_dan", label: `Tết Nguyên Đán ${tet.zodiac} ${year}` };
   }
   const nextTet = LUNAR_TET_DATES[year + 1];
-  if (nextTet && inOffsetRange(ymd, nextTet.ymd, 7, 5)) {
+  if (nextTet && inOffsetRange(ymd, nextTet.ymd, 4, 5)) {
     return { theme: "tet_nguyen_dan", label: `Tết Nguyên Đán ${nextTet.zodiac} ${year + 1}` };
   }
 
-  if (mmdd >= "12-30" || mmdd <= "01-02") {
-    const newYear = mmdd >= "12-30" ? year + 1 : year;
-    return { theme: "tet_duong_lich", label: `Tết Dương lịch ${newYear}` };
+  // Tết Dương lịch: 10 ngày (01/01 → 10/01), hết 10 ngày tự về Mặc định
+  if (mmdd >= "01-01" && mmdd <= "01-10") {
+    return { theme: "tet_duong_lich", label: `Tết Dương lịch ${year}` };
   }
-  if (mmdd >= "12-20" && mmdd <= "12-26") {
+  // Các ngày lễ còn lại: đúng 2 ngày
+  if (mmdd === "12-24" || mmdd === "12-25") {
     return { theme: "noel", label: `Giáng sinh ${year}` };
   }
   if (mmdd === "02-13" || mmdd === "02-14") {
@@ -312,13 +313,13 @@ export function detectAutoHoliday(ymd: string): { theme: HolidayThemeId; label: 
   if (inOffsetRange(ymd, GIO_TO_DATES[year], 1, 0)) {
     return { theme: "gio_to", label: `Giỗ Tổ Hùng Vương 10/3 ÂL` };
   }
-  if (mmdd >= "04-29" && mmdd <= "05-01") {
+  if (mmdd === "04-30" || mmdd === "05-01") {
     return { theme: "dai_le_30_4", label: `Đại lễ 30/4 – 1/5` };
   }
-  if (mmdd >= "09-01" && mmdd <= "09-03") {
+  if (mmdd === "09-01" || mmdd === "09-02") {
     return { theme: "quoc_khanh", label: `Quốc khánh 2/9` };
   }
-  if (inOffsetRange(ymd, TRUNG_THU_DATES[year], 2, 0)) {
+  if (inOffsetRange(ymd, TRUNG_THU_DATES[year], 1, 0)) {
     return { theme: "trung_thu", label: `Tết Trung thu 15/8 ÂL` };
   }
   if (mmdd === "10-19" || mmdd === "10-20") {

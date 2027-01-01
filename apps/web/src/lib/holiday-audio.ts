@@ -406,46 +406,25 @@ export async function playHolidayAudio(theme: HolidayThemeId): Promise<"played" 
   stopHolidayAudio();
   if (typeof window === "undefined" || theme === "default") return "skipped";
 
-  // Noel: phát đúng đoạn nhạc người dùng cung cấp (đã cắt 10s–18s)
-  if (theme === "noel") {
+  // Noel & Năm mới 2027: phát trực tiếp file MP3 thật đã ghép & cân bằng âm lượng
+  if (theme === "noel" || theme === "tet_nguyen_dan" || theme === "tet_duong_lich") {
+    const src = theme === "noel" ? "/audio/noel-intro.mp3" : "/audio/newyear-2027-intro.mp3";
+    const maxMs = theme === "noel" ? 8200 : 8800;
     try {
-      const audio = new Audio("/audio/noel-intro.mp3");
-      audio.volume = 0.55;
+      const audio = new Audio(src);
+      audio.volume = theme === "noel" ? 0.55 : 0.72;
       audio.preload = "auto";
       activeAudioEl = audio;
       await audio.play();
       const timer = window.setTimeout(() => {
         if (activeAudioEl === audio) stopHolidayAudio();
-      }, 8200);
+      }, maxMs);
       activeTimers.push(timer);
       return "played";
     } catch {
       stopHolidayAudio();
       return "blocked";
     }
-  }
-
-  // Hai dịp Năm mới được đồng bộ trực tiếp bởi FireworkAudioEngine; fallback nếu gọi độc lập
-  if (theme === "tet_nguyen_dan" || theme === "tet_duong_lich") {
-    const engine = createFireworkAudioEngine();
-    const status = await engine.ready();
-    if (status !== "played") {
-      engine.dispose();
-      return status;
-    }
-    const offsets =
-      theme === "tet_nguyen_dan"
-        ? [350, 950, 1650, 2350, 3100, 3900, 4700, 5600, 6200, 6800]
-        : [300, 1000, 1800, 2700, 3600, 4600, 5400];
-    offsets.forEach((ms, idx) => {
-      const t = window.setTimeout(() => {
-        engine.boom(idx >= offsets.length - 2 ? 1.15 : 0.9, (idx % 3 - 1) * 0.5, idx >= offsets.length - 2);
-      }, ms);
-      activeTimers.push(t);
-    });
-    const endTimer = window.setTimeout(() => engine.dispose(), 8400);
-    activeTimers.push(endTimer);
-    return "played";
   }
 
   const ctx = getAudioContext();
