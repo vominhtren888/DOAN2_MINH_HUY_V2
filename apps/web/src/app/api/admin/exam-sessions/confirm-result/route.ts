@@ -96,6 +96,7 @@ export async function POST(req: Request) {
       .from("dang_ky_du_thi")
       .update({
         attended: body.attended,
+        ...(body.attended ? {} : { studentConfirmedAt: null }),
         status: "APPROVED",
         updatedAt: nowIso,
       } as never)

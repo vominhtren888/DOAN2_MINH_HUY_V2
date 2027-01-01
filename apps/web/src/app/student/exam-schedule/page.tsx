@@ -74,7 +74,7 @@ export default async function TrangLichThi({
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Lịch thi và điều kiện dự thi</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Theo dõi lịch <strong>Thi tốt nghiệp</strong>, lịch <strong>Thi sát hạch (+14 ngày sau Tốt nghiệp)</strong> và kết quả do <strong>Admin xác nhận</strong>. Đậu cả 2 kỳ bạn sẽ <strong>được cấp bằng</strong>; trượt kỳ nào sẽ được Admin thêm vào khóa mới để thi chung (<strong>không cần học lại</strong>).
+            Theo dõi lịch <strong>Thi tốt nghiệp</strong>, lịch <strong>Thi sát hạch (+14 ngày sau Tốt nghiệp)</strong>. Đúng ngày thi, bấm <strong>Tôi đã thi xong</strong> để báo tín hiệu cho Admin xác nhận kết quả. Đậu Tốt nghiệp sẽ được xếp lịch Thi sát hạch tiếp theo; đậu cả 2 kỳ sẽ <strong>được cấp bằng</strong>; trượt kỳ nào sẽ chuyển vào danh sách thi lại cùng khóa sau (<strong>không cần học lại</strong>).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

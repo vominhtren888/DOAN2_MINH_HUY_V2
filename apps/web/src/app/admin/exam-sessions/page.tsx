@@ -26,7 +26,7 @@ export default async function TrangKyThi() {
     sb
       .from("dang_ky_du_thi")
       .select(
-        "id, enrollmentId, status, attended, result, theoryResult, saHinhResult, ky_thi!inner(id, kind, classId, licenseClassCode, examDate, location), ghi_danh!inner(status, classId, retakeClassId, retakeReason, ho_so_hoc_vien(nguoi_dung(name, email)), lop_hoc!enrollments_classId_fkey(code, transmission))" as never,
+        "id, enrollmentId, status, attended, studentConfirmedAt, result, theoryResult, saHinhResult, ky_thi!inner(id, kind, classId, licenseClassCode, examDate, location), ghi_danh!inner(status, classId, retakeClassId, retakeReason, ho_so_hoc_vien(nguoi_dung(name, email)), lop_hoc!enrollments_classId_fkey(code, transmission))" as never,
       ),
     sb
       .from("lop_hoc")
@@ -70,6 +70,7 @@ export default async function TrangKyThi() {
     enrollmentId: number;
     status: string;
     attended?: boolean | null;
+    studentConfirmedAt?: string | null;
     result: string | null;
     theoryResult: string | null;
     saHinhResult: string | null;
@@ -207,6 +208,9 @@ export default async function TrangKyThi() {
         location: ky.location ? String(ky.location) : null,
         status: String(r.status ?? ""),
         attended: Boolean(r.attended || r.result !== null),
+        studentConfirmedAt: r.studentConfirmedAt
+          ? (String(r.studentConfirmedAt).endsWith("Z") ? String(r.studentConfirmedAt) : `${String(r.studentConfirmedAt)}Z`)
+          : null,
         result: (r.result ?? null) as KetQuaThi | null,
         theoryResult: (r.theoryResult ?? null) as KetQuaThi | null,
         saHinhResult: (r.saHinhResult ?? null) as KetQuaThi | null,
@@ -220,6 +224,10 @@ export default async function TrangKyThi() {
     .filter((x): x is StudentExamSquareItem => x !== null)
     .sort((a, b) => a.examDate.localeCompare(b.examDate));
 
+  const pendingStudentConfirmedCount = studentExamItems.filter(
+    (x) => Boolean(x.studentConfirmedAt) && x.result === null && x.status === "APPROVED",
+  ).length;
+
   return (
     <div className="space-y-6">
       <div>
@@ -228,6 +236,17 @@ export default async function TrangKyThi() {
           Tạo kỳ thi Tốt nghiệp / Sát hạch (Sát hạch cách Tốt nghiệp 14 ngày), xếp thí sinh (kể cả học viên thi lại từ khóa trước — chỉ thi lại phần trượt, không học lại) và nhập kết quả thi.
         </p>
       </div>
+
+      {pendingStudentConfirmedCount > 0 ? (
+        <div className="rounded-xl border-2 border-indigo-300 bg-indigo-50/90 p-4 text-sm text-indigo-950 shadow-2xs">
+          <p className="font-extrabold">
+            Có {pendingStudentConfirmedCount} học viên vừa xác nhận &ldquo;Tôi đã thi xong&rdquo; — đang chờ Admin xác nhận kết quả!
+          </p>
+          <p className="mt-0.5 text-xs text-indigo-900">
+            Chọn bộ lọc <strong>HV đã báo thi xong ({pendingStudentConfirmedCount})</strong> bên dưới để chấm kết quả 2 phần: Đậu Tốt nghiệp tự tạo/cập nhật lịch <strong>Thi sát hạch (+14 ngày)</strong>; Trượt tự chuyển vào <strong>Danh sách thi trượt &amp; dời khóa sau</strong>.
+          </p>
+        </div>
+      ) : null}
 
       {waitingGradRetake.length > 0 || waitingLicRetake.length > 0 || waitingIneligible.length > 0 ? (
         <div className="rounded-xl border border-amber-300 bg-amber-50/80 p-4 text-sm text-amber-950 shadow-2xs">

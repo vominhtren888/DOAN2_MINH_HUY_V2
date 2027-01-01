@@ -119,6 +119,8 @@ export type DangKyThi = {
   id: number;
   enrollmentId: number;
   status: TrangThaiHoSo;
+  attended?: boolean;
+  studentConfirmedAt?: string | null;
   teacherReadinessConfirmed: boolean;
   teacherComment: string | null;
   simulationScore: number | null;

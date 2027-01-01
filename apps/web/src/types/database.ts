@@ -502,6 +502,7 @@ export type Database = {
         Row: {
           approvedAt: string | null
           approvedById: number | null
+          attended: boolean
           createdAt: string
           eligibilitySnapshot: Json | null
           enrollmentId: number
@@ -513,6 +514,7 @@ export type Database = {
           sessionId: number
           simulationScore: number | null
           status: Database["public"]["Enums"]["ExamRegStatus"]
+          studentConfirmedAt: string | null
           teacherComment: string | null
           teacherConfirmedAt: string | null
           teacherConfirmedById: number | null
@@ -526,6 +528,7 @@ export type Database = {
         Insert: {
           approvedAt?: string | null
           approvedById?: number | null
+          attended?: boolean
           createdAt?: string
           eligibilitySnapshot?: Json | null
           enrollmentId: number
@@ -537,6 +540,7 @@ export type Database = {
           sessionId: number
           simulationScore?: number | null
           status?: Database["public"]["Enums"]["ExamRegStatus"]
+          studentConfirmedAt?: string | null
           teacherComment?: string | null
           teacherConfirmedAt?: string | null
           teacherConfirmedById?: number | null
@@ -547,6 +551,7 @@ export type Database = {
         Update: {
           approvedAt?: string | null
           approvedById?: number | null
+          attended?: boolean
           createdAt?: string
           eligibilitySnapshot?: Json | null
           enrollmentId?: number
@@ -558,6 +563,7 @@ export type Database = {
           sessionId?: number
           simulationScore?: number | null
           status?: Database["public"]["Enums"]["ExamRegStatus"]
+          studentConfirmedAt?: string | null
           teacherComment?: string | null
           teacherConfirmedAt?: string | null
           teacherConfirmedById?: number | null

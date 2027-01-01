@@ -5,6 +5,18 @@ import { useDeferredValue, useMemo, useState } from "react";
 import { AlertTriangle, CalendarClock, CheckCircle2, ClipboardCheck, Lock, MapPin, Search, User, XCircle } from "lucide-react";
 import { addDaysYmd } from "@/lib/exam-progression";
 import { day, type KetQuaThi, type LoaiKyThi, tenLoaiKyThi } from "@/lib/groupa";
+import { phatTinHieuDongBo } from "@/lib/live-sync";
+import { gioPhutVietNam, ngayVietNam } from "@/lib/teaching-schedule-requests";
+
+function formatShortConfirmedVn(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const normalized = iso.endsWith("Z") || /[+-]\d{2}:\d{2}$/.test(iso) ? iso : `${iso}Z`;
+  const d = new Date(normalized);
+  if (Number.isNaN(d.getTime())) return "";
+  const ymd = ngayVietNam(d);
+  const [, m, dd] = ymd.split("-");
+  return `${gioPhutVietNam(normalized).text} ${dd}/${m}`;
+}
 
 const DIA_DIEM_SAT_HACH_MAC_DINH = "Trung tâm sát hạch lái xe Khang Minh Cà Mau";
 
@@ -48,6 +60,7 @@ export type StudentExamSquareItem = {
   location: string | null;
   status: string;
   attended: boolean;
+  studentConfirmedAt?: string | null;
   result: KetQuaThi | null;
   theoryResult: KetQuaThi | null;
   saHinhResult: KetQuaThi | null;
@@ -70,7 +83,7 @@ export function LichThiHocVienGrid({
   const deferredSearch = useDeferredValue(search);
   const [kindFilter, setKindFilter] = useState<"ALL" | LoaiKyThi>("ALL");
   const [studentFilter, setStudentFilter] = useState<string>("ALL");
-  const [attendedFilter, setAttendedFilter] = useState<"ALL" | "ATTENDED" | "NOT_ATTENDED">("ALL");
+  const [attendedFilter, setAttendedFilter] = useState<"ALL" | "STUDENT_CONFIRMED" | "ATTENDED" | "NOT_ATTENDED">("ALL");
   const [selectedId, setSelectedId] = useState<number | null>(items[0]?.registrationId ?? null);
 
   const [theoryVal, setTheoryVal] = useState<KetQuaThi>("PASSED");
@@ -108,31 +121,43 @@ export function LichThiHocVienGrid({
   }, [items]);
 
   const attendedCounts = useMemo(() => {
+    let studentConfirmed = 0;
     let attended = 0;
     let notAttended = 0;
     for (const i of items) {
+      if (i.studentConfirmedAt && i.result === null && i.status === "APPROVED") studentConfirmed += 1;
       if (i.attended || i.result !== null) attended += 1;
       else notAttended += 1;
     }
-    return { all: items.length, attended, notAttended };
+    return { all: items.length, studentConfirmed, attended, notAttended };
   }, [items]);
 
   const filtered = useMemo(() => {
     const q = boDau(deferredSearch.trim());
-    return items.filter((item) => {
-      const isAttended = item.attended || item.result !== null;
-      if (attendedFilter === "ATTENDED" && !isAttended) return false;
-      if (attendedFilter === "NOT_ATTENDED" && isAttended) return false;
-      if (kindFilter !== "ALL" && item.kind !== kindFilter) return false;
-      if (studentFilter !== "ALL" && String(item.enrollmentId) !== studentFilter) return false;
-      if (!q) return true;
-      return (
-        boDau(item.studentName).includes(q) ||
-        boDau(item.studentEmail).includes(q) ||
-        boDau(item.classCode).includes(q) ||
-        item.examDate.slice(0, 10).includes(q)
-      );
-    });
+    return items
+      .filter((item) => {
+        const isAttended = item.attended || item.result !== null;
+        const isStudentConfirmedWaiting =
+          Boolean(item.studentConfirmedAt) && item.result === null && item.status === "APPROVED";
+        if (attendedFilter === "STUDENT_CONFIRMED" && !isStudentConfirmedWaiting) return false;
+        if (attendedFilter === "ATTENDED" && !isAttended) return false;
+        if (attendedFilter === "NOT_ATTENDED" && isAttended) return false;
+        if (kindFilter !== "ALL" && item.kind !== kindFilter) return false;
+        if (studentFilter !== "ALL" && String(item.enrollmentId) !== studentFilter) return false;
+        if (!q) return true;
+        return (
+          boDau(item.studentName).includes(q) ||
+          boDau(item.studentEmail).includes(q) ||
+          boDau(item.classCode).includes(q) ||
+          item.examDate.slice(0, 10).includes(q)
+        );
+      })
+      .sort((a, b) => {
+        const aWaiting = a.studentConfirmedAt && a.result === null && a.status === "APPROVED" ? 1 : 0;
+        const bWaiting = b.studentConfirmedAt && b.result === null && b.status === "APPROVED" ? 1 : 0;
+        if (aWaiting !== bWaiting) return bWaiting - aWaiting;
+        return a.examDate.localeCompare(b.examDate);
+      });
   }, [items, attendedFilter, kindFilter, studentFilter, deferredSearch]);
 
   const selectedItem = useMemo(
@@ -221,6 +246,7 @@ export function LichThiHocVienGrid({
             ? `Đã đánh dấu ${selectedItem.studentName} ĐÃ THI kỳ ${tenLoaiKyThi[selectedItem.kind]}. Mời Admin ghi kết quả Đậu / Trượt bên dưới.`
             : `Đã bỏ đánh dấu đã thi cho ${selectedItem.studentName}.`,
         });
+        phatTinHieuDongBo("admin/exam-sessions/confirm-result");
         router.refresh();
       }
     } catch {
@@ -310,6 +336,7 @@ export function LichThiHocVienGrid({
                 ? `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: ĐẬU cả Lý thuyết & Thực hành Thi sát hạch (đậu cả 2 kỳ — ĐƯỢC CẤP BẰNG) và đã gửi 1 thông báo sang học viên.`
                 : `Đã ${data.isEdit ? "đính chính" : "ghi"} kết quả ${selectedItem.studentName}: TRƯỢT Thi sát hạch (trượt ${data.failedLabel ?? "1 trong 2 phần"}) — bảo lưu phần Đạt & Đậu Tốt nghiệp, chuyển sang khóa sau chỉ thi lại phần rớt. Đã gửi 1 thông báo sang học viên.`,
         });
+        phatTinHieuDongBo("admin/exam-sessions/confirm-result");
         router.refresh();
       }
     } catch {
@@ -358,6 +385,14 @@ export function LichThiHocVienGrid({
             {(
               [
                 ["ALL", `Tất cả (${attendedCounts.all})`, "bg-slate-900 text-white", "bg-slate-100 text-slate-700 hover:bg-slate-200"],
+                [
+                  "STUDENT_CONFIRMED",
+                  `HV đã báo thi xong (${attendedCounts.studentConfirmed})`,
+                  "bg-indigo-600 text-white",
+                  attendedCounts.studentConfirmed > 0
+                    ? "bg-indigo-100 text-indigo-900 ring-1 ring-indigo-300 hover:bg-indigo-200"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200",
+                ],
                 ["ATTENDED", `Đã thi (${attendedCounts.attended})`, "bg-emerald-600 text-white", "bg-emerald-50 text-emerald-800 hover:bg-emerald-100"],
                 ["NOT_ATTENDED", `Chưa thi (${attendedCounts.notAttended})`, "bg-amber-600 text-white", "bg-amber-50 text-amber-900 hover:bg-amber-100"],
               ] as const
@@ -438,7 +473,12 @@ export function LichThiHocVienGrid({
                 >
                   {tenLoaiKyThi[selectedItem.kind]}
                 </span>
-                {selectedIsAttended ? (
+                {selectedItem.studentConfirmedAt && !selectedItem.result ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-900">
+                    <ClipboardCheck className="size-3.5" />
+                    HV báo thi xong · {formatShortConfirmedVn(selectedItem.studentConfirmedAt)}
+                  </span>
+                ) : selectedIsAttended ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
                     <ClipboardCheck className="size-3.5" />
                     Đã thi
@@ -482,7 +522,7 @@ export function LichThiHocVienGrid({
                   className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50"
                 >
                   <ClipboardCheck className="size-4" />
-                  {markingAttended ? "Đang đánh dấu..." : "Bước 1: Đánh dấu đã thi"}
+                  {markingAttended ? "Đang đánh dấu..." : "Bước 1: Đánh dấu thay HV"}
                 </button>
               ) : !selectedItem.result ? (
                 <button
@@ -556,7 +596,7 @@ export function LichThiHocVienGrid({
             </div>
           ) : !selectedIsAttended ? (
             <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
-              Học viên đang ở trạng thái <strong>Chưa thi</strong>. Bấm nút <strong>Bước 1: Đánh dấu đã thi</strong> ở góc phải để mở khung ghi kết quả Đậu / Trượt.
+              Học viên đang ở trạng thái <strong>Chưa thi</strong> (chờ học viên bấm <strong>&ldquo;Tôi đã thi xong&rdquo;</strong> đúng ngày thi, hoặc Admin bấm nút dự phòng <strong>Bước 1: Đánh dấu thay HV</strong> ở góc phải để mở khung ghi kết quả Đậu / Trượt).
             </div>
           ) : selectedIsLocked ? (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 text-xs">
@@ -1012,7 +1052,9 @@ export function LichThiHocVienGrid({
                   ) : isAttended ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-800">
                       <ClipboardCheck className="size-3" />
-                      Đã thi · Chờ ghi KQ
+                      {item.studentConfirmedAt
+                        ? `HV đã báo thi · ${formatShortConfirmedVn(item.studentConfirmedAt)}`
+                        : "Đã thi · Chờ ghi KQ"}
                     </span>
                   ) : (
                     <span className="inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
