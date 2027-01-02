@@ -133,15 +133,33 @@ export type DangKyThi = {
   eligibility: DieuKienDuThi | null;
 };
 
+export type TrangThaiNghiPhep = "PENDING" | "APPROVED" | "REJECTED";
+export const tenTrangThaiNghiPhep: Record<TrangThaiNghiPhep, string> = {
+  PENDING: "Chờ duyệt",
+  APPROVED: "Đã duyệt",
+  REJECTED: "Từ chối",
+};
+
 export type Availability = {
   id: number;
   type: "AVAILABLE" | "BUSY" | "LEAVE";
+  status?: TrangThaiNghiPhep;
   startsAt: string;
   endsAt: string;
   note: string | null;
+  reviewNote?: string | null;
+  reviewedAt?: string | null;
+  reviewedBy?: { name: string } | null;
 };
 export const tenLichRanh = { AVAILABLE: "Rảnh", BUSY: "Bận", LEAVE: "Nghỉ phép" } as const;
 export type CanhBaoBan = Availability;
+
+export type AdminPendingCounts = {
+  scheduleRequests: number;
+  extraPractice: number;
+  leaveRequests: number;
+  rescheduleRequests: number;
+};
 
 export type CanhBaoHocPhi = {
   id: number;

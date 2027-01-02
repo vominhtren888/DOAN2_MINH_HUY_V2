@@ -2,20 +2,20 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { AlertCircle, CalendarOff, CheckCircle2, Clock, Info, Trash2 } from "lucide-react";
+import { AlertCircle, CalendarOff, CheckCircle2, Clock, Info, Trash2, XCircle } from "lucide-react";
 import { button, input } from "@/components/portal/form";
-import { type Availability, type DangKyThi } from "@/lib/groupa";
+import { type Availability, type DangKyThi, tenTrangThaiNghiPhep } from "@/lib/groupa";
+import { phatTinHieuDongBo } from "@/lib/live-sync";
 import { send } from "@/lib/send";
 import { ghepGioVietNam, gioPhutVietNam, ngayVietNam } from "@/lib/teaching-schedule-requests";
 
 const field = `${input} font-normal`;
 
-type OffType = "BUSY" | "LEAVE";
-type OffShift = "MORNING" | "NOON" | "EVENING" | "FULL_DAY";
+type OffShift = "MORNING" | "AFTERNOON" | "EVENING" | "FULL_DAY";
 
 const OFF_SHIFTS: { key: OffShift; label: string; range: string; start: string; end: string }[] = [
   { key: "MORNING", label: "Buổi sáng", range: "08:00 – 11:00", start: "08:00", end: "11:00" },
-  { key: "NOON", label: "Buổi trưa", range: "13:30 – 16:30", start: "13:30", end: "16:30" },
+  { key: "AFTERNOON", label: "Buổi chiều", range: "13:30 – 16:30", start: "13:30", end: "16:30" },
   { key: "EVENING", label: "Buổi tối", range: "18:30 – 21:00", start: "18:30", end: "21:00" },
   { key: "FULL_DAY", label: "Cả ngày", range: "07:00 – 22:00", start: "07:00", end: "22:00" },
 ];
@@ -83,7 +83,7 @@ function moTaBuoiNghi(startsAt: string, endsAt: string): { thu: string; ngay: st
       : startMin < 12 * 60
         ? "Buổi sáng"
         : startMin < 17 * 60
-          ? "Buổi trưa"
+          ? "Buổi chiều"
           : "Buổi tối";
   return {
     thu: THU_LABELS[d.getUTCDay()] ?? "",
@@ -110,40 +110,43 @@ function demSoBuoiNghi(startsAt: string, endsAt: string): number {
   return diffMs >= 8 * 3600 * 1000 ? 3 : 1;
 }
 
-// Giáo viên báo lịch bận / xin nghỉ (quy định nộp trước Chủ nhật; tối đa 3 buổi/tuần; bắt buộc lý do)
+// Giáo viên gửi đơn xin nghỉ phép trước Chủ nhật cho tuần sau (tối đa 3 buổi/tuần, bắt buộc Admin duyệt)
 export function BangLichRanh({ rows, defaultDateYmd }: { rows: Availability[]; defaultDateYmd?: string }) {
   const router = useRouter();
   const baseYmd = useMemo(() => defaultDateYmd || ngayVietNam(new Date()), [defaultDateYmd]);
   const nextWeekDays = useMemo(() => layTuanSau(baseYmd), [baseYmd]);
+  const isSundayToday = useMemo(() => parseYmdUtc(baseYmd).getUTCDay() === 0, [baseYmd]);
+  const nextMondayYmd = nextWeekDays[0]?.ymd ?? baseYmd;
 
-  const [offType, setOffType] = useState<OffType>("LEAVE");
-  const [selectedDate, setSelectedDate] = useState<string>(() => nextWeekDays[0]?.ymd ?? baseYmd);
+  const [selectedDate, setSelectedDate] = useState<string>(() => nextMondayYmd);
   const [shift, setShift] = useState<OffShift>("MORNING");
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  const offRows = useMemo(() => rows.filter((a) => a.type === "BUSY" || a.type === "LEAVE"), [rows]);
+  const leaveRows = useMemo(() => rows.filter((a) => a.type === "LEAVE"), [rows]);
 
   const selectedShift = OFF_SHIFTS.find((s) => s.key === shift) ?? OFF_SHIFTS[0];
   const dayLabel = layThuTuYmd(selectedDate);
-  const typeLabel = offType === "LEAVE" ? "Xin nghỉ" : "Báo bận";
 
   const selectedWeekMonday = useMemo(() => getIsoWeekMondayYmd(selectedDate), [selectedDate]);
   const usedSessionsInWeek = useMemo(() => {
     let total = 0;
-    for (const a of offRows) {
-      const ymd = ngayVietNam(a.startsAt);
-      if (getIsoWeekMondayYmd(ymd) === selectedWeekMonday) {
+    for (const a of leaveRows) {
+      const st = a.status ?? "APPROVED";
+      if (st === "REJECTED") continue;
+      if (getIsoWeekMondayYmd(ngayVietNam(a.startsAt)) === selectedWeekMonday) {
         total += demSoBuoiNghi(a.startsAt, a.endsAt);
       }
     }
     return total;
-  }, [offRows, selectedWeekMonday]);
+  }, [leaveRows, selectedWeekMonday]);
 
   const selectedShiftSessions = shift === "FULL_DAY" ? 3 : 1;
   const exceedsWeeklyLimit = usedSessionsInWeek + selectedShiftSessions > MAX_OFF_SESSIONS_PER_WEEK;
+  const nextSundayYmd = nextWeekDays[6]?.ymd ?? nextMondayYmd;
+  const pastSundayCutoffForNextWeek = isSundayToday && selectedDate >= nextMondayYmd && selectedDate <= nextSundayYmd;
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -151,18 +154,26 @@ export function BangLichRanh({ rows, defaultDateYmd }: { rows: Availability[]; d
     setSuccess(null);
 
     if (!selectedDate) {
-      setError("Vui lòng chọn ngày báo bận hoặc xin nghỉ.");
+      setError("Vui lòng chọn ngày xin nghỉ phép.");
+      return;
+    }
+    if (selectedDate < nextMondayYmd) {
+      setError("Chỉ được xin nghỉ phép cho tuần sau trở đi. Với buổi đã có lịch, hãy dùng nút “Xin hủy / dời lịch” trên Thời khóa biểu.");
+      return;
+    }
+    if (pastSundayCutoffForNextWeek) {
+      setError("Hôm nay là Chủ nhật — đã hết hạn gửi đơn xin nghỉ phép cho tuần sau (phải gửi trước Chủ nhật).");
       return;
     }
     if (exceedsWeeklyLimit) {
       setError(
-        `Không được nghỉ/báo bận quá ${MAX_OFF_SESSIONS_PER_WEEK} buổi trong 1 tuần (tuần này bạn đã khai báo ${usedSessionsInWeek}/${MAX_OFF_SESSIONS_PER_WEEK} buổi, không thể thêm ${selectedShiftSessions} buổi).`,
+        `Không được xin nghỉ phép quá ${MAX_OFF_SESSIONS_PER_WEEK} buổi trong 1 tuần (tuần này bạn đã dùng ${usedSessionsInWeek}/${MAX_OFF_SESSIONS_PER_WEEK} buổi, không thể thêm ${selectedShiftSessions} buổi).`,
       );
       return;
     }
     const cleanReason = reason.trim();
     if (!cleanReason) {
-      setError("Vui lòng nhập lý do báo bận hoặc xin nghỉ.");
+      setError("Vui lòng nhập lý do xin nghỉ phép.");
       return;
     }
 
@@ -171,7 +182,7 @@ export function BangLichRanh({ rows, defaultDateYmd }: { rows: Availability[]; d
 
     setPending(true);
     const err = await send("teacher/availabilities", {
-      type: offType,
+      type: "LEAVE",
       startsAt,
       endsAt,
       note: cleanReason,
@@ -185,8 +196,9 @@ export function BangLichRanh({ rows, defaultDateYmd }: { rows: Availability[]; d
 
     setReason("");
     setSuccess(
-      `Đã lưu ${typeLabel.toLowerCase()} (${selectedShift.label}, ${dayLabel} ${formatDdMmYyyy(selectedDate)}) và gửi thông báo tới Admin. Hệ thống sẽ tự tránh xếp lịch trùng buổi này.`,
+      `Đã gửi đơn xin nghỉ phép (${selectedShift.label}, ${dayLabel} ${formatDdMmYyyy(selectedDate)}) ở trạng thái Chờ duyệt và báo Admin. Chỉ sau khi Admin duyệt hệ thống mới khóa xếp lịch ngày này.`,
     );
+    phatTinHieuDongBo("leave-created");
     router.refresh();
   }
 
@@ -196,9 +208,10 @@ export function BangLichRanh({ rows, defaultDateYmd }: { rows: Availability[]; d
         <div className="flex items-start gap-2.5">
           <Info className="mt-0.5 size-4 shrink-0 text-sign" aria-hidden="true" />
           <p className="leading-relaxed">
-            <strong>Quy định khai báo:</strong> Giáo viên phải báo bận hoặc xin nghỉ của <strong>tuần sau</strong>{" "}
-            <strong>trước khi Admin xếp thời khóa biểu vào Chủ nhật hàng tuần</strong>. <strong>Không được nghỉ quá 3 buổi trong 1 tuần</strong>{" "}
-            (chọn <em>Cả ngày</em> được tính là 3 buổi).
+            <strong>Quy định xin nghỉ phép:</strong> Giáo viên gửi đơn cho <strong>tuần sau</strong>{" "}
+            <strong>trước ngày Chủ nhật</strong> (hạn chót: hết Thứ 7 23:59). Tối đa <strong>3 buổi/tuần</strong>{" "}
+            (<em>Cả ngày</em> = 3 buổi). Sau khi <strong>Admin duyệt</strong>, hệ thống khóa không cho xếp lịch vào buổi nghỉ.{" "}
+            Nếu đã có lịch dạy cần đổi, dùng nút <strong>“Xin hủy / dời lịch”</strong> ngay trên Thời khóa biểu.
           </p>
         </div>
         <span
@@ -214,50 +227,15 @@ export function BangLichRanh({ rows, defaultDateYmd }: { rows: Availability[]; d
 
       <form
         method="post"
-        className="max-w-2xl space-y-4 rounded-xl border border-amber-200/80 bg-amber-50/30 p-4 sm:p-5"
+        className="max-w-2xl space-y-4 rounded-xl border border-rose-200/80 bg-rose-50/25 p-4 sm:p-5"
         onSubmit={handleSubmit}
       >
-        {/* 1. Loại khai báo: Xin nghỉ / Báo bận */}
-        <fieldset>
-          <legend className="text-sm font-bold text-slate-800">
-            1. Loại khai báo <span className="text-red-600">*</span>
-          </legend>
-          <div className="mt-2 grid grid-cols-2 gap-2.5">
-            {([
-              ["LEAVE", "Xin nghỉ phép", "Nghỉ buổi / cả ngày có lý do"],
-              ["BUSY", "Báo bận", "Bận việc riêng, không nhận lịch buổi này"],
-            ] as const).map(([key, label, desc]) => {
-              const active = offType === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => {
-                    setOffType(key);
-                    setError(null);
-                  }}
-                  className={`flex cursor-pointer flex-col items-start rounded-xl border-2 px-4 py-2.5 text-left transition-colors ${
-                    active
-                      ? key === "LEAVE"
-                        ? "border-rose-500 bg-rose-50 text-rose-950 shadow-2xs"
-                        : "border-amber-500 bg-amber-50 text-amber-950 shadow-2xs"
-                      : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
-                  }`}
-                >
-                  <span className="text-sm font-bold">{label}</span>
-                  <span className="mt-0.5 text-[11px] opacity-80">{desc}</span>
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
-
-        {/* 2. Chọn ngày cụ thể (gợi ý nhanh 7 ngày tuần sau + ô chọn bất kỳ ngày nào) */}
+        {/* 1. Chọn ngày cụ thể */}
         <div className="space-y-2">
           <span className="block text-sm font-bold text-slate-800">
-            2. Chọn ngày ({dayLabel ? `${dayLabel}, ngày ${formatDdMmYyyy(selectedDate)}` : "chọn ngày"}) <span className="text-red-600">*</span>
+            1. Chọn ngày xin nghỉ ({dayLabel ? `${dayLabel}, ngày ${formatDdMmYyyy(selectedDate)}` : "chọn ngày"}) <span className="text-red-600">*</span>
           </span>
-          <p className="text-xs text-slate-500">Chọn nhanh ngày trong tuần sau hoặc chọn bất kỳ ngày nào ở ô bên dưới:</p>
+          <p className="text-xs text-slate-500">Chọn nhanh ngày trong tuần sau hoặc chọn ngày ở ô bên dưới (từ Thứ 2 tuần sau trở đi):</p>
           <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
             {nextWeekDays.map((d) => {
               const active = selectedDate === d.ymd;
@@ -284,6 +262,7 @@ export function BangLichRanh({ rows, defaultDateYmd }: { rows: Availability[]; d
           <input
             type="date"
             required
+            min={nextMondayYmd}
             value={selectedDate}
             onChange={(e) => {
               setSelectedDate(e.target.value);
@@ -293,10 +272,10 @@ export function BangLichRanh({ rows, defaultDateYmd }: { rows: Availability[]; d
           />
         </div>
 
-        {/* 3. Chọn Buổi cụ thể (Sáng / Trưa / Tối / Cả ngày) */}
+        {/* 2. Chọn Buổi cụ thể */}
         <fieldset>
           <legend className="text-sm font-bold text-slate-800">
-            3. Chọn buổi cụ thể <span className="text-red-600">*</span>
+            2. Chọn buổi cụ thể <span className="text-red-600">*</span>
           </legend>
           <div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             {OFF_SHIFTS.map((s) => {
@@ -311,8 +290,8 @@ export function BangLichRanh({ rows, defaultDateYmd }: { rows: Availability[]; d
                   }}
                   className={`flex cursor-pointer flex-col items-center rounded-xl border-2 px-3 py-2.5 text-center transition-colors ${
                     active
-                      ? "border-amber-500 bg-amber-50 text-amber-950 shadow-2xs"
-                      : "border-slate-200 bg-white text-slate-700 hover:border-amber-300"
+                      ? "border-rose-500 bg-rose-50 text-rose-950 shadow-2xs"
+                      : "border-slate-200 bg-white text-slate-700 hover:border-rose-300"
                   }`}
                 >
                   <span className="text-sm font-bold">{s.label}</span>
@@ -326,9 +305,9 @@ export function BangLichRanh({ rows, defaultDateYmd }: { rows: Availability[]; d
           </div>
         </fieldset>
 
-        {/* 4. Lý do (bắt buộc) */}
+        {/* 3. Lý do */}
         <label className="block text-sm font-bold text-slate-800">
-          4. Lý do <span className="text-red-600">*</span>
+          3. Lý do xin nghỉ phép <span className="text-red-600">*</span>
           <textarea
             required
             rows={2}
@@ -354,11 +333,18 @@ export function BangLichRanh({ rows, defaultDateYmd }: { rows: Availability[]; d
           </div>
         ) : null}
 
+        {pastSundayCutoffForNextWeek ? (
+          <div role="alert" className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-900">
+            <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span>Hôm nay là Chủ nhật — đã hết hạn xin nghỉ phép cho tuần sau (phải nộp trước Chủ nhật). Bạn vẫn có thể chọn từ tuần sau nữa hoặc dùng “Xin hủy / dời lịch” trên Thời khóa biểu.</span>
+          </div>
+        ) : null}
+
         {exceedsWeeklyLimit ? (
           <div role="alert" className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-700">
             <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span>
-              Vượt giới hạn tối đa {MAX_OFF_SESSIONS_PER_WEEK} buổi/tuần: tuần này bạn đã khai báo {usedSessionsInWeek}/{MAX_OFF_SESSIONS_PER_WEEK} buổi,
+              Vượt giới hạn tối đa {MAX_OFF_SESSIONS_PER_WEEK} buổi/tuần: tuần này bạn đã dùng {usedSessionsInWeek}/{MAX_OFF_SESSIONS_PER_WEEK} buổi,
               không thể thêm {selectedShift.label.toLowerCase()} ({selectedShiftSessions} buổi).
             </span>
           </div>
@@ -366,41 +352,54 @@ export function BangLichRanh({ rows, defaultDateYmd }: { rows: Availability[]; d
 
         <button
           type="submit"
-          disabled={pending || exceedsWeeklyLimit}
+          disabled={pending || exceedsWeeklyLimit || pastSundayCutoffForNextWeek}
           className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-sign px-5 py-2.5 text-sm font-bold text-white shadow-xs hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
         >
           <CalendarOff className="size-4" aria-hidden="true" />
           {pending
-            ? "Đang gửi..."
-            : `Lưu ${typeLabel.toLowerCase()} (${selectedShift.label}, ${dayLabel} ${formatDdMmYyyy(selectedDate)})`}
+            ? "Đang gửi đơn..."
+            : `Gửi đơn xin nghỉ phép (${selectedShift.label}, ${dayLabel} ${formatDdMmYyyy(selectedDate)})`}
         </button>
       </form>
 
-      {/* Danh sách các buổi báo bận / xin nghỉ đã khai báo */}
+      {/* Danh sách đơn xin nghỉ phép */}
       <div>
         <h4 className="text-sm font-extrabold text-slate-900">
-          Danh sách lịch bận &amp; xin nghỉ đã khai báo ({offRows.length})
+          Danh sách đơn xin nghỉ phép ({leaveRows.length})
         </h4>
-        {offRows.length ? (
+        {leaveRows.length ? (
           <ul className="mt-2.5 space-y-2">
-            {offRows.map((a) => {
+            {leaveRows.map((a) => {
               const info = moTaBuoiNghi(a.startsAt, a.endsAt);
-              const isLeave = a.type === "LEAVE";
+              const status = a.status ?? "APPROVED";
+              const badgeCls =
+                status === "APPROVED"
+                  ? "bg-emerald-100 text-emerald-800"
+                  : status === "REJECTED"
+                    ? "bg-red-100 text-red-700"
+                    : "bg-amber-100 text-amber-800";
+              const borderCls =
+                status === "APPROVED"
+                  ? "border-emerald-200 border-l-emerald-500"
+                  : status === "REJECTED"
+                    ? "border-red-200 border-l-red-500"
+                    : "border-amber-200 border-l-amber-500";
               return (
                 <li
                   key={a.id}
-                  className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border border-l-4 bg-white px-4 py-3 shadow-2xs ${
-                    isLeave ? "border-rose-200 border-l-rose-500" : "border-amber-200 border-l-amber-500"
-                  }`}
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border border-l-4 bg-white px-4 py-3 shadow-2xs ${borderCls}`}
                 >
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                          isLeave ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800"
-                        }`}
-                      >
-                        {isLeave ? "Xin nghỉ" : "Báo bận"}
+                      <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${badgeCls}`}>
+                        {status === "APPROVED" ? (
+                          <CheckCircle2 className="size-3" aria-hidden="true" />
+                        ) : status === "REJECTED" ? (
+                          <XCircle className="size-3" aria-hidden="true" />
+                        ) : (
+                          <Clock className="size-3" aria-hidden="true" />
+                        )}
+                        {tenTrangThaiNghiPhep[status]}
                       </span>
                       <p className="text-sm font-bold text-slate-900">
                         {info.buoi} — {info.thu}, ngày {info.ngay}{" "}
@@ -408,26 +407,37 @@ export function BangLichRanh({ rows, defaultDateYmd }: { rows: Availability[]; d
                       </p>
                     </div>
                     {a.note ? <p className="mt-1 text-xs text-slate-600">Lý do: {a.note}</p> : null}
+                    {a.reviewNote ? (
+                      <p className={`mt-1 text-xs font-medium ${status === "REJECTED" ? "text-red-700" : "text-emerald-800"}`}>
+                        Phản hồi Admin: {a.reviewNote}
+                      </p>
+                    ) : null}
                   </div>
-                  <button
-                    type="button"
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50"
-                    onClick={async () => {
-                      setError(null);
-                      const err = await send(`teacher/availabilities/${a.id}`, undefined, "DELETE");
-                      if (err) setError(err);
-                      else router.refresh();
-                    }}
-                  >
-                    <Trash2 className="size-3.5" aria-hidden="true" />
-                    Xóa
-                  </button>
+                  {status === "PENDING" ? (
+                    <button
+                      type="button"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50"
+                      onClick={async () => {
+                        if (!window.confirm(`Xác nhận rút đơn xin nghỉ phép ${info.buoi} — ${info.thu}, ${info.ngay}?`)) return;
+                        setError(null);
+                        const err = await send(`teacher/availabilities/${a.id}`, undefined, "DELETE");
+                        if (err) setError(err);
+                        else {
+                          phatTinHieuDongBo("leave-cancelled");
+                          router.refresh();
+                        }
+                      }}
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                      Rút đơn
+                    </button>
+                  ) : null}
                 </li>
               );
             })}
           </ul>
         ) : (
-          <p className="mt-2 text-sm text-slate-500">Chưa có lịch bận hoặc đơn xin nghỉ nào.</p>
+          <p className="mt-2 text-sm text-slate-500">Chưa có đơn xin nghỉ phép nào.</p>
         )}
       </div>
     </div>

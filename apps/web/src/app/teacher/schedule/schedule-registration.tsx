@@ -205,7 +205,7 @@ export function KhuVucDangKyLichDay({
   }, [options.vehicles, selectedEnrollment]);
 
   const pendingCount = useMemo(() => requests.filter((r) => r.status === "PENDING").length, [requests]);
-  const busyCount = useMemo(() => availabilities.filter((a) => a.type === "BUSY" || a.type === "LEAVE").length, [availabilities]);
+  const busyCount = useMemo(() => availabilities.filter((a) => a.type === "LEAVE").length, [availabilities]);
 
   const filteredRequests = useMemo(
     () => (statusFilter === "ALL" ? requests : requests.filter((r) => r.status === statusFilter)),
@@ -321,8 +321,8 @@ export function KhuVucDangKyLichDay({
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            <CalendarOff className="size-4 text-amber-600" aria-hidden="true" />
-            Báo bận / Xin nghỉ
+            <CalendarOff className="size-4 text-rose-600" aria-hidden="true" />
+            Xin nghỉ phép
             {busyCount > 0 ? (
               <span className="rounded-full bg-slate-200/80 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
                 {busyCount}
@@ -799,9 +799,9 @@ export function KhuVucDangKyLichDay({
         </div>
       ) : (
         <div className="mt-5">
-          <h3 className="text-base font-bold text-slate-900">Báo bận / Xin nghỉ (gửi trước cho tuần sau)</h3>
+          <h3 className="text-base font-bold text-slate-900">Xin nghỉ phép (nộp trước Chủ nhật cho tuần sau)</h3>
           <p className="mt-1 text-xs text-slate-500">
-            Giáo viên phải báo bận hoặc xin nghỉ trước khi Admin xếp thời khóa biểu vào Chủ nhật hàng tuần; được chọn ngày (Thứ 2 → Chủ nhật), buổi cụ thể và lý do để Admin xếp lịch không trùng.
+            Tối đa 3 buổi/tuần, bắt buộc Admin duyệt mới khóa xếp lịch. Nếu muốn đổi buổi dạy đã có trên Thời khóa biểu, hãy bấm nút “Xin hủy / dời lịch” trực tiếp trên Thời khóa biểu.
           </p>
           <BangLichRanh rows={availabilities} defaultDateYmd={defaultDateYmd} />
         </div>

@@ -1,24 +1,34 @@
 import Link from "next/link";
-import { KhuVucDuyetDangKyLichDay, LichSuDuyetDangKyLichDay } from "@/components/portal/admin-schedule-requests";
+import { AdminScheduleHub } from "@/components/portal/admin-leave-and-reschedule";
+import type { AdminAvailability } from "@/lib/groupa";
+import type { RescheduleRequest } from "@/lib/reschedule-requests";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import type { TeachingScheduleRequest } from "@/lib/teaching-schedule-requests";
 
 export default async function TrangDuyetDangKyLichDay() {
-  taiTruoc("admin/schedule-requests");
+  taiTruoc("admin/schedule-requests", "admin/teacher-availabilities", "admin/reschedule-requests");
   await yeuCauDangNhap("ADMIN");
-  const requests = await layDuLieuXacThuc<TeachingScheduleRequest[]>("admin/schedule-requests");
+  const [requests, leaveRequests, rescheduleRequests] = await Promise.all([
+    layDuLieuXacThuc<TeachingScheduleRequest[]>("admin/schedule-requests"),
+    layDuLieuXacThuc<AdminAvailability[]>("admin/teacher-availabilities").catch(() => [] as AdminAvailability[]),
+    layDuLieuXacThuc<RescheduleRequest[]>("admin/reschedule-requests").catch(() => [] as RescheduleRequest[]),
+  ]);
 
-  const pendingCount = requests.filter((r) => r.status === "PENDING").length;
-  const approvedCount = requests.filter((r) => r.status === "APPROVED").length;
-  const rejectedCount = requests.filter((r) => r.status === "REJECTED").length;
+  const pendingSchedule = requests.filter((r) => r.status === "PENDING").length;
+  const pendingLeave = leaveRequests.filter((a) => a.type === "LEAVE" && (a.status ?? "APPROVED") === "PENDING").length;
+  const pendingReschedule = rescheduleRequests.filter((r) => r.status === "PENDING").length;
+  const approvedTotal =
+    requests.filter((r) => r.status === "APPROVED").length +
+    leaveRequests.filter((a) => a.type === "LEAVE" && (a.status ?? "APPROVED") === "APPROVED").length +
+    rescheduleRequests.filter((r) => r.status === "APPROVED").length;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Duyệt đăng ký lịch dạy</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Duyệt lịch &amp; Nghỉ phép</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Kiểm tra phòng học trống, xe tập lái rảnh và xung đột lịch trước khi phê duyệt yêu cầu từ giáo viên.
+            Duyệt đăng ký lịch dạy, đơn xin nghỉ phép (khóa xếp lịch khi duyệt) và yêu cầu hủy / dời lịch từ giáo viên.
           </p>
         </div>
         <div className="flex flex-wrap gap-2 text-xs font-semibold">
@@ -37,23 +47,30 @@ export default async function TrangDuyetDangKyLichDay() {
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
-          <p className="text-xs font-bold uppercase text-amber-800">Chờ duyệt</p>
-          <p className="mt-1 text-2xl font-extrabold text-amber-900">{pendingCount}</p>
+          <p className="text-xs font-bold uppercase text-amber-800">Chờ duyệt lịch dạy</p>
+          <p className="mt-1 text-2xl font-extrabold text-amber-900">{pendingSchedule}</p>
+        </div>
+        <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-4">
+          <p className="text-xs font-bold uppercase text-rose-800">Chờ duyệt nghỉ phép</p>
+          <p className="mt-1 text-2xl font-extrabold text-rose-900">{pendingLeave}</p>
+        </div>
+        <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-4">
+          <p className="text-xs font-bold uppercase text-indigo-800">Chờ duyệt dời lịch</p>
+          <p className="mt-1 text-2xl font-extrabold text-indigo-900">{pendingReschedule}</p>
         </div>
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
-          <p className="text-xs font-bold uppercase text-emerald-800">Đã duyệt</p>
-          <p className="mt-1 text-2xl font-extrabold text-emerald-900">{approvedCount}</p>
-        </div>
-        <div className="rounded-xl border border-red-200 bg-red-50/70 p-4">
-          <p className="text-xs font-bold uppercase text-red-800">Không duyệt</p>
-          <p className="mt-1 text-2xl font-extrabold text-red-900">{rejectedCount}</p>
+          <p className="text-xs font-bold uppercase text-emerald-800">Tổng đơn đã duyệt</p>
+          <p className="mt-1 text-2xl font-extrabold text-emerald-900">{approvedTotal}</p>
         </div>
       </div>
 
-      <KhuVucDuyetDangKyLichDay requests={requests} title="Danh sách yêu cầu đăng ký lịch dạy" />
-      <LichSuDuyetDangKyLichDay requests={requests} />
+      <AdminScheduleHub
+        scheduleRequests={requests}
+        leaveRequests={leaveRequests}
+        rescheduleRequests={rescheduleRequests}
+      />
     </div>
   );
 }

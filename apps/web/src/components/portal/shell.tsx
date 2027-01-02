@@ -102,7 +102,7 @@ function menuGroupsFor(
       items: [
         {
           href: "/admin/schedule-requests",
-          label: "Duyệt đăng ký lịch dạy",
+          label: "Duyệt lịch & Nghỉ phép",
           icon: "calendarCheck",
           badge: pendingScheduleRequests,
         },
@@ -145,13 +145,29 @@ async function KiemTraQuyen({ roles }: { roles: Role[] }) {
 
 async function ThanhBen({ roles }: { roles: Role[] }) {
   const user = await yeuCauDangNhap(...roles);
-  const [pendingScheduleRequests, pendingExtraPractice] =
-    user.role === "ADMIN"
-      ? await Promise.all([
-          layDuLieuXacThuc<number>("admin/schedule-requests/pending-count").catch(() => 0),
-          layDuLieuXacThuc<number>("admin/extra-bookings/pending-count").catch(() => 0),
-        ])
-      : [0, 0];
+  // 1 round-trip RPC gộp duy nhất cho toàn bộ badge Admin (giảm tải mọi trang Admin)
+  let pendingScheduleRequests = 0;
+  let pendingExtraPractice = 0;
+  if (user.role === "ADMIN") {
+    const counts = await layDuLieuXacThuc<{
+      scheduleRequests: number;
+      extraPractice: number;
+      leaveRequests: number;
+      rescheduleRequests: number;
+    }>("admin/pending-counts").catch(() => null);
+    if (counts) {
+      pendingScheduleRequests =
+        (counts.scheduleRequests ?? 0) + (counts.leaveRequests ?? 0) + (counts.rescheduleRequests ?? 0);
+      pendingExtraPractice = counts.extraPractice ?? 0;
+    } else {
+      const [sr, ep] = await Promise.all([
+        layDuLieuXacThuc<number>("admin/schedule-requests/pending-count").catch(() => 0),
+        layDuLieuXacThuc<number>("admin/extra-bookings/pending-count").catch(() => 0),
+      ]);
+      pendingScheduleRequests = sr;
+      pendingExtraPractice = ep;
+    }
+  }
   const groups = menuGroupsFor(
     user.role,
     user.daKichHoat === false,

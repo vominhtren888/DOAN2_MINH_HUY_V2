@@ -345,6 +345,7 @@ r("GET", "teacher/students", ({ sb }) => rpc(sb, "gv_hoc_vien"));
 r("GET", "teacher/students/(\\d+)", ({ sb, p }) => rpc(sb, "gv_hoc_vien", { p_id: Number(p[0]) }));
 r("GET", "teacher/availabilities", ({ sb, query }) => rpc(sb, "lich_ranh_danh_sach", { p_admin: false, p_teacher: null, p_from: gio(query.get("from")), p_to: gio(query.get("to")) }));
 r("GET", "admin/teacher-availabilities", ({ sb, query }) => rpc(sb, "lich_ranh_danh_sach", { p_admin: true, p_teacher: so(query.get("teacherId")), p_from: gio(query.get("from")), p_to: gio(query.get("to")) }));
+r("POST", "admin/teacher-availabilities/(\\d+)/review", ({ sb, p, body }) => rpc(sb, "lich_ranh_duyet", { p_id: Number(p[0]), p: body }));
 r("POST", "teacher/availabilities", ({ sb, body }) => rpc(sb, "lich_ranh_luu", { p_id: null, p: body }));
 r("PATCH", "teacher/availabilities/(\\d+)", ({ sb, p, body }) => rpc(sb, "lich_ranh_luu", { p_id: Number(p[0]), p: body }));
 r("DELETE", "teacher/availabilities/(\\d+)", async ({ sb, p }) => { await rpc(sb, "lich_ranh_xoa", { p_id: Number(p[0]) }); });
@@ -352,6 +353,15 @@ r("GET", "teacher/requests", ({ sb }) => rpc(sb, "yeu_cau_gv_danh_sach", { p_adm
 r("POST", "teacher/requests", ({ sb, body }) => rpc(sb, "yeu_cau_gv_tao", { p_enrollment: Number(body.enrollmentId), p_type: body.type, p_content: body.content }));
 r("GET", "admin/teacher-requests", ({ sb }) => rpc(sb, "yeu_cau_gv_danh_sach", { p_admin: true }));
 r("POST", "admin/teacher-requests/(\\d+)/review", async ({ sb, p, body }) => { await rpc(sb, "yeu_cau_gv_duyet", { p_id: Number(p[0]), p_approve: body.approve, p_note: body.note ?? null }); });
+
+// ---- Hủy & dời lịch dạy (luồng khép kín Giáo viên <-> Admin <-> Học viên) ----
+r("POST", "teacher/reschedule-requests/check", ({ sb, body }) => rpc(sb, "doi_lich_kiem_tra", { p: body }));
+r("GET", "teacher/reschedule-requests", ({ sb, query }) => rpc(sb, "doi_lich_danh_sach", { p_admin: false, p_status: gio(query.get("status")) }));
+r("POST", "teacher/reschedule-requests", ({ sb, body }) => rpc(sb, "doi_lich_tao", { p: body }));
+r("POST", "teacher/reschedule-requests/(\\d+)/cancel", async ({ sb, p }) => { await rpc(sb, "doi_lich_huy", { p_id: Number(p[0]) }); });
+r("GET", "admin/reschedule-requests", ({ sb, query }) => rpc(sb, "doi_lich_danh_sach", { p_admin: true, p_status: gio(query.get("status")) }));
+r("POST", "admin/reschedule-requests/(\\d+)/review", ({ sb, p, body }) => rpc(sb, "doi_lich_duyet", { p_id: Number(p[0]), p: body }));
+r("GET", "admin/pending-counts", ({ sb }) => rpc(sb, "admin_dem_cho_duyet"));
 
 // ---- Đăng ký lịch dạy (luồng khép kín Giáo viên <-> Admin) ----
 r("GET", "teacher/schedule-requests/options", ({ sb }) => rpc(sb, "dk_lich_day_tuy_chon_gv"));

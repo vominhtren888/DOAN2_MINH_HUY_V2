@@ -687,7 +687,7 @@ export function BangXepLichTrello({
     >();
     if (!selectedTeacherId) return map;
     const teacherAvails = indexedAvailabilities.filter(
-      (a) => a.raw.teacher.id === selectedTeacherId && (a.raw.type === "LEAVE" || a.raw.type === "BUSY"),
+      (a) => a.raw.teacher.id === selectedTeacherId && a.raw.type === "LEAVE" && (a.raw.status ?? "APPROVED") !== "REJECTED",
     );
 
     for (const dayYmd of weekDays) {
@@ -698,8 +698,8 @@ export function BangXepLichTrello({
         const busies: AdminAvailability[] = [];
         for (const a of teacherAvails) {
           if (a.startMs < cellEnd && a.endMs > cellStart) {
-            if (a.raw.type === "LEAVE") leaves.push(a.raw);
-            else if (a.raw.type === "BUSY") busies.push(a.raw);
+            if ((a.raw.status ?? "APPROVED") === "APPROVED") leaves.push(a.raw);
+            else if (a.raw.status === "PENDING") busies.push(a.raw);
           }
         }
         map.set(`${dayYmd}__${sh.key}`, { leaves, busies });
@@ -1054,13 +1054,13 @@ export function BangXepLichTrello({
     for (const { raw: a, startMs: aStart, endMs: aEnd } of indexedAvailabilities) {
       if (a.teacher.id !== selectedTeacherId) continue;
       if (aStart < endMs && aEnd > startMs) {
-        if (a.type === "LEAVE") {
+        if (a.type === "LEAVE" && (a.status ?? "APPROVED") === "APPROVED") {
           blockErrors.push(
-            `Giáo viên đang Xin nghỉ phép khung giờ này${a.note ? ` (${a.note})` : ""}.`,
+            `Giáo viên đã được duyệt nghỉ phép khung giờ này${a.note ? ` (${a.note})` : ""}.`,
           );
-        } else if (a.type === "BUSY") {
+        } else if (a.type === "LEAVE" && a.status === "PENDING") {
           softWarnings.push(
-            `Giáo viên có Báo bận khung giờ này${a.note ? ` (${a.note})` : ""}. Vẫn có thể xếp lịch nếu đã trao đổi.`,
+            `Giáo viên có đơn xin nghỉ phép CHỜ DUYỆT khung giờ này${a.note ? ` (${a.note})` : ""}. Hãy duyệt hoặc từ chối đơn trước.`,
           );
         }
       }
@@ -1727,12 +1727,12 @@ export function BangXepLichTrello({
                               </div>
                             ) : null}
 
-                            {/* Trạng thái Báo bận (Cảnh báo mềm) */}
+                            {/* Trạng thái Đơn nghỉ chờ duyệt (Cảnh báo mềm) */}
                             {hasBusy ? (
                               <div className="rounded-lg border border-amber-300 bg-amber-100/80 px-2 py-1 text-[10px] text-amber-950">
                                 <div className="flex items-center gap-1 font-extrabold">
                                   <AlertTriangle className="size-3 shrink-0 text-amber-700" />
-                                  Báo bận
+                                  Nghỉ phép chờ duyệt
                                 </div>
                                 {av.busies[0]?.note ? (
                                   <p className="mt-0.5 line-clamp-1 text-[10px] text-amber-900">{av.busies[0].note}</p>

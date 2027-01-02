@@ -24,7 +24,7 @@ export default async function TrangDangKyLichDayGiaoVien() {
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Đăng ký lịch dạy</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Gửi yêu cầu đăng ký lịch dạy tới Admin và báo bận / xin nghỉ trước khi Admin xếp thời khóa biểu vào Chủ nhật hàng tuần.
+          Gửi yêu cầu đăng ký lịch dạy tới Admin và nộp đơn xin nghỉ phép trước Chủ nhật hàng tuần (tối đa 3 buổi/tuần).
         </p>
       </div>
 

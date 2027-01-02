@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CalendarClock, CalendarPlus, MapPin } from "lucide-react";
 import { day, type LoaiKyThi, tenLoaiKyThi } from "@/lib/groupa";
 import type { BuoiLyThuyet, Schedule } from "@/lib/practice";
+import type { RescheduleRequest } from "@/lib/reschedule-requests";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { supabaseServer } from "@/lib/supabase";
 import { ngayVietNam } from "@/lib/teaching-schedule-requests";
@@ -23,14 +24,15 @@ export default async function TrangLichGiaoVien({
 }: {
   searchParams: Promise<{ week?: string }>;
 }) {
-  taiTruoc("teacher/practice/schedules", "teacher/theory-schedules");
+  taiTruoc("teacher/practice/schedules", "teacher/theory-schedules", "teacher/reschedule-requests");
   const user = await yeuCauDangNhap("TEACHER");
   const sb = await supabaseServer();
 
-  const [{ week }, practiceSchedules, theorySchedules, teacherProfileRes] = await Promise.all([
+  const [{ week }, practiceSchedules, theorySchedules, rescheduleRequests, teacherProfileRes] = await Promise.all([
     searchParams,
     layDuLieuXacThuc<Schedule[]>("teacher/practice/schedules"),
     layDuLieuXacThuc<BuoiLyThuyet[]>("teacher/theory-schedules"),
+    layDuLieuXacThuc<RescheduleRequest[]>("teacher/reschedule-requests").catch(() => [] as RescheduleRequest[]),
     sb.from("ho_so_giao_vien").select("id").eq("userId", user.id).maybeSingle(),
   ]);
 
@@ -166,6 +168,7 @@ export default async function TrangLichGiaoVien({
       <LuoiThoiKhoaBieuTuan
         practiceSchedules={practiceSchedules}
         theorySchedules={theorySchedules}
+        rescheduleRequests={rescheduleRequests}
         initialTodayYmd={todayYmd}
         focusDateYmd={focusDateYmd}
       />

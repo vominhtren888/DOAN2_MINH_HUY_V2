@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BookOpen,
   Calendar,
@@ -16,6 +16,7 @@ import {
   User,
   XCircle,
 } from "lucide-react";
+import { dangKyDongBo } from "@/lib/live-sync";
 import type { BuoiLyThuyet, Schedule } from "@/lib/practice";
 import { gioPhutVietNam, laKhungGioChayDemIso, ngayVietNam } from "@/lib/teaching-schedule-requests";
 
@@ -137,6 +138,13 @@ export function ThoiKhoaBieuHocVien({
 }) {
   const router = useRouter();
   const [refreshing, setRefreshing] = useState(false);
+
+  // Tự động cập nhật ngay khi Admin duyệt dời lịch (~150ms Realtime)
+  useEffect(() => {
+    return dangKyDongBo(() => {
+      router.refresh();
+    });
+  }, [router]);
 
   const items = useMemo<StudentGridItem[]>(() => {
     const out: StudentGridItem[] = [];

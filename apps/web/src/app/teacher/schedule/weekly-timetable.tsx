@@ -1,11 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BookOpen,
   Calendar,
+  CalendarSync,
   Car,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -13,9 +15,14 @@ import {
   RefreshCw,
   Route,
   User,
+  XCircle,
 } from "lucide-react";
+import { dangKyDongBo, phatTinHieuDongBo } from "@/lib/live-sync";
 import type { BuoiLyThuyet, Schedule } from "@/lib/practice";
+import type { RescheduleRequest } from "@/lib/reschedule-requests";
+import { call } from "@/lib/send";
 import { gioPhutVietNam, laKhungGioChayDemIso, ngayVietNam } from "@/lib/teaching-schedule-requests";
+import { RescheduleModal, type RescheduleTarget } from "./reschedule-modal";
 
 type ShiftKey = "MORNING" | "AFTERNOON" | "EVENING";
 type CardKind = "THEORY" | "PRACTICE" | "SA_HINH" | "DAT";
@@ -127,16 +134,38 @@ const CARD_STYLE: Record<CardKind, { box: string; badge: string; badgeText: stri
 export function LuoiThoiKhoaBieuTuan({
   practiceSchedules,
   theorySchedules,
+  rescheduleRequests = [],
   initialTodayYmd,
   focusDateYmd = null,
 }: {
   practiceSchedules: Schedule[];
   theorySchedules: BuoiLyThuyet[];
+  rescheduleRequests?: RescheduleRequest[];
   initialTodayYmd: string;
   focusDateYmd?: string | null;
 }) {
   const router = useRouter();
   const [refreshing, setRefreshing] = useState(false);
+  const [rescheduleTarget, setRescheduleTarget] = useState<RescheduleTarget | null>(null);
+  const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [cancellingId, setCancellingId] = useState<number | null>(null);
+
+  // Tự động cập nhật ngay khi Admin duyệt dời lịch (~150ms Realtime)
+  useEffect(() => {
+    return dangKyDongBo(() => {
+      router.refresh();
+    });
+  }, [router]);
+
+  const pendingRescheduleMap = useMemo(() => {
+    const map = new Map<string, RescheduleRequest>();
+    for (const r of rescheduleRequests) {
+      if (r.status !== "PENDING") continue;
+      const key = r.scheduleKind === "THEORY" ? `lt-${r.theoryScheduleId}` : `th-${r.practiceScheduleId}`;
+      map.set(key, r);
+    }
+    return map;
+  }, [rescheduleRequests]);
 
   const items = useMemo<GridItem[]>(() => {
     const out: GridItem[] = [];
@@ -342,6 +371,23 @@ export function LuoiThoiKhoaBieuTuan({
         </div>
       </div>
 
+      {toast ? (
+        <div
+          role={toast.type === "err" ? "alert" : "status"}
+          className={`mt-3 flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs font-semibold ${
+            toast.type === "ok"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-700"
+          }`}
+        >
+          <span className="inline-flex items-center gap-1.5">
+            {toast.type === "ok" ? <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" /> : <XCircle className="size-4 shrink-0" aria-hidden="true" />}
+            {toast.text}
+          </span>
+          <button type="button" onClick={() => setToast(null)} className="cursor-pointer underline">Đóng</button>
+        </div>
+      ) : null}
+
       {/* Bảng lưới thời khóa biểu 7 cột x 3 ca */}
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[980px] table-fixed border-collapse text-left">
@@ -467,6 +513,64 @@ export function LuoiThoiKhoaBieuTuan({
                                     {item.note}
                                   </p>
                                 ) : null}
+
+                                {(() => {
+                                  const pendingReq = pendingRescheduleMap.get(item.key);
+                                  if (pendingReq) {
+                                    const newDate = ngayVietNam(pendingReq.newStartsAt).split("-").reverse().join("/");
+                                    const newTime = `${gioPhutVietNam(pendingReq.newStartsAt).text}–${gioPhutVietNam(pendingReq.newEndsAt).text}`;
+                                    return (
+                                      <div className="mt-2 space-y-1 border-t border-black/10 pt-1.5">
+                                        <span className="block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                                          Chờ duyệt dời → {newDate.slice(0, 5)} {newTime}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          disabled={cancellingId === pendingReq.id}
+                                          onClick={async () => {
+                                            if (!window.confirm("Xác nhận rút đơn xin hủy / dời lịch này?")) return;
+                                            setCancellingId(pendingReq.id);
+                                            const res = await call(`teacher/reschedule-requests/${pendingReq.id}/cancel`, undefined, "POST");
+                                            setCancellingId(null);
+                                            if (res.error !== null) {
+                                              setToast({ type: "err", text: res.error });
+                                            } else {
+                                              setToast({ type: "ok", text: "Đã rút đơn xin hủy / dời lịch." });
+                                              phatTinHieuDongBo("reschedule-cancelled");
+                                              router.refresh();
+                                            }
+                                          }}
+                                          className="w-full cursor-pointer rounded border border-amber-300 bg-white px-1.5 py-0.5 text-[10px] font-bold text-amber-900 hover:bg-amber-50 disabled:opacity-50"
+                                        >
+                                          {cancellingId === pendingReq.id ? "Đang rút..." : "Rút đơn dời lịch"}
+                                        </button>
+                                      </div>
+                                    );
+                                  }
+                                  if (item.dateYmd >= initialTodayYmd) {
+                                    return (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setRescheduleTarget({
+                                            scheduleKind: item.kind === "THEORY" ? "THEORY" : "PRACTICE",
+                                            scheduleId: item.scheduleId,
+                                            label: st.label,
+                                            title: item.title,
+                                            oldDateYmd: item.dateYmd,
+                                            oldTimeRange: item.timeRange,
+                                            locationOrVehicle: item.locationOrVehicle,
+                                          })
+                                        }
+                                        className="mt-2 inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded border border-current/25 bg-white/80 px-1.5 py-1 text-[10px] font-bold hover:bg-white"
+                                      >
+                                        <CalendarSync className="size-3 shrink-0" aria-hidden="true" />
+                                        Xin hủy / dời lịch
+                                      </button>
+                                    );
+                                  }
+                                  return null;
+                                })()}
                               </article>
                             );
                           })}
@@ -482,6 +586,20 @@ export function LuoiThoiKhoaBieuTuan({
           </tbody>
         </table>
       </div>
+
+      {/* Chỉ mount đúng 1 modal khi giáo viên bấm "Xin hủy / dời lịch" (tối ưu render) */}
+      {rescheduleTarget ? (
+        <RescheduleModal
+          target={rescheduleTarget}
+          todayYmd={initialTodayYmd}
+          onClose={() => setRescheduleTarget(null)}
+          onSubmitted={(msg) => {
+            setRescheduleTarget(null);
+            setToast({ type: "ok", text: msg });
+            router.refresh();
+          }}
+        />
+      ) : null}
     </section>
   );
 }
