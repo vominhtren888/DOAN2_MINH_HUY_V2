@@ -28,6 +28,7 @@ import { gearbox } from "@/lib/format";
 import type { AdminAvailability } from "@/lib/groupa";
 import { phatTinHieuDongBo } from "@/lib/live-sync";
 import { type BuoiLyThuyet, type Schedule, tenTrangThaiLich } from "@/lib/practice";
+import type { RescheduleRequest } from "@/lib/reschedule-requests";
 import { call, send } from "@/lib/send";
 import {
   ghepGioVietNam,
@@ -206,7 +207,10 @@ type WeeklyCountsByTarget = {
   datByEnroll: Map<number, number>;
 };
 
-type CellAvailabilityMap = Map<string, { leaves: AdminAvailability[]; busies: AdminAvailability[] }>;
+type CellAvailabilityMap = Map<
+  string,
+  { leaves: AdminAvailability[]; busies: AdminAvailability[]; rescheduleLocks: RescheduleRequest[] }
+>;
 
 const BacklogCardList = memo(function BacklogCardList({
   backlogTab,
@@ -428,10 +432,11 @@ const BacklogCardList = memo(function BacklogCardList({
                 // Nếu thiếu giờ đêm ưu tiên gợi ý Ca Tối
                 const preferredShift: ShiftKey = lackingNight ? "EVENING" : slot.shift;
                 const av = cellAvailabilityMap.get(`${slot.dateYmd}__${preferredShift}`);
+                const prefLocked = Boolean(av && (av.leaves.length > 0 || av.rescheduleLocks.length > 0));
                 onOpenDraft(
                   payload,
                   slot.dateYmd,
-                  av && av.leaves.length > 0 ? slot.shift : preferredShift,
+                  prefLocked ? slot.shift : preferredShift,
                   true,
                 );
               }}
@@ -478,6 +483,7 @@ export function BangXepLichTrello({
   theorySchedules,
   practiceSchedules,
   availabilities,
+  approvedReschedules = [],
   initialWeek,
   initialTeacherId,
 }: {
@@ -488,6 +494,7 @@ export function BangXepLichTrello({
   theorySchedules: BuoiLyThuyet[];
   practiceSchedules: Schedule[];
   availabilities: AdminAvailability[];
+  approvedReschedules?: RescheduleRequest[];
   initialWeek: string;
   initialTeacherId: number | null;
 }) {
@@ -525,7 +532,17 @@ export function BangXepLichTrello({
   }, []);
 
   const [weekMonday, setWeekMonday] = useState<string>(() => getMondayYmd(initialWeek));
+  const [prevInitialWeek, setPrevInitialWeek] = useState(initialWeek);
+  if (initialWeek !== prevInitialWeek) {
+    setPrevInitialWeek(initialWeek);
+    setWeekMonday(getMondayYmd(initialWeek));
+  }
   const [selectedTeacherId, setSelectedTeacherId] = useState<number | null>(initialTeacherId);
+  const [prevInitialTeacherId, setPrevInitialTeacherId] = useState(initialTeacherId);
+  if (initialTeacherId !== prevInitialTeacherId) {
+    setPrevInitialTeacherId(initialTeacherId);
+    setSelectedTeacherId(initialTeacherId);
+  }
   const [selectedCourseId, setSelectedCourseId] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(searchQuery);
@@ -601,6 +618,19 @@ export function BangXepLichTrello({
         endMs: Date.parse(a.endsAt),
       })),
     [availabilities],
+  );
+
+  // Tiền xử lý các khung giờ cũ đã dời lịch (APPROVED) để khóa xếp lịch cho giáo viên
+  const indexedRescheduleLocks = useMemo(
+    () =>
+      approvedReschedules
+        .filter((r) => r.status === "APPROVED")
+        .map((r) => ({
+          raw: r,
+          startMs: Date.parse(r.oldStartsAt),
+          endMs: Date.parse(r.oldEndsAt),
+        })),
+    [approvedReschedules],
   );
 
   const indexedTheory = useMemo(
@@ -679,15 +709,15 @@ export function BangXepLichTrello({
     return { theoryByClass, saHinhByEnroll, datByEnroll };
   }, [indexedTheory, indexedPractice, weekDaySet]);
 
-  // Kiểm tra trạng thái LEAVE / BUSY cho từng ô (dateYmd, shift) của giáo viên đang chọn
+  // Kiểm tra trạng thái LEAVE / PENDING / Đã dời lịch (khóa ngày cũ) cho từng ô (dateYmd, shift) của giáo viên đang chọn
   const cellAvailabilityMap = useMemo(() => {
-    const map = new Map<
-      string,
-      { leaves: AdminAvailability[]; busies: AdminAvailability[] }
-    >();
+    const map: CellAvailabilityMap = new Map();
     if (!selectedTeacherId) return map;
     const teacherAvails = indexedAvailabilities.filter(
       (a) => a.raw.teacher.id === selectedTeacherId && a.raw.type === "LEAVE" && (a.raw.status ?? "PENDING") !== "REJECTED",
+    );
+    const teacherRescheduleLocks = indexedRescheduleLocks.filter(
+      (r) => r.raw.teacher.id === selectedTeacherId,
     );
 
     for (const dayYmd of weekDays) {
@@ -696,6 +726,7 @@ export function BangXepLichTrello({
         const cellEnd = Date.parse(ghepGioVietNam(dayYmd, sh.defaultEnd));
         const leaves: AdminAvailability[] = [];
         const busies: AdminAvailability[] = [];
+        const rescheduleLocks: RescheduleRequest[] = [];
         for (const a of teacherAvails) {
           if (a.startMs < cellEnd && a.endMs > cellStart) {
             const st = a.raw.status ?? "PENDING";
@@ -703,11 +734,16 @@ export function BangXepLichTrello({
             else if (st === "PENDING") busies.push(a.raw);
           }
         }
-        map.set(`${dayYmd}__${sh.key}`, { leaves, busies });
+        for (const r of teacherRescheduleLocks) {
+          if (r.startMs < cellEnd && r.endMs > cellStart) {
+            rescheduleLocks.push(r.raw);
+          }
+        }
+        map.set(`${dayYmd}__${sh.key}`, { leaves, busies, rescheduleLocks });
       }
     }
     return map;
-  }, [indexedAvailabilities, selectedTeacherId, weekDays]);
+  }, [indexedAvailabilities, indexedRescheduleLocks, selectedTeacherId, weekDays]);
 
   // Gộp lịch từ cả 2 bảng (lich_ly_thuyet + lich_thuc_hanh) vào lưới tuần của Giáo viên đang chọn
   const gridMap = useMemo(() => {
@@ -1049,7 +1085,7 @@ export function BangXepLichTrello({
       blockErrors.push("Giờ kết thúc phải sau giờ bắt đầu.");
     }
 
-    // Kiểm tra LEAVE / BUSY trực tiếp với khoảng giờ đang chọn (dùng timestamp đã tiền xử lý)
+    // Kiểm tra LEAVE / PENDING / Đã dời lịch (khóa ngày cũ) trực tiếp với khoảng giờ đang chọn
     const startMs = Date.parse(ghepGioVietNam(draft.dateYmd, draft.startTime));
     const endMs = Date.parse(ghepGioVietNam(draft.dateYmd, draft.endTime));
     for (const { raw: a, startMs: aStart, endMs: aEnd } of indexedAvailabilities) {
@@ -1065,6 +1101,14 @@ export function BangXepLichTrello({
             `Giáo viên có đơn xin nghỉ phép CHỜ DUYỆT khung giờ này${a.note ? ` (${a.note})` : ""}. Hãy duyệt hoặc từ chối đơn trước.`,
           );
         }
+      }
+    }
+    for (const { raw: r, startMs: rStart, endMs: rEnd } of indexedRescheduleLocks) {
+      if (r.teacher.id !== selectedTeacherId) continue;
+      if (rStart < endMs && rEnd > startMs) {
+        blockErrors.push(
+          `Giáo viên đã báo bận / dời lịch cũ khỏi khung giờ này${r.reason ? ` (${r.reason})` : ""}.`,
+        );
       }
     }
 
@@ -1133,6 +1177,7 @@ export function BangXepLichTrello({
     draft,
     selectedTeacherId,
     indexedAvailabilities,
+    indexedRescheduleLocks,
     theoryCheck,
     practiceCheck,
     selectedRoom,
@@ -1331,7 +1376,7 @@ export function BangXepLichTrello({
     if (isLocked) {
       setToast({
         type: "err",
-        text: `Không thể thả thẻ vào ${formatDdMm(dayYmd)}: Giáo viên đã đăng ký Nghỉ phép ở ca này.`,
+        text: `Không thể thả thẻ vào ${formatDdMm(dayYmd)}: Giáo viên đã được duyệt nghỉ phép hoặc đã dời lịch (báo bận) ở ca này.`,
       });
       return;
     }
@@ -1345,7 +1390,9 @@ export function BangXepLichTrello({
     for (const d of orderedDays) {
       for (const sh of SHIFTS) {
         const av = cellAvailabilityMap.get(`${d}__${sh.key}`);
-        if (!av || av.leaves.length === 0) return { dateYmd: d, shift: sh.key };
+        if (!av || (av.leaves.length === 0 && av.rescheduleLocks.length === 0)) {
+          return { dateYmd: d, shift: sh.key };
+        }
       }
     }
     return { dateYmd: weekDays[0], shift: "MORNING" };
@@ -1693,13 +1740,19 @@ export function BangXepLichTrello({
                     {weekDays.map((dayYmd) => {
                       const cellKey = `${dayYmd}__${sh.key}`;
                       const cards = gridMap.get(cellKey) ?? [];
-                      const av = cellAvailabilityMap.get(cellKey) ?? { leaves: [], busies: [] };
+                      const av = cellAvailabilityMap.get(cellKey) ?? {
+                        leaves: [],
+                        busies: [],
+                        rescheduleLocks: [],
+                      };
                       const hasLeave = av.leaves.length > 0;
-                      const hasBusy = !hasLeave && av.busies.length > 0;
+                      const hasRescheduleLock = av.rescheduleLocks.length > 0;
+                      const isLocked = hasLeave || hasRescheduleLock;
+                      const hasBusy = !isLocked && av.busies.length > 0;
                       const isDragOver = dragOverCell === cellKey;
 
                       let cellBg = "bg-white";
-                      if (hasLeave) cellBg = "bg-red-50/90";
+                      if (isLocked) cellBg = "bg-red-50/90";
                       else if (isDragOver) cellBg = "bg-sky-100/80 ring-2 ring-inset ring-sky-500";
                       else if (hasBusy) cellBg = "bg-amber-50/80";
                       else if (draggingPayload) cellBg = "bg-slate-50/40 hover:bg-sky-50/50";
@@ -1707,11 +1760,11 @@ export function BangXepLichTrello({
                       return (
                         <td
                           key={cellKey}
-                          onDragOver={(e) => handleCellDragOver(e, cellKey, hasLeave)}
+                          onDragOver={(e) => handleCellDragOver(e, cellKey, isLocked)}
                           onDragLeave={() => {
                             if (dragOverCell === cellKey) setDragOverCell(null);
                           }}
-                          onDrop={(e) => handleCellDrop(e, dayYmd, sh.key, hasLeave)}
+                          onDrop={(e) => handleCellDrop(e, dayYmd, sh.key, isLocked)}
                           className={`h-36 border-r border-slate-200 p-1.5 align-top transition last:border-r-0 ${cellBg}`}
                         >
                           <div className="flex h-full flex-col gap-1.5">
@@ -1726,6 +1779,28 @@ export function BangXepLichTrello({
                                   <p className="mt-0.5 line-clamp-2 text-[10px] text-red-800">{av.leaves[0].note}</p>
                                 ) : null}
                                 <p className="mt-0.5 text-[10px] font-semibold text-red-700">Đã khóa xếp lịch</p>
+                              </div>
+                            ) : null}
+
+                            {/* Trạng thái Khóa lịch cũ sau khi GV dời lịch (Báo bận) */}
+                            {hasRescheduleLock ? (
+                              <div className="rounded-lg border border-red-300 bg-red-100/90 px-2 py-1.5 text-[11px] text-red-950">
+                                <div className="flex items-center gap-1 font-extrabold">
+                                  <Lock className="size-3 shrink-0 text-red-700" />
+                                  Đã dời lịch (Báo bận)
+                                </div>
+                                <p className="mt-0.5 font-mono text-[10px] font-semibold text-red-800">
+                                  {gioPhutVietNam(av.rescheduleLocks[0].oldStartsAt).text}–
+                                  {gioPhutVietNam(av.rescheduleLocks[0].oldEndsAt).text}
+                                </p>
+                                {av.rescheduleLocks[0]?.reason ? (
+                                  <p className="mt-0.5 line-clamp-2 text-[10px] text-red-800">
+                                    {av.rescheduleLocks[0].reason}
+                                  </p>
+                                ) : null}
+                                <p className="mt-0.5 text-[10px] font-semibold text-red-700">
+                                  Đã khóa ngày cũ
+                                </p>
                               </div>
                             ) : null}
 

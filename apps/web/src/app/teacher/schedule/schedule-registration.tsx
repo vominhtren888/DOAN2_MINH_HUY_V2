@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   BookOpen,
@@ -68,14 +68,28 @@ export function KhuVucDangKyLichDay({
   requests,
   availabilities,
   defaultDateYmd,
+  initialTab,
 }: {
   options: TeacherScheduleOptions;
   requests: TeachingScheduleRequest[];
   availabilities: Availability[];
   defaultDateYmd: string;
+  initialTab?: "register" | "busy";
 }) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<"register" | "busy">("register");
+  const [activeTab, setActiveTab] = useState<"register" | "busy">(initialTab ?? "register");
+  const [prevInitialTab, setPrevInitialTab] = useState<"register" | "busy" | undefined>(initialTab);
+  if (initialTab !== prevInitialTab) {
+    setPrevInitialTab(initialTab);
+    if (initialTab) setActiveTab(initialTab);
+  }
+
+  useEffect(() => {
+    const hash = window.location.hash.replace(/^#/, "");
+    if (!hash) return;
+    const el = document.getElementById(hash);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [activeTab]);
 
   const [sessionType, setSessionType] = useState<LoaiBuoiDay>("PRACTICE");
   const [classId, setClassId] = useState<string>(() => String(options.classes[0]?.id ?? ""));

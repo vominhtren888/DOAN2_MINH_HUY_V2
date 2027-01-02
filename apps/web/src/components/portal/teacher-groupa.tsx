@@ -363,7 +363,7 @@ export function BangLichRanh({ rows, defaultDateYmd }: { rows: Availability[]; d
       </form>
 
       {/* Danh sách đơn xin nghỉ phép */}
-      <div>
+      <div id="danh-sach-nghi-phep" className="scroll-mt-24">
         <h4 className="text-sm font-extrabold text-slate-900">
           Danh sách đơn xin nghỉ phép ({leaveRows.length})
         </h4>

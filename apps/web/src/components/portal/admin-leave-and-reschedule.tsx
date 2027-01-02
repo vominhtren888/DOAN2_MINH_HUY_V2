@@ -35,11 +35,13 @@ export function AdminScheduleHub({
   leaveRequests,
   rescheduleRequests,
   migrationMissing = false,
+  initialTab,
 }: {
   scheduleRequests: TeachingScheduleRequest[];
   leaveRequests: AdminAvailability[];
   rescheduleRequests: RescheduleRequest[];
   migrationMissing?: boolean;
+  initialTab?: TabKey;
 }) {
   const router = useRouter();
   const leaveOnly = useMemo(() => leaveRequests.filter((a) => a.type === "LEAVE"), [leaveRequests]);
@@ -47,10 +49,16 @@ export function AdminScheduleHub({
   const pendingLeave = useMemo(() => leaveOnly.filter((a) => (a.status ?? "PENDING") === "PENDING").length, [leaveOnly]);
   const pendingReschedule = useMemo(() => rescheduleRequests.filter((r) => r.status === "PENDING").length, [rescheduleRequests]);
   const [activeTab, setActiveTab] = useState<TabKey>(() => {
+    if (initialTab) return initialTab;
     if (pendingRegister === 0 && pendingLeave > 0) return "leave";
     if (pendingRegister === 0 && pendingReschedule > 0) return "reschedule";
     return "register";
   });
+  const [prevInitialTab, setPrevInitialTab] = useState<TabKey | undefined>(initialTab);
+  if (initialTab !== prevInitialTab) {
+    setPrevInitialTab(initialTab);
+    if (initialTab) setActiveTab(initialTab);
+  }
   const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   useEffect(() => {
@@ -58,6 +66,13 @@ export function AdminScheduleHub({
       router.refresh();
     });
   }, [router]);
+
+  useEffect(() => {
+    const hash = window.location.hash.replace(/^#/, "");
+    if (!hash) return;
+    const el = document.getElementById(hash);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [activeTab]);
 
   return (
     <div className="space-y-4">
@@ -203,7 +218,8 @@ function DanhSachDuyetNghiPhep({
         return (
           <article
             key={a.id}
-            className={`rounded-xl border p-4 shadow-2xs ${
+            id={`nghi-${a.id}`}
+            className={`scroll-mt-24 rounded-xl border p-4 shadow-2xs target:ring-2 target:ring-rose-500 ${
               isPending
                 ? "border-amber-300 bg-amber-50/30"
                 : status === "APPROVED"
@@ -342,7 +358,8 @@ function DanhSachDuyetDoiLich({
         return (
           <article
             key={r.id}
-            className={`rounded-xl border p-4 shadow-2xs ${
+            id={`doi-lich-${r.id}`}
+            className={`scroll-mt-24 rounded-xl border p-4 shadow-2xs target:ring-2 target:ring-indigo-500 ${
               isPending
                 ? "border-indigo-300 bg-indigo-50/25"
                 : r.status === "APPROVED"

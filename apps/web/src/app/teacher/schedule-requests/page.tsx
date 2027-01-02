@@ -7,17 +7,22 @@ import {
 } from "@/lib/teaching-schedule-requests";
 import { KhuVucDangKyLichDay } from "../schedule/schedule-registration";
 
-export default async function TrangDangKyLichDayGiaoVien() {
+export default async function TrangDangKyLichDayGiaoVien({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   taiTruoc("teacher/schedule-requests/options", "teacher/schedule-requests");
-  await yeuCauDangNhap("TEACHER");
-
-  const [options, requests, availabilities] = await Promise.all([
+  const [, sp, options, requests, availabilities] = await Promise.all([
+    yeuCauDangNhap("TEACHER"),
+    searchParams,
     layDuLieuXacThuc<TeacherScheduleOptions>("teacher/schedule-requests/options"),
     layDuLieuXacThuc<TeachingScheduleRequest[]>("teacher/schedule-requests"),
     layDuLieuXacThuc<Availability[]>(`teacher/availabilities?from=${encodeURIComponent(new Date().toISOString())}`),
   ]);
 
   const todayYmd = ngayVietNam(new Date());
+  const initialTab = sp.tab === "leave" ? "busy" : sp.tab === "register" ? "register" : undefined;
 
   return (
     <div className="space-y-6">
@@ -33,6 +38,7 @@ export default async function TrangDangKyLichDayGiaoVien() {
         requests={requests}
         availabilities={availabilities}
         defaultDateYmd={todayYmd}
+        initialTab={initialTab}
       />
     </div>
   );

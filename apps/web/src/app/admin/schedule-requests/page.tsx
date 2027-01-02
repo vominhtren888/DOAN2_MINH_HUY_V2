@@ -5,10 +5,15 @@ import type { RescheduleRequest } from "@/lib/reschedule-requests";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import type { TeachingScheduleRequest } from "@/lib/teaching-schedule-requests";
 
-export default async function TrangDuyetDangKyLichDay() {
+export default async function TrangDuyetDangKyLichDay({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   taiTruoc("admin/schedule-requests", "admin/teacher-availabilities", "admin/reschedule-requests");
-  await yeuCauDangNhap("ADMIN");
-  const [requests, leaveRequests, rescheduleRes] = await Promise.all([
+  const [, sp, requests, leaveRequests, rescheduleRes] = await Promise.all([
+    yeuCauDangNhap("ADMIN"),
+    searchParams,
     layDuLieuXacThuc<TeachingScheduleRequest[]>("admin/schedule-requests"),
     layDuLieuXacThuc<AdminAvailability[]>("admin/teacher-availabilities").catch(() => [] as AdminAvailability[]),
     layDuLieuXacThuc<RescheduleRequest[]>("admin/reschedule-requests")
@@ -16,6 +21,8 @@ export default async function TrangDuyetDangKyLichDay() {
       .catch(() => ({ ok: false as const, data: [] as RescheduleRequest[] })),
   ]);
   const rescheduleRequests = rescheduleRes.data;
+  const initialTab =
+    sp.tab === "register" || sp.tab === "leave" || sp.tab === "reschedule" ? sp.tab : undefined;
 
   const leaveOnly = leaveRequests.filter((a) => a.type === "LEAVE");
   const migrationMissing = !rescheduleRes.ok || leaveOnly.some((a) => a.status === undefined);
@@ -77,6 +84,7 @@ export default async function TrangDuyetDangKyLichDay() {
         leaveRequests={leaveRequests}
         rescheduleRequests={rescheduleRequests}
         migrationMissing={migrationMissing}
+        initialTab={initialTab}
       />
     </div>
   );

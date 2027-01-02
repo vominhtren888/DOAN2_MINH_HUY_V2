@@ -584,6 +584,66 @@ export function LuoiThoiKhoaBieuTuan({
         </table>
       </div>
 
+      {/* Lịch sử đơn xin hủy / dời lịch để giáo viên xem trạng thái & lý do từ Admin */}
+      {rescheduleRequests.length > 0 ? (
+        <div id="lich-su-doi-lich" className="mt-5 scroll-mt-24 border-t border-slate-100 pt-4">
+          <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
+            <CalendarSync className="size-4 text-indigo-600" aria-hidden="true" />
+            Lịch sử xin hủy / dời lịch ({rescheduleRequests.length})
+          </h3>
+          <ul className="mt-2.5 space-y-2">
+            {rescheduleRequests.map((r) => {
+              const oldDate = ngayVietNam(r.oldStartsAt).split("-").reverse().join("/");
+              const oldTime = `${gioPhutVietNam(r.oldStartsAt).text}–${gioPhutVietNam(r.oldEndsAt).text}`;
+              const newDate = ngayVietNam(r.newStartsAt).split("-").reverse().join("/");
+              const newTime = `${gioPhutVietNam(r.newStartsAt).text}–${gioPhutVietNam(r.newEndsAt).text}`;
+              const statusLabel =
+                r.status === "APPROVED"
+                  ? "Đã duyệt"
+                  : r.status === "REJECTED"
+                    ? "Từ chối"
+                    : r.status === "CANCELLED"
+                      ? "Đã rút đơn"
+                      : "Chờ duyệt";
+              const statusCls =
+                r.status === "APPROVED"
+                  ? "bg-emerald-100 text-emerald-800"
+                  : r.status === "REJECTED"
+                    ? "bg-red-100 text-red-700"
+                    : r.status === "CANCELLED"
+                      ? "bg-slate-200 text-slate-700"
+                      : "bg-amber-100 text-amber-800";
+              return (
+                <li
+                  key={r.id}
+                  id={`doi-lich-${r.id}`}
+                  className="scroll-mt-24 rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs target:ring-2 target:ring-indigo-500"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-extrabold text-slate-900">Đơn #{r.id}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${statusCls}`}>
+                        {statusLabel}
+                      </span>
+                      <span className="text-slate-600 line-through">
+                        {oldDate} ({oldTime})
+                      </span>
+                      <span className="font-bold text-indigo-700">→ {newDate} ({newTime})</span>
+                    </div>
+                  </div>
+                  <p className="mt-1 text-slate-600">Lý do: {r.reason}</p>
+                  {r.reviewNote ? (
+                    <p className={`mt-0.5 font-semibold ${r.status === "REJECTED" ? "text-red-700" : "text-emerald-800"}`}>
+                      Phản hồi Admin: {r.reviewNote}
+                    </p>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+
       {/* Chỉ mount đúng 1 modal khi giáo viên bấm "Xin hủy / dời lịch" (tối ưu render) */}
       {rescheduleTarget ? (
         <RescheduleModal

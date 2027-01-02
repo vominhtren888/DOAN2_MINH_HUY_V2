@@ -23,18 +23,32 @@ function trichMaId(text: string): string | null {
  * giúp nhảy ngay tới màn hình vừa cập nhật hoặc Thời khóa biểu tuần đã cập nhật.
  */
 export function dichDenThongBao(role: Role, title: string, body: string): DichThongBao {
-  const full = `${title} ${body}`.toLowerCase();
+  const lowerTitle = title.toLowerCase();
+  const full = `${lowerTitle} ${body.toLowerCase()}`;
   const reqId = trichMaId(title) ?? trichMaId(body);
-  const dateYmd = trichNgayYmd(body) ?? trichNgayYmd(title);
+  // Ưu tiên ngày trong tiêu đề (vd: ngày mới sau khi dời lịch) trước ngày trong nội dung (chứa cả ngày cũ)
+  const dateYmd = trichNgayYmd(title) ?? trichNgayYmd(body);
 
   if (role === "ADMIN") {
     const qs = dateYmd ? `?week=${dateYmd}` : "";
     if (full.includes("cấp lại mật khẩu")) {
       return { href: "/admin/students", label: "Mở Quản lý học viên để cấp lại MK" };
     }
+    if (lowerTitle.includes("dời lịch")) {
+      return {
+        href: `/admin/schedule-requests?tab=reschedule${reqId ? `#doi-lich-${reqId}` : ""}`,
+        label: "Mở Duyệt hủy / dời lịch",
+      };
+    }
+    if (lowerTitle.includes("nghỉ phép") || lowerTitle.includes("xin nghỉ")) {
+      return {
+        href: `/admin/schedule-requests?tab=leave${reqId ? `#nghi-${reqId}` : ""}`,
+        label: "Mở Duyệt xin nghỉ phép",
+      };
+    }
     if (full.includes("đăng ký lịch dạy") || full.includes("lịch dạy mới")) {
       return {
-        href: `/admin/schedule-requests${reqId ? `#don-${reqId}` : ""}`,
+        href: `/admin/schedule-requests?tab=register${reqId ? `#don-${reqId}` : ""}`,
         label: "Mở Duyệt đăng ký lịch dạy",
       };
     }
@@ -44,7 +58,13 @@ export function dichDenThongBao(role: Role, title: string, body: string): DichTh
         label: "Mở Duyệt tập thêm sa hình",
       };
     }
-    if (full.includes("báo bận") || full.includes("nghỉ phép")) {
+    if (lowerTitle.includes("dời lịch") === false && full.includes("dời lịch")) {
+      return {
+        href: `/admin/schedule-requests?tab=reschedule${reqId ? `#doi-lich-${reqId}` : ""}`,
+        label: "Mở Duyệt hủy / dời lịch",
+      };
+    }
+    if (lowerTitle.includes("báo bận") || full.includes("báo bận")) {
       return { href: `/admin/schedules${qs}`, label: "Xem lịch báo bận trên bảng xếp lịch" };
     }
     if (full.includes("đề xuất") || full.includes("dự thi") || full.includes("kỳ thi") || full.includes("lịch thi")) {
@@ -63,12 +83,31 @@ export function dichDenThongBao(role: Role, title: string, body: string): DichTh
   }
 
   if (role === "TEACHER") {
+    if (lowerTitle.includes("nghỉ phép") || lowerTitle.includes("xin nghỉ")) {
+      return {
+        href: "/teacher/schedule-requests?tab=leave#danh-sach-nghi-phep",
+        label: "Xem đơn xin nghỉ phép",
+      };
+    }
+    if (lowerTitle.includes("dời lịch")) {
+      const qs = dateYmd ? `?week=${dateYmd}` : "";
+      if (lowerTitle.includes("từ chối") || lowerTitle.includes("không được duyệt")) {
+        return {
+          href: `/teacher/schedule${qs}#lich-su-doi-lich`,
+          label: "Xem lý do từ chối dời lịch",
+        };
+      }
+      return {
+        href: `/teacher/schedule${qs}#thoi-khoa-bieu-tuan`,
+        label: "Mở Thời khóa biểu đã cập nhật",
+      };
+    }
     if (
       (full.includes("không được duyệt") || full.includes("từ chối")) &&
       (full.includes("lịch dạy") || full.includes("đăng ký"))
     ) {
       return {
-        href: "/teacher/schedule#lich-su-dang-ky",
+        href: "/teacher/schedule-requests?tab=register#lich-su-dang-ky",
         label: "Xem lý do trong lịch sử đăng ký",
       };
     }
@@ -127,6 +166,8 @@ export function dichDenThongBao(role: Role, title: string, body: string): DichTh
     return { href: `/student/exam-schedule${qs}#ket-qua-thi`, label: "Mở Thời khóa biểu & Kết quả thi" };
   }
   if (
+    full.includes("thay đổi lịch") ||
+    full.includes("dời lịch") ||
     full.includes("lịch học") ||
     full.includes("lịch thực hành") ||
     full.includes("lịch lý thuyết") ||

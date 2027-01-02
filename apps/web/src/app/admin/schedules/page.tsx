@@ -3,6 +3,7 @@ import Link from "next/link";
 import { taiDuLieuXepLichBanTuDong } from "@/lib/admin-scheduling-data";
 import type { AdminAvailability } from "@/lib/groupa";
 import type { BuoiLyThuyet, Schedule } from "@/lib/practice";
+import type { RescheduleRequest } from "@/lib/reschedule-requests";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import { ngayVietNam } from "@/lib/teaching-schedule-requests";
 import type { ActiveTeacherOption } from "./trello-schedule-board";
@@ -26,16 +27,26 @@ export default async function TrangXepLichGiangDay({
 }: {
   searchParams: Promise<{ week?: string; teacherId?: string }>;
 }) {
-  taiTruoc("admin/teachers", "admin/theory-schedules", "admin/practice/schedules", "admin/teacher-availabilities");
+  taiTruoc(
+    "admin/teachers",
+    "admin/theory-schedules",
+    "admin/practice/schedules",
+    "admin/teacher-availabilities",
+    "admin/reschedule-requests?status=APPROVED",
+  );
   const [, sp] = await Promise.all([yeuCauDangNhap("ADMIN"), searchParams]);
 
-  const [teachersRaw, theorySchedules, practiceSchedules, availabilities, smartData] = await Promise.all([
-    layDuLieuXacThuc<TeacherApiRow[]>("admin/teachers"),
-    layDuLieuXacThuc<BuoiLyThuyet[]>("admin/theory-schedules"),
-    layDuLieuXacThuc<Schedule[]>("admin/practice/schedules"),
-    layDuLieuXacThuc<AdminAvailability[]>("admin/teacher-availabilities"),
-    taiDuLieuXepLichBanTuDong(),
-  ]);
+  const [teachersRaw, theorySchedules, practiceSchedules, availabilities, approvedReschedules, smartData] =
+    await Promise.all([
+      layDuLieuXacThuc<TeacherApiRow[]>("admin/teachers"),
+      layDuLieuXacThuc<BuoiLyThuyet[]>("admin/theory-schedules"),
+      layDuLieuXacThuc<Schedule[]>("admin/practice/schedules"),
+      layDuLieuXacThuc<AdminAvailability[]>("admin/teacher-availabilities"),
+      layDuLieuXacThuc<RescheduleRequest[]>("admin/reschedule-requests?status=APPROVED").catch(
+        () => [] as RescheduleRequest[],
+      ),
+      taiDuLieuXepLichBanTuDong(),
+    ]);
 
   const activeTeachers: ActiveTeacherOption[] = teachersRaw
     .filter((t) => t.user.isActive)
@@ -110,6 +121,7 @@ export default async function TrangXepLichGiangDay({
         theorySchedules={slimTheorySchedules}
         practiceSchedules={slimPracticeSchedules}
         availabilities={availabilities}
+        approvedReschedules={approvedReschedules}
         initialWeek={initialWeek}
         initialTeacherId={initialTeacherId}
       />
