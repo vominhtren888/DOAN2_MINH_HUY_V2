@@ -122,7 +122,7 @@ export function Header({ logo, call }: { logo: React.ReactNode; call: React.Reac
           </ul>
         </nav>
         <div className="flex shrink-0 items-center gap-2.5">
-          <Link href="/login" className="rounded-lg bg-marking px-3.5 py-2 text-sm font-extrabold whitespace-nowrap text-navy">
+          <Link href="/login" className="rounded-lg bg-sign px-4 py-2 text-sm font-extrabold whitespace-nowrap text-white shadow-sm ring-1 ring-white/25 transition hover:brightness-110">
             Đăng nhập
           </Link>
           <div className="hidden shrink-0 sm:block">{call}</div>
