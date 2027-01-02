@@ -39,6 +39,7 @@ const MP3_TRACKS: Partial<Record<HolidayThemeId, { src: string; volume: number; 
   trung_thu: { src: "/audio/trung-thu-intro.mp3", volume: 0.65, maxMs: 12300 },
   valentine: { src: "/audio/valentine-intro.mp3", volume: 0.68, maxMs: 9800 },
   dai_le_30_4: { src: "/audio/dai-le-30-4-intro.mp3", volume: 0.68, maxMs: 8400 },
+  quoc_khanh: { src: "/audio/quoc-khanh-intro.mp3", volume: 0.68, maxMs: 59800 },
 };
 
 function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
@@ -303,7 +304,7 @@ function playSparkleRun(ctx: AudioContext, dest: AudioNode, startAt: number, fre
 
 /**
  * Phát âm thanh chào mừng rộn ràng, phấn khởi tương ứng từng ngày lễ.
- * - Noel, Tết Dương lịch/Nguyên Đán, Trung thu, Valentine, Đại lễ 30/4: phát file MP3 riêng.
+ * - Noel, Tết Dương lịch/Nguyên Đán, Trung thu, Valentine, Đại lễ 30/4, Quốc khánh: phát file MP3 riêng.
  * - Các lễ khác: bản phối đa nhạc cụ (giai điệu + bass + hợp âm + bộ gõ/trống hội) bằng Web Audio API.
  */
 export async function playHolidayAudio(
@@ -430,37 +431,6 @@ export async function playHolidayAudio(
       horn.forEach(([f, beat, dur]) => playBrass(ctx, wet, f, t0 + beat * b, dur * b, 0.11));
       playChordStab(ctx, wet, [293.66, 440.0, 587.33], t0 + 6 * b, 1.5, 0.095, true);
       cleanupMs = 6400;
-      break;
-    }
-    case "quoc_khanh": {
-      // Nhạc hiệu diễu hành sôi nổi: trống hành quân snare roll + dàn kèn đồng rực rỡ
-      const b = 60 / 132;
-      // Snare roll mở màn
-      for (let i = 0; i < 6; i++) {
-        playSnare(ctx, dry, t0 + i * 0.065, 0.09 + i * 0.02);
-      }
-      const start = t0 + 0.42;
-      [0, 1, 2, 3, 4, 5, 6, 7].forEach((beat) => {
-        playKick(ctx, dry, start + beat * b, beat % 2 === 0 ? 0.36 : 0.24, 130);
-        playSnare(ctx, dry, start + beat * b + b * 0.5, 0.13);
-        playShaker(ctx, dry, start + beat * b + b * 0.25, 0.06);
-        playShaker(ctx, dry, start + beat * b + b * 0.75, 0.06);
-      });
-      const fanfare: [number, number, number][] = [
-        [392.0, 0.0, 0.45], [523.25, 0.5, 0.45], [523.25, 1.0, 0.45], [659.25, 1.5, 0.9],
-        [523.25, 2.5, 0.45], [659.25, 3.0, 0.45], [783.99, 3.5, 0.95],
-        [659.25, 4.5, 0.45], [783.99, 5.0, 0.45], [880.0, 5.5, 0.5], [987.77, 6.0, 0.5],
-        [1046.5, 6.5, 1.9],
-      ];
-      fanfare.forEach(([f, beat, dur]) => playBrass(ctx, wet, f, start + beat * b, dur * b, 0.125));
-      playBass(ctx, dry, 130.81, start, b * 1.9, 0.24);
-      playBass(ctx, dry, 196.0, start + 2 * b, b * 1.9, 0.22);
-      playBass(ctx, dry, 174.61, start + 4 * b, b * 1.9, 0.22);
-      playBass(ctx, dry, 130.81, start + 6.5 * b, b * 2.2, 0.28);
-      const climax = start + 6.5 * b;
-      playCymbal(ctx, wet, climax, 1.2, 0.2);
-      playChordStab(ctx, wet, [261.63, 392.0, 523.25, 659.25, 783.99], climax, 1.45, 0.075, true);
-      cleanupMs = 6200;
       break;
     }
     case "nha_giao": {

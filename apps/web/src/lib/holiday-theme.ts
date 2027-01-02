@@ -170,8 +170,8 @@ export const HOLIDAY_THEMES: Record<HolidayThemeId, HolidayThemeMeta> = {
     icon: "flag",
     colors: { sign: "#b91c1c", navy: "#7f1d1d", dark: "#5c1111", accent: "#facc15", mist: "#fef7f5" },
     particleKind: null,
-    introDurationMs: 5500,
-    soundLabel: "Nhạc hiệu kèn đồng trang trọng",
+    introDurationMs: 59200,
+    soundLabel: "Nhạc Quốc ca (~59 giây)",
   },
   phu_nu_20_10: {
     id: "phu_nu_20_10",
