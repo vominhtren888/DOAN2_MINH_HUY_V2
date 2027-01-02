@@ -13,8 +13,8 @@ export default async function TrangDangKyLichDayGiaoVien({
   searchParams: Promise<{ tab?: string }>;
 }) {
   taiTruoc("teacher/schedule-requests/options", "teacher/schedule-requests");
-  const [, sp, options, requests, availabilities] = await Promise.all([
-    yeuCauDangNhap("TEACHER"),
+  await yeuCauDangNhap("TEACHER");
+  const [sp, options, requests, availabilities] = await Promise.all([
     searchParams,
     layDuLieuXacThuc<TeacherScheduleOptions>("teacher/schedule-requests/options"),
     layDuLieuXacThuc<TeachingScheduleRequest[]>("teacher/schedule-requests"),

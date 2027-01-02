@@ -11,8 +11,8 @@ export default async function TrangDuyetDangKyLichDay({
   searchParams: Promise<{ tab?: string }>;
 }) {
   taiTruoc("admin/schedule-requests", "admin/teacher-availabilities", "admin/reschedule-requests");
-  const [, sp, requests, leaveRequests, rescheduleRes] = await Promise.all([
-    yeuCauDangNhap("ADMIN"),
+  await yeuCauDangNhap("ADMIN");
+  const [sp, requests, leaveRequests, rescheduleRes] = await Promise.all([
     searchParams,
     layDuLieuXacThuc<TeachingScheduleRequest[]>("admin/schedule-requests"),
     layDuLieuXacThuc<AdminAvailability[]>("admin/teacher-availabilities").catch(() => [] as AdminAvailability[]),
