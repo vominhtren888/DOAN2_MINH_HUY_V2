@@ -22,7 +22,7 @@ import type { BuoiLyThuyet, Schedule } from "@/lib/practice";
 import type { RescheduleRequest } from "@/lib/reschedule-requests";
 import { call } from "@/lib/send";
 import { gioPhutVietNam, laKhungGioChayDemIso, ngayVietNam } from "@/lib/teaching-schedule-requests";
-import { RescheduleModal, type RescheduleTarget } from "./reschedule-modal";
+import { type ExistingTeacherSchedule, RescheduleModal, type RescheduleTarget } from "./reschedule-modal";
 
 type ShiftKey = "MORNING" | "AFTERNOON" | "EVENING";
 type CardKind = "THEORY" | "PRACTICE" | "SA_HINH" | "DAT";
@@ -33,6 +33,8 @@ type GridItem = {
   kind: CardKind;
   dateYmd: string;
   shift: ShiftKey;
+  startsAt: string;
+  endsAt: string;
   startMinutes: number;
   timeRange: string;
   title: string;
@@ -181,6 +183,8 @@ export function LuoiThoiKhoaBieuTuan({
         dateYmd: ngayVietNam(t.startsAt),
         shift: shiftOf(start.hour, start.minute),
         startMinutes: start.hour * 60 + start.minute,
+        startsAt: t.startsAt,
+        endsAt: t.endsAt,
         timeRange: `${start.text} – ${end.text}`,
         title: `${t.class.code}`,
         subtitle: t.class.name,
@@ -207,6 +211,8 @@ export function LuoiThoiKhoaBieuTuan({
         dateYmd: ngayVietNam(s.startsAt),
         shift: shiftOf(start.hour, start.minute),
         startMinutes: start.hour * 60 + start.minute,
+        startsAt: s.startsAt,
+        endsAt: s.endsAt,
         timeRange: `${start.text} – ${end.text}`,
         title: s.enrollment.student.user.name,
         subtitle: kind === "DAT" ? "Chạy đường trường / DAT" : kind === "SA_HINH" ? "Luyện tập sa hình" : "Thực hành lái xe",
@@ -221,6 +227,19 @@ export function LuoiThoiKhoaBieuTuan({
 
     return out.sort((a, b) => a.startMinutes - b.startMinutes);
   }, [practiceSchedules, theorySchedules]);
+
+  const existingSchedules = useMemo<ExistingTeacherSchedule[]>(
+    () =>
+      items.map((item) => ({
+        key: item.key,
+        label: CARD_STYLE[item.kind].label,
+        title: item.title,
+        startsAt: item.startsAt,
+        endsAt: item.endsAt,
+        timeRange: item.timeRange,
+      })),
+    [items],
+  );
 
   const defaultMonday = useMemo(() => {
     const currentMonday = getMondayYmd(initialTodayYmd);
@@ -558,6 +577,8 @@ export function LuoiThoiKhoaBieuTuan({
                                           title: item.title,
                                           oldDateYmd: item.dateYmd,
                                           oldTimeRange: item.timeRange,
+                                          oldStartsAt: item.startsAt,
+                                          oldEndsAt: item.endsAt,
                                           locationOrVehicle: item.locationOrVehicle,
                                         })
                                       }
@@ -649,6 +670,7 @@ export function LuoiThoiKhoaBieuTuan({
         <RescheduleModal
           target={rescheduleTarget}
           todayYmd={initialTodayYmd}
+          existingSchedules={existingSchedules}
           onClose={() => setRescheduleTarget(null)}
           onSubmitted={(msg) => {
             setRescheduleTarget(null);

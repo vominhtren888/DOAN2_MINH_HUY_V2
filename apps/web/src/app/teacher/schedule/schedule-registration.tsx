@@ -20,9 +20,11 @@ import type { Availability } from "@/lib/groupa";
 import { slot } from "@/lib/practice";
 import { send } from "@/lib/send";
 import {
+  CA_NHANH_DANG_KY,
   chuanHoaMaPhong,
   ghepGioVietNam,
   laKhungGioChayDemIso,
+  laLinkHttpsHopLe,
   layLinkPhongOnline,
   ngayVietNam,
   PHONG_HOC_ONLINE,
@@ -44,12 +46,6 @@ const SESSION_TYPES: { value: LoaiBuoiDay; label: string; desc: string }[] = [
   { value: "DAT", label: "Chạy DAT", desc: "Chạy đường trường / ban đêm DAT" },
 ];
 
-const QUICK_SHIFTS = [
-  { label: "Ca Sáng (08:00 – 10:30)", start: "08:00", end: "10:30" },
-  { label: "Ca Chiều (14:00 – 16:30)", start: "14:00", end: "16:30" },
-  { label: "Ca Tối (18:30 – 20:30)", start: "18:30", end: "20:30" },
-] as const;
-
 const STATUS_STYLE: Record<TrangThaiDangKyLich, string> = {
   PENDING: "bg-amber-50 text-amber-800 ring-amber-200",
   APPROVED: "bg-emerald-50 text-emerald-800 ring-emerald-200",
@@ -68,12 +64,14 @@ export function KhuVucDangKyLichDay({
   requests,
   availabilities,
   defaultDateYmd,
+  defaultSlot,
   initialTab,
 }: {
   options: TeacherScheduleOptions;
   requests: TeachingScheduleRequest[];
   availabilities: Availability[];
   defaultDateYmd: string;
+  defaultSlot?: { date: string; startTime: string; endTime: string };
   initialTab?: "register" | "busy";
 }) {
   const router = useRouter();
@@ -90,6 +88,17 @@ export function KhuVucDangKyLichDay({
     const el = document.getElementById(hash);
     if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [activeTab]);
+
+  const [nowMs, setNowMs] = useState<number | null>(null);
+  useEffect(() => {
+    const syncNow = () => setNowMs(Date.now());
+    const initTimer = window.setTimeout(syncNow, 0);
+    const interval = window.setInterval(syncNow, 30_000);
+    return () => {
+      window.clearTimeout(initTimer);
+      window.clearInterval(interval);
+    };
+  }, []);
 
   const [sessionType, setSessionType] = useState<LoaiBuoiDay>("PRACTICE");
   const [classId, setClassId] = useState<string>(() => String(options.classes[0]?.id ?? ""));
@@ -126,9 +135,9 @@ export function KhuVucDangKyLichDay({
     layLinkPhongOnline(PHONG_HOC_ONLINE) ?? "https://meet.google.com/minhhuy-online",
   );
   const [requestedVehicleId, setRequestedVehicleId] = useState<string>("");
-  const [date, setDate] = useState<string>(defaultDateYmd);
-  const [startTime, setStartTime] = useState<string>("08:00");
-  const [endTime, setEndTime] = useState<string>("10:30");
+  const [date, setDate] = useState<string>(defaultSlot?.date ?? defaultDateYmd);
+  const [startTime, setStartTime] = useState<string>(defaultSlot?.startTime ?? "08:00");
+  const [endTime, setEndTime] = useState<string>(defaultSlot?.endTime ?? "10:30");
   const [teacherNote, setTeacherNote] = useState<string>("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -144,6 +153,52 @@ export function KhuVucDangKyLichDay({
     () => options.classes.find((c) => String(c.id) === classId) ?? null,
     [options.classes, classId],
   );
+
+  const selectedPracticeCourse = useMemo(
+    () => practiceCourses.find((c) => String(c.id) === practiceCourseId) ?? practiceCourses[0] ?? null,
+    [practiceCourses, practiceCourseId],
+  );
+
+  const activeCourseBounds = useMemo(() => {
+    if (sessionType === "THEORY") {
+      return {
+        startDate: selectedTheoryClass?.startDate ?? null,
+        endDate: selectedTheoryClass?.endDate ?? null,
+      };
+    }
+    return {
+      startDate: selectedPracticeCourse?.startDate ?? selectedEnrollment?.courseStartDate ?? null,
+      endDate: selectedPracticeCourse?.endDate ?? selectedEnrollment?.courseEndDate ?? null,
+    };
+  }, [sessionType, selectedTheoryClass, selectedPracticeCourse, selectedEnrollment]);
+
+  const minDate = useMemo(() => {
+    if (activeCourseBounds.startDate && activeCourseBounds.startDate > defaultDateYmd) {
+      return activeCourseBounds.startDate;
+    }
+    return defaultDateYmd;
+  }, [activeCourseBounds.startDate, defaultDateYmd]);
+
+  const maxDate = activeCourseBounds.endDate ?? undefined;
+
+  const slotWarning = useMemo(() => {
+    if (!date || !startTime || !endTime) return null;
+    const startMs = Date.parse(ghepGioVietNam(date, startTime));
+    const endMs = Date.parse(ghepGioVietNam(date, endTime));
+    if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs <= startMs) {
+      return "Giờ kết thúc phải sau giờ bắt đầu.";
+    }
+    if (date < defaultDateYmd || (nowMs !== null && Number.isFinite(startMs) && startMs < nowMs)) {
+      return "Khung giờ này đã qua thời điểm hiện tại. Vui lòng chọn ngày/giờ trong tương lai.";
+    }
+    if (activeCourseBounds.startDate && date < activeCourseBounds.startDate) {
+      return `Ngày dạy trước ngày khai giảng khóa (${activeCourseBounds.startDate}).`;
+    }
+    if (activeCourseBounds.endDate && date > activeCourseBounds.endDate) {
+      return `Ngày dạy vượt quá ngày kết thúc khóa (${activeCourseBounds.endDate}).`;
+    }
+    return null;
+  }, [date, startTime, endTime, defaultDateYmd, nowMs, activeCourseBounds]);
 
   const nightMinutes = useMemo(
     () => (sessionType === "DAT" ? tinhPhutChayDem(startTime, endTime) : 0),
@@ -242,6 +297,19 @@ export function KhuVucDangKyLichDay({
       setError("Giờ kết thúc phải sau giờ bắt đầu.");
       return;
     }
+    if (+new Date(startsAt) < Date.now()) {
+      setError("Không thể đăng ký lịch dạy cho ngày/giờ đã qua thời điểm hiện tại.");
+      return;
+    }
+    if (
+      (activeCourseBounds.startDate && date < activeCourseBounds.startDate) ||
+      (activeCourseBounds.endDate && date > activeCourseBounds.endDate)
+    ) {
+      setError(
+        `Ngày dạy phải nằm trong thời gian hoạt động của khóa (${activeCourseBounds.startDate ?? "—"} → ${activeCourseBounds.endDate ?? "—"}).`,
+      );
+      return;
+    }
 
     const payload: Record<string, unknown> = {
       sessionType,
@@ -264,8 +332,11 @@ export function KhuVucDangKyLichDay({
       payload.classId = Number(classId);
       payload.requestedRoom = effectiveRoom || null;
       if (allRoomsFull) {
-        const meetLink =
-          onlineMeetingUrl.trim() || layLinkPhongOnline(PHONG_HOC_ONLINE) || "https://meet.google.com/minhhuy-online";
+        const meetLink = onlineMeetingUrl.trim();
+        if (!laLinkHttpsHopLe(meetLink)) {
+          setError("Link phòng Học Online không hợp lệ (cần bắt đầu bằng https:// và có tên miền hợp lệ).");
+          return;
+        }
         const baseNote = teacherNote.trim();
         payload.teacherNote = baseNote
           ? `${baseNote} | Link Online: ${meetLink}`
@@ -475,6 +546,11 @@ export function KhuVucDangKyLichDay({
                             className="mt-1 block w-full rounded-md border border-sky-300 bg-white px-2.5 py-1.5 font-mono text-xs font-normal text-slate-900 focus:border-sign focus:outline-none"
                           />
                         </label>
+                        {!laLinkHttpsHopLe(onlineMeetingUrl) ? (
+                          <p className="mt-1 text-[11px] font-semibold text-red-700">
+                            Link phòng Học Online phải bắt đầu bằng https:// và có tên miền hợp lệ.
+                          </p>
+                        ) : null}
                       </div>
                     ) : (
                       <span className="mt-1 block text-[11px] font-normal text-slate-500">
@@ -566,7 +642,7 @@ export function KhuVucDangKyLichDay({
                   3. Ngày &amp; khung giờ dạy <span className="text-red-600">*</span>
                 </span>
                 <div className="flex flex-wrap gap-1.5">
-                  {QUICK_SHIFTS.map((qs) => (
+                  {CA_NHANH_DANG_KY.map((qs) => (
                     <button
                       key={qs.label}
                       type="button"
@@ -587,6 +663,8 @@ export function KhuVucDangKyLichDay({
                   <input
                     type="date"
                     required
+                    min={minDate}
+                    max={maxDate}
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
                     className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sign focus:outline-none"
@@ -613,6 +691,12 @@ export function KhuVucDangKyLichDay({
                   />
                 </label>
               </div>
+              {slotWarning ? (
+                <div role="status" className="mt-2 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+                  <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden="true" />
+                  <span>{slotWarning}</span>
+                </div>
+              ) : null}
             </div>
 
             {/* Ghi chú giáo viên */}

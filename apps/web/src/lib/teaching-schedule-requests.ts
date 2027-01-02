@@ -122,11 +122,71 @@ export type TeachingScheduleRequest = {
 
 export type BuoiTrongNgayKey = "MORNING" | "AFTERNOON" | "EVENING";
 
+export const CA_NHANH_DANG_KY = [
+  { key: "MORNING", label: "Ca Sáng (08:00 – 10:30)", shortLabel: "Sáng (08:00–10:30)", start: "08:00", end: "10:30" },
+  { key: "AFTERNOON", label: "Ca Chiều (14:00 – 16:30)", shortLabel: "Chiều (14:00–16:30)", start: "14:00", end: "16:30" },
+  { key: "EVENING", label: "Ca Tối (18:30 – 20:30)", shortLabel: "Tối (18:30–20:30)", start: "18:30", end: "20:30" },
+] as const;
+
+export function laLinkHttpsHopLe(url: string | null | undefined): boolean {
+  const s = (url ?? "").trim();
+  if (!s || /\s/.test(s)) return false;
+  try {
+    const parsed = new URL(s);
+    if (parsed.protocol !== "https:") return false;
+    return (
+      parsed.hostname.includes(".") &&
+      !parsed.hostname.startsWith(".") &&
+      !parsed.hostname.endsWith(".")
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function trichLinkHttpsTuGhiChu(note: string | null | undefined): string | null {
+  if (!note) return null;
+  const m = note.match(/https:\/\/\S+/);
+  if (!m) return null;
+  const cleaned = m[0].replace(/[.,;!?)\]]+$/, "");
+  return laLinkHttpsHopLe(cleaned) ? cleaned : null;
+}
+
 export function xacDinhBuoi(timeHm: string): BuoiTrongNgayKey {
-  const hour = Number((timeHm || "08:00").split(":")[0]);
-  if (hour < 12) return "MORNING";
-  if (hour < 17) return "AFTERNOON";
+  const [hRaw, mRaw] = (timeHm || "08:00").split(":");
+  const totalMin = Number(hRaw || 0) * 60 + Number(mRaw || 0);
+  if (totalMin < 12 * 60) return "MORNING";
+  if (totalMin < 17 * 60 + 30) return "AFTERNOON";
   return "EVENING";
+}
+
+export function congNgayYmd(ymd: string, days: number): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  if (!y || !m || !d) return ymd;
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+}
+
+/** Gợi ý khung giờ đăng ký kế tiếp chưa qua theo giờ Việt Nam */
+export function goiYKhungGioTiepTheo(now: Date = new Date()): {
+  date: string;
+  startTime: string;
+  endTime: string;
+} {
+  const today = ngayVietNam(now);
+  const cur = gioPhutVietNam(now.toISOString());
+  const curMin = cur.hour * 60 + cur.minute;
+  for (const s of CA_NHANH_DANG_KY) {
+    const [sh, sm] = s.start.split(":").map(Number);
+    if (sh * 60 + sm > curMin + 5) {
+      return { date: today, startTime: s.start, endTime: s.end };
+    }
+  }
+  return {
+    date: congNgayYmd(today, 1),
+    startTime: CA_NHANH_DANG_KY[0].start,
+    endTime: CA_NHANH_DANG_KY[0].end,
+  };
 }
 
 export function chuanHoaMaPhong(room: string | null | undefined): string {

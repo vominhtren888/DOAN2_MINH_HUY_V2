@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -20,10 +20,13 @@ import { gearbox } from "@/lib/format";
 import { formatDateTimeVn, slot } from "@/lib/practice";
 import { call } from "@/lib/send";
 import {
+  chuanHoaMaPhong,
   laKhungGioChayDemIso,
+  laLinkHttpsHopLe,
   layLinkPhongOnline,
   LY_DO_TU_CHOI_GOI_Y,
   PHONG_HOC_ONLINE,
+  trichLinkHttpsTuGhiChu,
   type LoaiBuoiDay,
   type ScheduleRequestCheckResult,
   type TeachingScheduleRequest,
@@ -57,7 +60,10 @@ function TheDonDangKy({
   const [checkResult, setCheckResult] = useState<ScheduleRequestCheckResult | null>(null);
   const [selectedRoom, setSelectedRoom] = useState<string>(req.requestedRoom ?? "");
   const [onlineMeetingUrl, setOnlineMeetingUrl] = useState<string>(
-    layLinkPhongOnline(PHONG_HOC_ONLINE) ?? "https://meet.google.com/minhhuy-online",
+    () =>
+      trichLinkHttpsTuGhiChu(req.teacherNote) ??
+      layLinkPhongOnline(PHONG_HOC_ONLINE) ??
+      "https://meet.google.com/minhhuy-online",
   );
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>(
     req.requestedVehicle ? String(req.requestedVehicle.id) : "",
@@ -67,6 +73,15 @@ function TheDonDangKy({
   const [rejectReason, setRejectReason] = useState("");
   const [submitting, setSubmitting] = useState<"APPROVE" | "REJECT" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isExpired, setIsExpired] = useState(false);
+
+  useEffect(() => {
+    const syncExpired = () => {
+      setIsExpired(req.status === "PENDING" && Date.parse(req.startsAt) < Date.now());
+    };
+    const t = window.setTimeout(syncExpired, 0);
+    return () => window.clearTimeout(t);
+  }, [req.status, req.startsAt]);
 
   async function handleCheck() {
     setChecking(true);
@@ -80,8 +95,11 @@ function TheDonDangKy({
     const data = res.data;
     setCheckResult(data);
     if (req.sessionType === "THEORY") {
-      if (req.requestedRoom && data.availableRooms.includes(req.requestedRoom)) {
-        setSelectedRoom(req.requestedRoom);
+      const matchedRoom = req.requestedRoom
+        ? data.availableRooms.find((rm) => chuanHoaMaPhong(rm) === chuanHoaMaPhong(req.requestedRoom))
+        : undefined;
+      if (matchedRoom) {
+        setSelectedRoom(matchedRoom);
       } else if (data.availableRooms.length > 0) {
         setSelectedRoom(data.availableRooms[0]);
       } else {
@@ -115,8 +133,12 @@ function TheDonDangKy({
       }
       payload.room = selectedRoom;
       if (selectedRoom === PHONG_HOC_ONLINE) {
-        payload.meetingUrl =
-          onlineMeetingUrl.trim() || layLinkPhongOnline(PHONG_HOC_ONLINE) || "https://meet.google.com/minhhuy-online";
+        const trimmedUrl = onlineMeetingUrl.trim();
+        if (!laLinkHttpsHopLe(trimmedUrl)) {
+          setError("Link phòng Học Online không hợp lệ (cần bắt đầu bằng https:// và có tên miền hợp lệ).");
+          return;
+        }
+        payload.meetingUrl = trimmedUrl;
       }
     } else {
       if (!selectedVehicleId) {
@@ -204,6 +226,12 @@ function TheDonDangKy({
               )}
               {tenTrangThaiDangKyLich[req.status]}
             </span>
+            {isExpired ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-700 ring-1 ring-red-200">
+                <AlertTriangle className="size-3" aria-hidden="true" />
+                Đã quá giờ dạy
+              </span>
+            ) : null}
           </div>
 
           <p className="text-sm font-bold text-navy">{slot(req.startsAt, req.endsAt)}</p>
@@ -459,6 +487,11 @@ function TheDonDangKy({
                       className="mt-1 block w-full rounded-md border border-sky-300 bg-white px-2.5 py-1.5 font-mono text-xs font-normal text-slate-900 focus:border-sky-600 focus:outline-none"
                     />
                   </label>
+                  {selectedRoom === PHONG_HOC_ONLINE && !laLinkHttpsHopLe(onlineMeetingUrl) ? (
+                    <p className="text-[11px] font-semibold text-red-700">
+                      Link phòng Học Online phải bắt đầu bằng https:// và có tên miền hợp lệ.
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
             </div>
@@ -546,11 +579,14 @@ function TheDonDangKy({
               type="button"
               disabled={
                 submitting !== null ||
+                !checkResult.canApprove ||
                 checkResult.teacherConflicts.length > 0 ||
                 checkResult.targetConflicts.length > 0 ||
                 (req.sessionType === "THEORY"
-                  ? !selectedRoom || (checkResult.availableRooms.length === 0 && selectedRoom !== PHONG_HOC_ONLINE)
-                  : !selectedVehicleId || !checkResult.canApprove)
+                  ? !selectedRoom ||
+                    (checkResult.availableRooms.length === 0 && selectedRoom !== PHONG_HOC_ONLINE) ||
+                    (selectedRoom === PHONG_HOC_ONLINE && !laLinkHttpsHopLe(onlineMeetingUrl))
+                  : !selectedVehicleId)
               }
               onClick={() => void handleApprove()}
               className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-2xs hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"

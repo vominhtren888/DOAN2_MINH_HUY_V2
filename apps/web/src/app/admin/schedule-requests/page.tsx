@@ -30,10 +30,10 @@ export default async function TrangDuyetDangKyLichDay({
   const pendingSchedule = requests.filter((r) => r.status === "PENDING").length;
   const pendingLeave = leaveOnly.filter((a) => (a.status ?? "PENDING") === "PENDING").length;
   const pendingReschedule = rescheduleRequests.filter((r) => r.status === "PENDING").length;
-  const approvedTotal =
-    requests.filter((r) => r.status === "APPROVED").length +
-    leaveOnly.filter((a) => a.status === "APPROVED").length +
-    rescheduleRequests.filter((r) => r.status === "APPROVED").length;
+  const approvedSchedule = requests.filter((r) => r.status === "APPROVED").length;
+  const approvedLeave = leaveOnly.filter((a) => a.status === "APPROVED").length;
+  const approvedReschedule = rescheduleRequests.filter((r) => r.status === "APPROVED").length;
+  const approvedTotal = approvedSchedule + approvedLeave + approvedReschedule;
 
   return (
     <div className="space-y-6">
@@ -76,6 +76,9 @@ export default async function TrangDuyetDangKyLichDay({
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
           <p className="text-xs font-bold uppercase text-emerald-800">Tổng đơn đã duyệt</p>
           <p className="mt-1 text-2xl font-extrabold text-emerald-900">{approvedTotal}</p>
+          <p className="mt-0.5 text-[11px] font-medium text-emerald-800/80">
+            {approvedSchedule} lịch dạy · {approvedLeave} nghỉ phép · {approvedReschedule} dời lịch
+          </p>
         </div>
       </div>
 

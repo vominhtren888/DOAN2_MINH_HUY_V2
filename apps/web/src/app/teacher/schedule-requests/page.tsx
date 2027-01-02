@@ -1,6 +1,7 @@
 import type { Availability } from "@/lib/groupa";
 import { layDuLieuXacThuc, taiTruoc, yeuCauDangNhap } from "@/lib/session";
 import {
+  goiYKhungGioTiepTheo,
   ngayVietNam,
   type TeacherScheduleOptions,
   type TeachingScheduleRequest,
@@ -14,14 +15,16 @@ export default async function TrangDangKyLichDayGiaoVien({
 }) {
   taiTruoc("teacher/schedule-requests/options", "teacher/schedule-requests");
   await yeuCauDangNhap("TEACHER");
+  const now = new Date();
   const [sp, options, requests, availabilities] = await Promise.all([
     searchParams,
     layDuLieuXacThuc<TeacherScheduleOptions>("teacher/schedule-requests/options"),
     layDuLieuXacThuc<TeachingScheduleRequest[]>("teacher/schedule-requests"),
-    layDuLieuXacThuc<Availability[]>(`teacher/availabilities?from=${encodeURIComponent(new Date().toISOString())}`),
+    layDuLieuXacThuc<Availability[]>(`teacher/availabilities?from=${encodeURIComponent(now.toISOString())}`),
   ]);
 
-  const todayYmd = ngayVietNam(new Date());
+  const todayYmd = ngayVietNam(now);
+  const defaultSlot = goiYKhungGioTiepTheo(now);
   const initialTab = sp.tab === "leave" ? "busy" : sp.tab === "register" ? "register" : undefined;
 
   return (
@@ -38,6 +41,7 @@ export default async function TrangDangKyLichDayGiaoVien({
         requests={requests}
         availabilities={availabilities}
         defaultDateYmd={todayYmd}
+        defaultSlot={defaultSlot}
         initialTab={initialTab}
       />
     </div>

@@ -1,11 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { AlertCircle, AlertTriangle, CalendarSync, CheckCircle2, Loader2, Send, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertCircle, AlertTriangle, CalendarSync, CheckCircle2, Loader2, RefreshCw, Send, X } from "lucide-react";
 import { phatTinHieuDongBo } from "@/lib/live-sync";
 import type { RescheduleCheckResult, ScheduleKindReschedule } from "@/lib/reschedule-requests";
 import { call } from "@/lib/send";
-import { ghepGioVietNam } from "@/lib/teaching-schedule-requests";
+import {
+  CA_NHANH_DANG_KY,
+  congNgayYmd,
+  ghepGioVietNam,
+  gioPhutVietNam,
+  xacDinhBuoi,
+} from "@/lib/teaching-schedule-requests";
 
 export type RescheduleTarget = {
   scheduleKind: ScheduleKindReschedule;
@@ -14,72 +20,255 @@ export type RescheduleTarget = {
   title: string;
   oldDateYmd: string;
   oldTimeRange: string;
+  oldStartsAt?: string;
+  oldEndsAt?: string;
   locationOrVehicle: string;
+};
+
+export type ExistingTeacherSchedule = {
+  key: string;
+  label: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  timeRange: string;
 };
 
 function formatRescheduleError(msg: string): string {
   if (/doi_lich_|yeu_cau_doi_lich|schema cache|PGRST202/i.test(msg)) {
-    return "Cơ sở dữ liệu Supabase chưa chạy migration 20270102153000_xin_nghi_duyet_va_doi_lich.sql. Vui lòng chạy file SQL đó trong Supabase SQL Editor để kích hoạt chức năng hủy / dời lịch.";
+    return "Cơ sở dữ liệu chưa cập nhật chức năng hủy / dời lịch. Vui lòng thử tải lại trang hoặc liên hệ Admin.";
   }
   return msg;
 }
 
-const QUICK_SHIFTS = [
-  { label: "Sáng (08:00–10:30)", start: "08:00", end: "10:30" },
-  { label: "Chiều (14:00–16:30)", start: "14:00", end: "16:30" },
-  { label: "Tối (18:30–20:30)", start: "18:30", end: "20:30" },
-] as const;
+const CACHE_TTL_MS = 30_000;
+
+function chonCaMacDinh(target: RescheduleTarget, todayYmd: string): { date: string; start: string; end: string } {
+  const baseDate = target.oldDateYmd >= todayYmd ? target.oldDateYmd : todayYmd;
+  const oldStartHm = target.oldStartsAt ? gioPhutVietNam(target.oldStartsAt).text : "08:00";
+  const oldBuoi = xacDinhBuoi(oldStartHm);
+
+  const candidates: { date: string; start: string; end: string }[] =
+    oldBuoi === "MORNING"
+      ? [
+          { date: baseDate, start: "14:00", end: "16:30" },
+          { date: baseDate, start: "18:30", end: "20:30" },
+          { date: congNgayYmd(baseDate, 1), start: "08:00", end: "10:30" },
+        ]
+      : oldBuoi === "AFTERNOON"
+        ? [
+            { date: baseDate, start: "18:30", end: "20:30" },
+            { date: congNgayYmd(baseDate, 1), start: "08:00", end: "10:30" },
+            { date: congNgayYmd(baseDate, 1), start: "14:00", end: "16:30" },
+          ]
+        : [
+            { date: congNgayYmd(baseDate, 1), start: "08:00", end: "10:30" },
+            { date: congNgayYmd(baseDate, 1), start: "14:00", end: "16:30" },
+            { date: congNgayYmd(baseDate, 1), start: "18:30", end: "20:30" },
+          ];
+
+  const nowMs = Date.now();
+  for (const c of candidates) {
+    const startMs = Date.parse(ghepGioVietNam(c.date, c.start));
+    if (!Number.isNaN(startMs) && startMs > nowMs + 5 * 60 * 1000) {
+      return c;
+    }
+  }
+  return { date: congNgayYmd(todayYmd, 1), start: "08:00", end: "10:30" };
+}
 
 export function RescheduleModal({
   target,
   todayYmd,
+  existingSchedules = [],
   onClose,
   onSubmitted,
 }: {
   target: RescheduleTarget;
   todayYmd: string;
+  existingSchedules?: ExistingTeacherSchedule[];
   onClose: () => void;
   onSubmitted: (message: string) => void;
 }) {
-  const [newDate, setNewDate] = useState<string>(() => (target.oldDateYmd >= todayYmd ? target.oldDateYmd : todayYmd));
-  const [startTime, setStartTime] = useState<string>("14:00");
-  const [endTime, setEndTime] = useState<string>("16:30");
+  const initialSlot = useMemo(() => chonCaMacDinh(target, todayYmd), [target, todayYmd]);
+  const [newDate, setNewDate] = useState<string>(initialSlot.date);
+  const [startTime, setStartTime] = useState<string>(initialSlot.start);
+  const [endTime, setEndTime] = useState<string>(initialSlot.end);
   const [reason, setReason] = useState<string>("");
   const [checking, setChecking] = useState<boolean>(false);
   const [checkResult, setCheckResult] = useState<RescheduleCheckResult | null>(null);
+  const [networkError, setNetworkError] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
+  const abortRef = useRef<AbortController | null>(null);
+  const cacheRef = useRef<Map<string, { ts: number; data: RescheduleCheckResult }>>(new Map());
+  const immediateNextRef = useRef<boolean>(true);
+  const [retryTick, setRetryTick] = useState<number>(0);
+
+  const selfKey = target.scheduleKind === "THEORY" ? `lt-${target.scheduleId}` : `th-${target.scheduleId}`;
+
+  // Tiền xử lý timestamp các buổi hiện có của giáo viên để pre-check 0ms phía client
+  const indexedExisting = useMemo(
+    () =>
+      existingSchedules
+        .filter((s) => s.key !== selfKey)
+        .map((s) => ({
+          raw: s,
+          startMs: Date.parse(s.startsAt),
+          endMs: Date.parse(s.endsAt),
+        })),
+    [existingSchedules, selfKey],
+  );
+
+  const [nowMs, setNowMs] = useState<number | null>(null);
+  useEffect(() => {
+    const syncNow = () => setNowMs(Date.now());
+    const initTimer = window.setTimeout(syncNow, 0);
+    const interval = window.setInterval(syncNow, 30_000);
+    return () => {
+      window.clearTimeout(initTimer);
+      window.clearInterval(interval);
+    };
+  }, []);
+
+  // Pre-check 0ms phía client: bắt ngay lỗi cơ bản & trùng lịch GV mà không cần chờ server
+  const clientPreCheck = useMemo<RescheduleCheckResult | null>(() => {
+    if (!newDate || !startTime || !endTime) return null;
+    if (endTime <= startTime) {
+      return {
+        canReschedule: false,
+        errors: ["Giờ kết thúc phải sau giờ bắt đầu."],
+        warnings: [],
+        isNightSession: false,
+      };
+    }
+
+    const startIso = ghepGioVietNam(newDate, startTime);
+    const endIso = ghepGioVietNam(newDate, endTime);
+    const startMs = Date.parse(startIso);
+    const endMs = Date.parse(endIso);
+    if (Number.isNaN(startMs) || Number.isNaN(endMs)) return null;
+
+    const errs: string[] = [];
+    if (endMs - startMs > 12 * 3600 * 1000) {
+      errs.push("Thời lượng mỗi buổi dạy không vượt quá 12 giờ.");
+    }
+    if (newDate < todayYmd) {
+      errs.push("Không thể dời lịch về ngày trong quá khứ.");
+    } else if (nowMs !== null && startMs < nowMs) {
+      errs.push("Khung giờ dời mới đã qua thời điểm hiện tại.");
+    }
+
+    if (target.oldStartsAt && target.oldEndsAt) {
+      const oldStartMs = Date.parse(target.oldStartsAt);
+      const oldEndMs = Date.parse(target.oldEndsAt);
+      if (startMs === oldStartMs && endMs === oldEndMs) {
+        errs.push("Khung giờ mới phải khác khung giờ hiện tại.");
+      }
+    }
+
+    for (const item of indexedExisting) {
+      if (item.startMs < endMs && item.endMs > startMs) {
+        errs.push(
+          `Bạn đã có buổi ${item.raw.label} (${item.raw.title}) lúc ${item.raw.timeRange} trùng khung giờ này.`,
+        );
+        break;
+      }
+    }
+
+    if (errs.length > 0) {
+      return { canReschedule: false, errors: errs, warnings: [], isNightSession: false };
+    }
+    return null;
+  }, [newDate, startTime, endTime, todayYmd, nowMs, target.oldStartsAt, target.oldEndsAt, indexedExisting]);
+
   const validTimeRange = Boolean(newDate && startTime && endTime && endTime > startTime);
 
-  // Debounce 300ms để không dội request khi giáo viên đang chọn ngày/giờ
-  useEffect(() => {
-    if (!validTimeRange) return;
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
+  const runServerCheck = useCallback(
+    async (dateStr: string, startStr: string, endStr: string, bypassCache = false) => {
+      const newStartsAt = ghepGioVietNam(dateStr, startStr);
+      const newEndsAt = ghepGioVietNam(dateStr, endStr);
+      const cacheKey = `${target.scheduleKind}|${target.scheduleId}|${newStartsAt}|${newEndsAt}`;
+
+      if (!bypassCache) {
+        const hit = cacheRef.current.get(cacheKey);
+        if (hit && Date.now() - hit.ts < CACHE_TTL_MS) {
+          abortRef.current?.abort();
+          setChecking(false);
+          setNetworkError(false);
+          setCheckResult(hit.data);
+          return;
+        }
+      }
+
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
       setChecking(true);
+      setNetworkError(false);
+
       const res = await call<RescheduleCheckResult>(
         "teacher/reschedule-requests/check",
         {
           scheduleKind: target.scheduleKind,
           scheduleId: target.scheduleId,
-          newStartsAt: ghepGioVietNam(newDate, startTime),
-          newEndsAt: ghepGioVietNam(newDate, endTime),
+          newStartsAt,
+          newEndsAt,
         },
         "POST",
+        controller.signal,
       );
-      if (cancelled) return;
-      setChecking(false);
-      if (res.error === null) setCheckResult(res.data);
-      else setCheckResult({ canReschedule: false, errors: [formatRescheduleError(res.error)], warnings: [], isNightSession: false });
-    }, 300);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [validTimeRange, target.scheduleKind, target.scheduleId, newDate, startTime, endTime]);
 
-  const activeCheck = validTimeRange ? checkResult : null;
+      if (controller.signal.aborted) return;
+      setChecking(false);
+      if (res.error === null) {
+        cacheRef.current.set(cacheKey, { ts: Date.now(), data: res.data });
+        setCheckResult(res.data);
+      } else {
+        setNetworkError(true);
+        setCheckResult({
+          canReschedule: false,
+          errors: [formatRescheduleError(res.error)],
+          warnings: [],
+          isNightSession: false,
+        });
+      }
+    },
+    [target.scheduleKind, target.scheduleId],
+  );
+
+  // Chỉ gọi server khi vượt qua client pre-check; 0ms khi mở modal / bấm ca nhanh, 150ms khi gõ tay
+  useEffect(() => {
+    if (!validTimeRange || clientPreCheck !== null) {
+      abortRef.current?.abort();
+      return;
+    }
+
+    const delayMs = immediateNextRef.current ? 0 : 150;
+    immediateNextRef.current = false;
+
+    if (delayMs === 0) {
+      const id = window.setTimeout(() => {
+        void runServerCheck(newDate, startTime, endTime, retryTick > 0);
+      }, 0);
+      return () => {
+        window.clearTimeout(id);
+        abortRef.current?.abort();
+      };
+    }
+
+    const timer = window.setTimeout(() => {
+      void runServerCheck(newDate, startTime, endTime, false);
+    }, delayMs);
+    return () => {
+      window.clearTimeout(timer);
+      abortRef.current?.abort();
+    };
+  }, [validTimeRange, clientPreCheck, newDate, startTime, endTime, retryTick, runServerCheck]);
+
+  const activeCheck = clientPreCheck ?? (validTimeRange ? checkResult : null);
+  const isCheckingServer = clientPreCheck === null && validTimeRange && checking;
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -166,17 +355,22 @@ export function RescheduleModal({
           <div>
             <span className="text-xs font-bold text-slate-700">Chọn nhanh ca dời mới</span>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {QUICK_SHIFTS.map((qs) => (
+              {CA_NHANH_DANG_KY.map((qs) => (
                 <button
-                  key={qs.label}
+                  key={qs.key}
                   type="button"
                   onClick={() => {
+                    immediateNextRef.current = true;
                     setStartTime(qs.start);
                     setEndTime(qs.end);
                   }}
-                  className="cursor-pointer rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-sign hover:bg-sky-50 hover:text-sign"
+                  className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    startTime === qs.start && endTime === qs.end
+                      ? "border-sign bg-sky-50 text-sign"
+                      : "border-slate-200 bg-white text-slate-700 hover:border-sign hover:bg-sky-50 hover:text-sign"
+                  }`}
                 >
-                  {qs.label}
+                  {qs.shortLabel}
                 </button>
               ))}
             </div>
@@ -218,10 +412,10 @@ export function RescheduleModal({
           </div>
 
           {/* Kết quả kiểm tra xung đột thời gian thực */}
-          {checking ? (
+          {isCheckingServer ? (
             <div className="flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-medium text-sky-800">
               <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-              Đang kiểm tra xung đột lịch (giáo viên, học viên, xe/phòng, ngày nghỉ phép)...
+              Đang kiểm tra xung đột lịch (học viên, xe/phòng, ngày nghỉ phép)...
             </div>
           ) : activeCheck ? (
             <div className="space-y-1.5">
@@ -235,10 +429,25 @@ export function RescheduleModal({
                 </div>
               ) : (
                 <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                  <p className="flex items-center gap-1.5 font-bold">
-                    <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
-                    Không thể dời sang khung giờ này:
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="flex items-center gap-1.5 font-bold">
+                      <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+                      Không thể dời sang khung giờ này:
+                    </p>
+                    {networkError ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          immediateNextRef.current = true;
+                          setRetryTick((n) => n + 1);
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded border border-red-300 bg-white px-2 py-0.5 text-[11px] font-bold text-red-700 hover:bg-red-100"
+                      >
+                        <RefreshCw className="size-3" aria-hidden="true" />
+                        Kiểm tra lại
+                      </button>
+                    ) : null}
+                  </div>
                   <ul className="mt-1 list-disc space-y-0.5 pl-5">
                     {activeCheck.errors.map((m, i) => (
                       <li key={i}>{m}</li>
@@ -287,7 +496,7 @@ export function RescheduleModal({
             </button>
             <button
               type="submit"
-              disabled={submitting || checking || (activeCheck !== null && !activeCheck.canReschedule)}
+              disabled={submitting || isCheckingServer || (activeCheck !== null && !activeCheck.canReschedule)}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-sign px-4 py-2 text-xs font-bold text-white shadow-xs hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Send className="size-3.5" aria-hidden="true" />
