@@ -357,6 +357,210 @@ export function TetGoatFlyover({ year }: { year: number }) {
   );
 }
 
+/** Đôi tình nhân bên nhau trước trái tim lớn phát sáng (hiện khi phát nhạc, pop nhỏ dần biến mất khi hết nhạc). */
+export function ValentineCouplePop({ exiting }: { exiting: boolean }) {
+  return (
+    <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center px-4 pt-12 print:hidden">
+      <div className={`w-[290px] max-w-[82vw] sm:w-[350px] ${exiting ? "mh-valentine-pop-out" : "mh-valentine-pop-in"}`}>
+        <svg
+          viewBox="0 0 360 336"
+          width="360"
+          height="336"
+          className="h-auto w-full drop-shadow-[0_18px_40px_rgba(190,18,60,0.45)]"
+          aria-hidden="true"
+        >
+          <defs>
+            <radialGradient id="mh-val-aura" cx="50%" cy="46%" r="50%">
+              <stop offset="0%" stopColor="#fb7185" stopOpacity="0.58" />
+              <stop offset="55%" stopColor="#fda4af" stopOpacity="0.24" />
+              <stop offset="100%" stopColor="#fda4af" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id="mh-val-heart" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#ff6b8b" />
+              <stop offset="48%" stopColor="#e11d48" />
+              <stop offset="100%" stopColor="#9f1239" />
+            </linearGradient>
+            <linearGradient id="mh-val-heart-inner" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#fda4af" stopOpacity="0.7" />
+              <stop offset="100%" stopColor="#be123c" stopOpacity="0.2" />
+            </linearGradient>
+            <linearGradient id="mh-val-suit" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1e3a5f" />
+              <stop offset="100%" stopColor="#0f2340" />
+            </linearGradient>
+            <linearGradient id="mh-val-dress" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#fff1f2" />
+              <stop offset="100%" stopColor="#fecdd3" />
+            </linearGradient>
+            <clipPath id="mh-val-couple-clip">
+              <rect x="44" y="54" width="272" height="202" rx="18" />
+            </clipPath>
+          </defs>
+
+          {/* Quầng sáng hồng ấm */}
+          <ellipse cx="180" cy="158" rx="166" ry="146" fill="url(#mh-val-aura)" />
+
+          {/* Trái tim lớn phía sau đôi tình nhân (đập nhẹ theo nhịp) */}
+          <g className="mh-heart-beat" style={{ transformOrigin: "180px 160px" }}>
+            <path
+              d="M180 286 C180 286 44 202 44 108 C44 58 84 26 128 26 C152 26 170 38 180 56 C190 38 208 26 232 26 C276 26 316 58 316 108 C316 202 180 286 180 286 Z"
+              fill="url(#mh-val-heart)"
+              stroke="#fde68a"
+              strokeWidth="4.5"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M180 264 C180 264 62 190 62 110 C62 72 92 46 126 46 C149 46 168 58 180 76 C192 58 211 46 234 46 C268 46 298 72 298 110 C298 190 180 264 180 264 Z"
+              fill="url(#mh-val-heart-inner)"
+              opacity="0.55"
+            />
+            {/* Vệt bóng ánh sáng trên góc trái tim */}
+            <path
+              d="M84 96 C84 72 104 54 128 54"
+              fill="none"
+              stroke="#ffffff"
+              strokeWidth="6"
+              strokeLinecap="round"
+              opacity="0.45"
+            />
+          </g>
+
+          {/* Trái tim nhỏ & ánh sao lấp lánh bay quanh */}
+          <g className="mh-mini-heart-float">
+            <path d="M52 72 C52 64 41 64 41 72 C41 80 52 86 52 86 C52 86 63 80 63 72 C63 64 52 64 52 72 Z" fill="#fda4af" stroke="#fff1f2" strokeWidth="1.2" />
+            <path d="M312 66 C312 59 302 59 302 66 C302 73 312 79 312 79 C312 79 322 73 322 66 C322 59 312 59 312 66 Z" fill="#fde68a" />
+            <path d="M300 188 l3 7 7 3 -7 3 -3 7 -3-7 -7-3 7-3z" fill="#fef08a" opacity="0.9" />
+          </g>
+          <g className="mh-mini-heart-float-delay">
+            <path d="M180 22 C180 15 170 15 170 22 C170 29 180 35 180 35 C180 35 190 29 190 22 C190 15 180 15 180 22 Z" fill="#fef08a" stroke="#f59e0b" strokeWidth="0.9" />
+            <path d="M62 198 l2.6 6 6 2.6 -6 2.6 -2.6 6 -2.6-6 -6-2.6 6-2.6z" fill="#fb7185" opacity="0.95" />
+            <circle cx="290" cy="108" r="3.5" fill="#fef9c3" />
+            <circle cx="72" cy="126" r="3" fill="#fef9c3" />
+          </g>
+
+          {/* Đôi tình nhân đứng sát bên nhau trước trái tim */}
+          <g clipPath="url(#mh-val-couple-clip)">
+            {/* Bóng dịu phía sau vai */}
+            <ellipse cx="180" cy="248" rx="84" ry="26" fill="#4c0519" opacity="0.22" />
+
+            {/* Tóc dài bạn nữ (lớp sau) */}
+            <path
+              d="M196 122 C182 128 178 158 179 192 C179 208 188 214 198 210 L238 212 C250 212 254 194 252 170 C249 138 236 118 216 118 Z"
+              fill="#2b1b1e"
+            />
+
+            {/* Cánh tay phải bạn nam choàng nhẹ qua vai bạn nữ */}
+            <path
+              d="M158 188 Q188 176 218 194"
+              fill="none"
+              stroke="#1e3a5f"
+              strokeWidth="19"
+              strokeLinecap="round"
+            />
+
+            {/* Thân bạn nam (trái) */}
+            <path
+              d="M96 258 C98 206 114 180 144 180 C172 180 184 202 188 258 Z"
+              fill="url(#mh-val-suit)"
+              stroke="#0c1b33"
+              strokeWidth="2"
+            />
+            {/* Sơ mi trắng & nơ đỏ */}
+            <path d="M132 181 L144 214 L156 181 Z" fill="#f8fafc" />
+            <polygon points="144,189 134,185 134,194" fill="#e11d48" />
+            <polygon points="144,189 154,185 154,194" fill="#e11d48" />
+            <circle cx="144" cy="189" r="2.8" fill="#fde68a" />
+            {/* Cổ & Đầu bạn nam (nghiêng nhẹ về phía bạn nữ) */}
+            <g transform="translate(148 134) rotate(7)">
+              <rect x="-10" y="28" width="20" height="22" rx="8" fill="#f5c6a5" />
+              <ellipse cx="0" cy="4" rx="28" ry="30" fill="#fbd1b5" stroke="#d49571" strokeWidth="1.2" />
+              {/* Tai */}
+              <circle cx="-27" cy="6" r="6" fill="#f5c6a5" />
+              {/* Tóc bạn nam */}
+              <path
+                d="M-29 4 C-32 -22 -14 -34 6 -32 C24 -30 32 -16 28 2 C22 -10 12 -14 0 -10 C-12 -14 -20 -8 -29 4 Z"
+                fill="#1e293b"
+              />
+              {/* Mắt cười ấm áp & má hồng */}
+              <path d="M-12 4 Q-7 -1 -2 4" fill="none" stroke="#1e293b" strokeWidth="2.6" strokeLinecap="round" />
+              <path d="M8 4 Q13 -1 18 4" fill="none" stroke="#1e293b" strokeWidth="2.6" strokeLinecap="round" />
+              <ellipse cx="-14" cy="13" rx="5.5" ry="3.2" fill="#fb7185" opacity="0.45" />
+              <ellipse cx="18" cy="13" rx="5.5" ry="3.2" fill="#fb7185" opacity="0.45" />
+              {/* Nụ cười */}
+              <path d="M-4 17 Q3 24 10 17" fill="none" stroke="#9f1239" strokeWidth="2.4" strokeLinecap="round" />
+            </g>
+
+            {/* Thân bạn nữ (phải, tựa sát bạn nam) */}
+            <path
+              d="M174 258 C176 206 190 184 218 184 C246 184 260 208 264 258 Z"
+              fill="url(#mh-val-dress)"
+              stroke="#fda4af"
+              strokeWidth="2"
+            />
+            {/* Nơ/hoa hồng cài ngực áo */}
+            <path d="M206 196 Q216 208 228 196" fill="none" stroke="#fb7185" strokeWidth="2.5" strokeLinecap="round" />
+            <circle cx="217" cy="204" r="5" fill="#e11d48" />
+            <circle cx="217" cy="204" r="2" fill="#fde68a" />
+            {/* Cổ & Đầu bạn nữ (nghiêng đầu tựa sát bạn nam) */}
+            <g transform="translate(212 146) rotate(-12)">
+              <rect x="-8.5" y="24" width="17" height="20" rx="7" fill="#f8cbb0" />
+              <ellipse cx="0" cy="3" rx="25" ry="27" fill="#fde0cd" stroke="#dfa282" strokeWidth="1.2" />
+              {/* Tóc mái ôm mặt */}
+              <path
+                d="M-26 4 C-28 -20 -12 -30 4 -29 C20 -28 29 -14 26 8 C22 -4 14 -12 4 -10 C-6 -8 -16 -10 -26 4 Z"
+                fill="#2b1b1e"
+              />
+              {/* Kẹp tóc trái tim vàng */}
+              <path d="M15 -14 C15 -18 10 -18 10 -14 C10 -10 15 -7 15 -7 C15 -7 20 -10 20 -14 C20 -18 15 -18 15 -14 Z" fill="#fde047" stroke="#b45309" strokeWidth="0.9" />
+              {/* Mắt cười e ấp & má hồng */}
+              <path d="M-13 5 Q-8 0 -3 5" fill="none" stroke="#2b1b1e" strokeWidth="2.5" strokeLinecap="round" />
+              <path d="M5 5 Q10 0 15 5" fill="none" stroke="#2b1b1e" strokeWidth="2.5" strokeLinecap="round" />
+              <ellipse cx="-14" cy="13" rx="5.5" ry="3.4" fill="#fb7185" opacity="0.52" />
+              <ellipse cx="16" cy="13" rx="5.5" ry="3.4" fill="#fb7185" opacity="0.52" />
+              <path d="M-5 16 Q1 22 7 16" fill="none" stroke="#be123c" strokeWidth="2.3" strokeLinecap="round" />
+            </g>
+
+            {/* Bàn tay chung & bó hoa tim nhỏ phía trước */}
+            <g transform="translate(180 226)">
+              <path d="M-14 2 L0 26 L14 2 Z" fill="#fde68a" stroke="#d97706" strokeWidth="1.2" />
+              <circle cx="-7" cy="0" r="7" fill="#e11d48" />
+              <circle cx="7" cy="0" r="7" fill="#fb7185" />
+              <circle cx="0" cy="-7" r="7.5" fill="#f43f5e" />
+              <circle cx="0" cy="-7" r="2.2" fill="#fde68a" />
+              {/* Tay bạn nam & bạn nữ cùng nắm */}
+              <circle cx="-12" cy="14" r="6.8" fill="#fbd1b5" stroke="#d49571" strokeWidth="1" />
+              <circle cx="12" cy="14" r="6.8" fill="#fde0cd" stroke="#dfa282" strokeWidth="1" />
+            </g>
+          </g>
+
+          {/* Đám mây hồng dịu ôm chân khung đôi tình nhân */}
+          <path
+            d="M78 260 Q108 240 142 251 Q180 237 218 251 Q252 240 282 260 Q258 278 180 278 Q102 278 78 260 Z"
+            fill="#fff1f2"
+            stroke="#fda4af"
+            strokeWidth="2"
+            opacity="0.98"
+          />
+          {/* Nhãn ruy băng sạch bên dưới chóp trái tim */}
+          <g transform="translate(180 307)">
+            <rect x="-80" y="-17" width="160" height="32" rx="16" fill="#be123c" stroke="#fde68a" strokeWidth="2.5" />
+            <text
+              x="0"
+              y="5"
+              textAnchor="middle"
+              fill="#fff1f2"
+              fontSize="16"
+              fontWeight="800"
+            >
+              Yêu là cưới ♥
+            </text>
+          </g>
+        </svg>
+      </div>
+    </div>
+  );
+}
+
 /** Biểu tượng nhỏ gọn cho màn chào của các dịp lễ khác. */
 export function OccasionEmblem({ theme }: { theme: HolidayThemeId }) {
   if (theme === "valentine") {

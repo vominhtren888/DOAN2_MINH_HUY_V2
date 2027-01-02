@@ -32,6 +32,15 @@ export function stopHolidayAudio() {
   }
 }
 
+const MP3_TRACKS: Partial<Record<HolidayThemeId, { src: string; volume: number; maxMs: number }>> = {
+  noel: { src: "/audio/noel-intro.mp3", volume: 0.55, maxMs: 8200 },
+  tet_nguyen_dan: { src: "/audio/newyear-2027-intro.mp3", volume: 0.72, maxMs: 8800 },
+  tet_duong_lich: { src: "/audio/newyear-2027-intro.mp3", volume: 0.72, maxMs: 8800 },
+  trung_thu: { src: "/audio/trung-thu-intro.mp3", volume: 0.65, maxMs: 12300 },
+  valentine: { src: "/audio/valentine-intro.mp3", volume: 0.68, maxMs: 9800 },
+  dai_le_30_4: { src: "/audio/dai-le-30-4-intro.mp3", volume: 0.68, maxMs: 8400 },
+};
+
 function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
   if (cachedNoiseBuf && cachedNoiseBuf.sampleRate === ctx.sampleRate) return cachedNoiseBuf;
   const len = Math.floor(ctx.sampleRate * 1.2);
@@ -294,26 +303,37 @@ function playSparkleRun(ctx: AudioContext, dest: AudioNode, startAt: number, fre
 
 /**
  * Phát âm thanh chào mừng rộn ràng, phấn khởi tương ứng từng ngày lễ.
- * - Noel: phát file MP3 riêng (cắt giây 10–18).
- * - Tết Dương lịch & Tết Nguyên Đán: phát file MP3 thật đã ghép pháo hoa + tiếng dê kêu.
+ * - Noel, Tết Dương lịch/Nguyên Đán, Trung thu, Valentine, Đại lễ 30/4: phát file MP3 riêng.
  * - Các lễ khác: bản phối đa nhạc cụ (giai điệu + bass + hợp âm + bộ gõ/trống hội) bằng Web Audio API.
  */
-export async function playHolidayAudio(theme: HolidayThemeId): Promise<"played" | "blocked" | "skipped"> {
+export async function playHolidayAudio(
+  theme: HolidayThemeId,
+  options?: { onEnded?: () => void },
+): Promise<"played" | "blocked" | "skipped"> {
   stopHolidayAudio();
   if (typeof window === "undefined" || theme === "default") return "skipped";
 
-  if (theme === "noel" || theme === "tet_nguyen_dan" || theme === "tet_duong_lich") {
-    const src = theme === "noel" ? "/audio/noel-intro.mp3" : "/audio/newyear-2027-intro.mp3";
-    const maxMs = theme === "noel" ? 8200 : 8800;
+  const mp3 = MP3_TRACKS[theme];
+  if (mp3) {
     try {
-      const audio = new Audio(src);
-      audio.volume = theme === "noel" ? 0.55 : 0.72;
+      const audio = new Audio(mp3.src);
+      audio.volume = mp3.volume;
       audio.preload = "auto";
       activeAudioEl = audio;
+      let endedFired = false;
+      const finish = () => {
+        if (endedFired || activeAudioEl !== audio) return;
+        endedFired = true;
+        stopHolidayAudio();
+        options?.onEnded?.();
+      };
+      audio.addEventListener("ended", finish, { once: true });
       await audio.play();
-      const timer = window.setTimeout(() => {
-        if (activeAudioEl === audio) stopHolidayAudio();
-      }, maxMs);
+      if (activeAudioEl !== audio) {
+        audio.pause();
+        return "skipped";
+      }
+      const timer = window.setTimeout(finish, mp3.maxMs);
       activeTimers.push(timer);
       return "played";
     } catch {
@@ -345,41 +365,6 @@ export async function playHolidayAudio(theme: HolidayThemeId): Promise<"played" 
   let cleanupMs = 6600;
 
   switch (theme) {
-    case "valentine": {
-      // Nhạc pop chuông rộn ràng ngọt ngào ~124 BPM (C - G - Am - F -> G - C rực sáng)
-      const b = 60 / 124;
-      const chords: [number, number[]][] = [
-        [130.81, [261.63, 329.63, 392.0, 493.88]], // Cmaj7
-        [196.0, [293.66, 392.0, 493.88, 587.33]], // G
-        [110.0, [261.63, 329.63, 392.0, 440.0]], // Am7
-        [174.61, [261.63, 349.23, 440.0, 523.25]], // Fmaj7
-      ];
-      chords.forEach(([bass, notes], bar) => {
-        const bs = t0 + bar * 2 * b;
-        playBass(ctx, dry, bass, bs, b * 0.9, 0.22);
-        playBass(ctx, dry, bass * 1.5, bs + b, b * 0.7, 0.14);
-        playChordStab(ctx, wet, notes, bs, b * 0.65, 0.06);
-        playChordStab(ctx, wet, notes, bs + b * 0.75, b * 0.45, 0.048);
-        playKick(ctx, dry, bs, 0.28, 128);
-        playSnare(ctx, dry, bs + b, 0.1);
-        playShaker(ctx, dry, bs + b * 0.5, 0.065);
-        playShaker(ctx, dry, bs + b * 1.5, 0.065);
-      });
-      const lead: [number, number, number][] = [
-        [659.25, 0, 0.5], [783.99, 0.5, 0.5], [880.0, 1.0, 0.5], [1046.5, 1.5, 0.5],
-        [987.77, 2.0, 0.5], [783.99, 2.5, 0.5], [880.0, 3.0, 1.0],
-        [659.25, 4.0, 0.5], [783.99, 4.5, 0.5], [1046.5, 5.0, 0.5], [987.77, 5.5, 0.5],
-        [880.0, 6.0, 0.5], [783.99, 6.5, 0.5], [1046.5, 7.0, 1.0],
-      ];
-      lead.forEach(([f, beat, dur]) => playBell(ctx, wet, f, t0 + beat * b, dur * b * 1.15, 0.14));
-      const endAt = t0 + 8 * b;
-      playKick(ctx, dry, endAt, 0.34);
-      playCymbal(ctx, wet, endAt, 1.1, 0.14);
-      playChordStab(ctx, wet, [523.25, 659.25, 783.99, 1046.5], endAt, 1.4, 0.085);
-      playSparkleRun(ctx, wet, endAt + 0.08, [783.99, 987.77, 1046.5, 1318.5, 1567.98], 0.055, 0.08);
-      cleanupMs = 6200;
-      break;
-    }
     case "phu_nu_8_3":
     case "phu_nu_20_10": {
       // Giai điệu lễ hội tươi vui rộn rã ~130 BPM (G major rạng rỡ)
@@ -447,7 +432,6 @@ export async function playHolidayAudio(theme: HolidayThemeId): Promise<"played" 
       cleanupMs = 6400;
       break;
     }
-    case "dai_le_30_4":
     case "quoc_khanh": {
       // Nhạc hiệu diễu hành sôi nổi: trống hành quân snare roll + dàn kèn đồng rực rỡ
       const b = 60 / 132;
@@ -476,29 +460,6 @@ export async function playHolidayAudio(theme: HolidayThemeId): Promise<"played" 
       const climax = start + 6.5 * b;
       playCymbal(ctx, wet, climax, 1.2, 0.2);
       playChordStab(ctx, wet, [261.63, 392.0, 523.25, 659.25, 783.99], climax, 1.45, 0.075, true);
-      cleanupMs = 6200;
-      break;
-    }
-    case "trung_thu": {
-      // Rộn ràng rước đèn Trung thu: trống lân "tùng-cắc-tùng-cắc" + chũm chọe + đàn tranh ngũ cung
-      const b = 60 / 138;
-      // Tiết tấu trống lân 8 phách cực phấn khởi
-      [0, 0.75, 1.5, 2.0, 3.0, 4.0, 4.75, 5.5, 6.0, 6.5, 7.0, 7.5].forEach((beat, idx) => {
-        playBronzeDrum(ctx, dry, t0 + beat * b, idx >= 9 ? 0.36 : 0.28);
-      });
-      [0.5, 1.0, 2.5, 3.5, 4.5, 5.0, 6.25, 7.25].forEach((beat) => {
-        playWoodClack(ctx, dry, t0 + beat * b, 1520 + (beat % 2) * 260, 0.14);
-      });
-      [0, 2, 4, 6, 8].forEach((beat) => playCymbal(ctx, wet, t0 + beat * b, beat === 8 ? 1.1 : 0.28, beat === 8 ? 0.18 : 0.09));
-
-      const mel: [number, number, number][] = [
-        [523.25, 0, 0.5], [659.25, 0.5, 0.5], [783.99, 1.0, 0.5], [880.0, 1.5, 0.5],
-        [1046.5, 2.0, 0.7], [880.0, 2.75, 0.5], [783.99, 3.25, 0.6],
-        [659.25, 4.0, 0.5], [783.99, 4.5, 0.5], [880.0, 5.0, 0.5], [1046.5, 5.5, 0.5],
-        [1318.5, 6.0, 0.6], [1046.5, 6.6, 0.6], [1046.5, 7.2, 0.6], [1046.5, 8.0, 1.2],
-      ];
-      mel.forEach(([f, beat, dur]) => playBell(ctx, wet, f, t0 + beat * b, dur * b * 1.15, 0.155));
-      playSparkleRun(ctx, wet, t0 + 8 * b, [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98], 0.05, 0.09);
       cleanupMs = 6200;
       break;
     }
@@ -543,7 +504,10 @@ export async function playHolidayAudio(theme: HolidayThemeId): Promise<"played" 
   }
 
   const timer = window.setTimeout(() => {
-    if (activeCtx === ctx) stopHolidayAudio();
+    if (activeCtx === ctx) {
+      stopHolidayAudio();
+      options?.onEnded?.();
+    }
   }, cleanupMs);
   activeTimers.push(timer);
   return "played";

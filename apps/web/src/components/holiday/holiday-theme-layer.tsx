@@ -11,7 +11,7 @@ import {
   type ResolvedHoliday,
 } from "@/lib/holiday-theme";
 import { FireworksCanvas } from "./fireworks-canvas";
-import { CornerOrnaments, NoelFlyover, OccasionEmblem, TetGoatFlyover } from "./holiday-mascots";
+import { CornerOrnaments, NoelFlyover, OccasionEmblem, TetGoatFlyover, ValentineCouplePop } from "./holiday-mascots";
 
 const PARTICLE_SLOTS = [
   { left: "4%", delay: "0s", dur: "11s", size: 14 },
@@ -89,19 +89,49 @@ export function HieuUngLeHoi({ holiday }: { holiday: ResolvedHoliday }) {
 
   const [introTheme, setIntroTheme] = useState<HolidayThemeId | null>(null);
   const [introKey, setIntroKey] = useState(0);
+  const [isExiting, setIsExiting] = useState(false);
   const [audioBlocked, setAudioBlocked] = useState(false);
   const hideTimerRef = useRef<number | null>(null);
+  const exitTimerRef = useRef<number | null>(null);
 
   const isFireworkTheme = (t: HolidayThemeId | null) => t === "tet_duong_lich" || t === "tet_nguyen_dan";
 
-  const closeIntro = useCallback(() => {
+  const clearIntroTimers = useCallback(() => {
     if (hideTimerRef.current !== null) {
       window.clearTimeout(hideTimerRef.current);
       hideTimerRef.current = null;
     }
+    if (exitTimerRef.current !== null) {
+      window.clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+  }, []);
+
+  const closeIntro = useCallback(() => {
+    clearIntroTimers();
     stopHolidayAudio();
     setIntroTheme(null);
+    setIsExiting(false);
     setAudioBlocked(false);
+  }, [clearIntroTimers]);
+
+  const beginExitAndClose = useCallback(() => {
+    if (exitTimerRef.current !== null) {
+      window.clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+    setIsExiting(true);
+    hideTimerRef.current = window.setTimeout(() => {
+      hideTimerRef.current = null;
+      stopHolidayAudio();
+      setIntroTheme(null);
+      setIsExiting(false);
+      setAudioBlocked(false);
+    }, 760);
   }, []);
 
   const startIntro = useCallback(
@@ -110,15 +140,32 @@ export function HieuUngLeHoi({ holiday }: { holiday: ResolvedHoliday }) {
       const meta = HOLIDAY_THEMES[targetTheme];
       if (!meta || meta.introDurationMs <= 0) return;
 
-      if (hideTimerRef.current !== null) {
-        window.clearTimeout(hideTimerRef.current);
-        hideTimerRef.current = null;
-      }
+      clearIntroTimers();
       stopHolidayAudio();
 
       setIntroTheme(targetTheme);
       setIntroKey((k) => k + 1);
+      setIsExiting(false);
       setAudioBlocked(false);
+
+      if (targetTheme === "valentine") {
+        // Hiện đôi tình nhân suốt lúc phát nhạc; hết nhạc thì pop nhỏ dần rồi biến mất
+        if (withSound) {
+          exitTimerRef.current = window.setTimeout(beginExitAndClose, meta.introDurationMs + 3000);
+          void playHolidayAudio(targetTheme, { onEnded: beginExitAndClose }).then((status) => {
+            if (status === "blocked") {
+              setAudioBlocked(true);
+              if (exitTimerRef.current !== null) window.clearTimeout(exitTimerRef.current);
+              exitTimerRef.current = window.setTimeout(beginExitAndClose, meta.introDurationMs);
+            } else if (status === "skipped") {
+              // Bị dừng giữa chừng bởi close/replay thì không đặt lại timer mới
+            }
+          });
+        } else {
+          exitTimerRef.current = window.setTimeout(beginExitAndClose, meta.introDurationMs);
+        }
+        return;
+      }
 
       if (withSound) {
         void playHolidayAudio(targetTheme).then((status) => {
@@ -130,10 +177,11 @@ export function HieuUngLeHoi({ holiday }: { holiday: ResolvedHoliday }) {
         hideTimerRef.current = null;
         stopHolidayAudio();
         setIntroTheme(null);
+        setIsExiting(false);
         setAudioBlocked(false);
       }, meta.introDurationMs + 450);
     },
-    [],
+    [beginExitAndClose, clearIntroTimers],
   );
 
   // Chạy 1 lần mỗi phiên truy cập, hoặc chạy lại ngay sau khi bấm Đăng nhập
@@ -210,6 +258,7 @@ export function HieuUngLeHoi({ holiday }: { holiday: ResolvedHoliday }) {
       {introTheme && introMeta && !isQuiet ? (
         <div key={introKey} className="pointer-events-none fixed inset-0 z-50 overflow-hidden print:hidden" role="status" aria-live="polite">
           {introTheme === "noel" ? <NoelFlyover /> : null}
+          {introTheme === "valentine" ? <ValentineCouplePop exiting={isExiting} /> : null}
           {isFireworkTheme(introTheme) ? (
             <>
               <FireworksCanvas durationMs={introMeta.introDurationMs} />
@@ -218,7 +267,11 @@ export function HieuUngLeHoi({ holiday }: { holiday: ResolvedHoliday }) {
           ) : null}
 
           {/* Dải chào mừng nổi ở tầng trên cùng (không che vùng làm việc chính) */}
-          <div className="pointer-events-none relative z-50 flex justify-center px-3 pt-3 sm:pt-4">
+          <div
+            className={`pointer-events-none relative z-50 flex justify-center px-3 pt-3 transition-opacity duration-500 sm:pt-4 ${
+              isExiting ? "opacity-0" : "opacity-100"
+            }`}
+          >
             <div className="mh-intro-banner pointer-events-auto flex max-w-xl items-center gap-3 rounded-2xl border-2 border-[var(--theme-accent)] bg-navy/95 px-4 py-2.5 text-white shadow-2xl backdrop-blur-sm">
               {introTheme !== "noel" && introTheme !== "tet_nguyen_dan" ? <OccasionEmblem theme={introTheme} /> : null}
               <div className="min-w-0 flex-1">
@@ -237,7 +290,14 @@ export function HieuUngLeHoi({ holiday }: { holiday: ResolvedHoliday }) {
                     type="button"
                     onClick={() => {
                       setAudioBlocked(false);
-                      void playHolidayAudio(introTheme);
+                      if (introTheme === "valentine") {
+                        clearIntroTimers();
+                        setIsExiting(false);
+                        exitTimerRef.current = window.setTimeout(beginExitAndClose, introMeta.introDurationMs + 3000);
+                        void playHolidayAudio(introTheme, { onEnded: beginExitAndClose });
+                      } else {
+                        void playHolidayAudio(introTheme);
+                      }
                     }}
                     className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[var(--theme-accent)] px-2.5 py-1.5 text-xs font-extrabold text-navy hover:brightness-95"
                   >

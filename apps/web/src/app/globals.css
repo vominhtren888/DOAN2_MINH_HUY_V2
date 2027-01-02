@@ -299,6 +299,28 @@
   .mh-intro-banner {
     animation: mh-intro-pop 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
   }
+
+  .mh-valentine-pop-in {
+    animation: mh-valentine-pop-in 0.65s cubic-bezier(0.22, 1.35, 0.36, 1) both;
+    transform-origin: center;
+  }
+
+  .mh-valentine-pop-out {
+    animation: mh-valentine-pop-out 0.72s ease-in forwards;
+    transform-origin: center;
+  }
+
+  .mh-heart-beat {
+    animation: mh-heart-beat 1.05s ease-in-out infinite;
+  }
+
+  .mh-mini-heart-float {
+    animation: mh-mini-heart-float 2.2s ease-in-out infinite alternate;
+  }
+
+  .mh-mini-heart-float-delay {
+    animation: mh-mini-heart-float 2.4s ease-in-out 0.7s infinite alternate;
+  }
 }
 
 @keyframes mh-drift {
@@ -392,6 +414,61 @@
   }
 }
 
+@keyframes mh-valentine-pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) translate3d(0, 26px, 0);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.06) translate3d(0, -4px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes mh-valentine-pop-out {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  24% {
+    opacity: 1;
+    transform: scale(1.09);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.06) translate3d(0, 14px, 0);
+  }
+}
+
+@keyframes mh-heart-beat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  18% {
+    transform: scale(1.055);
+  }
+  34% {
+    transform: scale(0.99);
+  }
+  50% {
+    transform: scale(1.035);
+  }
+}
+
+@keyframes mh-mini-heart-float {
+  from {
+    transform: translate3d(0, 3px, 0);
+  }
+  to {
+    transform: translate3d(0, -7px, 0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -401,7 +478,12 @@
   .mh-flyover-track,
   .mh-firework,
   .mh-reindeer-bob,
-  .mh-reindeer-bob-delay {
+  .mh-reindeer-bob-delay,
+  .mh-valentine-pop-in,
+  .mh-valentine-pop-out,
+  .mh-heart-beat,
+  .mh-mini-heart-float,
+  .mh-mini-heart-float-delay {
     animation: none;
   }
 }
