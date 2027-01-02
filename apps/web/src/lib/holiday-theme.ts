@@ -92,8 +92,8 @@ export const HOLIDAY_THEMES: Record<HolidayThemeId, HolidayThemeMeta> = {
     icon: "flame",
     colors: { sign: "#a61c24", navy: "#6b1016", dark: "#4a0a0e", accent: "#e8b931", mist: "#fdf6ea" },
     particleKind: "mai",
-    introDurationMs: 8500,
-    soundLabel: "Pháo hoa & tiếng dê kêu thật",
+    introDurationMs: 10000,
+    soundLabel: "Nhạc Tết + pháo hoa & tiếng dê kêu (10 giây)",
   },
   valentine: {
     id: "valentine",
@@ -131,8 +131,8 @@ export const HOLIDAY_THEMES: Record<HolidayThemeId, HolidayThemeMeta> = {
     icon: "landmark",
     colors: { sign: "#854d0e", navy: "#422006", dark: "#2e1604", accent: "#f5c542", mist: "#fbf7ee" },
     particleKind: null,
-    introDurationMs: 5500,
-    soundLabel: "Hồi trống đồng trang nghiêm",
+    introDurationMs: 10000,
+    soundLabel: "Nhạc Dòng máu Lạc Hồng (10 giây)",
   },
   dai_le_30_4: {
     id: "dai_le_30_4",
@@ -170,8 +170,8 @@ export const HOLIDAY_THEMES: Record<HolidayThemeId, HolidayThemeMeta> = {
     icon: "flag",
     colors: { sign: "#b91c1c", navy: "#7f1d1d", dark: "#5c1111", accent: "#facc15", mist: "#fef7f5" },
     particleKind: null,
-    introDurationMs: 59200,
-    soundLabel: "Nhạc Quốc ca (~59 giây)",
+    introDurationMs: 10000,
+    soundLabel: "Nhạc Quốc ca (10 giây)",
   },
   phu_nu_20_10: {
     id: "phu_nu_20_10",

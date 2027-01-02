@@ -34,12 +34,13 @@ export function stopHolidayAudio() {
 
 const MP3_TRACKS: Partial<Record<HolidayThemeId, { src: string; volume: number; maxMs: number }>> = {
   noel: { src: "/audio/noel-intro.mp3", volume: 0.55, maxMs: 8200 },
-  tet_nguyen_dan: { src: "/audio/newyear-2027-intro.mp3", volume: 0.72, maxMs: 8800 },
+  tet_nguyen_dan: { src: "/audio/tet-nguyen-dan-intro.mp3", volume: 0.72, maxMs: 10300 },
   tet_duong_lich: { src: "/audio/newyear-2027-intro.mp3", volume: 0.72, maxMs: 8800 },
   trung_thu: { src: "/audio/trung-thu-intro.mp3", volume: 0.65, maxMs: 12300 },
   valentine: { src: "/audio/valentine-intro.mp3", volume: 0.68, maxMs: 9800 },
+  gio_to: { src: "/audio/gio-to-intro.mp3", volume: 0.68, maxMs: 10300 },
   dai_le_30_4: { src: "/audio/dai-le-30-4-intro.mp3", volume: 0.68, maxMs: 8400 },
-  quoc_khanh: { src: "/audio/quoc-khanh-intro.mp3", volume: 0.68, maxMs: 59800 },
+  quoc_khanh: { src: "/audio/quoc-khanh-intro.mp3", volume: 0.68, maxMs: 10300 },
 };
 
 function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
@@ -117,41 +118,9 @@ function playBell(ctx: AudioContext, dest: AudioNode, freq: number, at: number, 
   overtone.stop(at + dur + 0.04);
 }
 
-function playBrass(ctx: AudioContext, dest: AudioNode, freq: number, at: number, dur: number, vol = 0.14) {
-  const o1 = ctx.createOscillator();
-  const o2 = ctx.createOscillator();
-  const lp = ctx.createBiquadFilter();
-  const g = ctx.createGain();
-
-  o1.type = "sawtooth";
-  o2.type = "sawtooth";
-  o1.frequency.setValueAtTime(freq, at);
-  o2.frequency.setValueAtTime(freq * 1.004, at); // Detune nhẹ tạo độ dày dàn kèn đồng
-
-  lp.type = "lowpass";
-  lp.frequency.setValueAtTime(650, at);
-  lp.frequency.exponentialRampToValueAtTime(2400, at + 0.06);
-  lp.frequency.exponentialRampToValueAtTime(1100, at + dur);
-
-  g.gain.setValueAtTime(0.0001, at);
-  g.gain.exponentialRampToValueAtTime(vol, at + 0.03);
-  g.gain.setValueAtTime(vol * 0.82, at + Math.max(0.05, dur * 0.72));
-  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-
-  o1.connect(lp);
-  o2.connect(lp);
-  lp.connect(g);
-  g.connect(dest);
-  o1.start(at);
-  o2.start(at);
-  o1.stop(at + dur + 0.04);
-  o2.stop(at + dur + 0.04);
-}
-
-function playChordStab(ctx: AudioContext, dest: AudioNode, freqs: number[], at: number, dur: number, vol = 0.075, brass = false) {
+function playChordStab(ctx: AudioContext, dest: AudioNode, freqs: number[], at: number, dur: number, vol = 0.075) {
   for (const f of freqs) {
-    if (brass) playBrass(ctx, dest, f, at, dur, vol);
-    else playBell(ctx, dest, f, at, dur, vol);
+    playBell(ctx, dest, f, at, dur, vol);
   }
 }
 
@@ -237,65 +206,6 @@ function playCymbal(ctx: AudioContext, dest: AudioNode, at: number, dur = 1.15, 
   src.start(at, 0, Math.min(1.15, dur));
 }
 
-function playWoodClack(ctx: AudioContext, dest: AudioNode, at: number, freq = 1480, vol = 0.14) {
-  const o = ctx.createOscillator();
-  const g = ctx.createGain();
-  o.type = "square";
-  o.frequency.setValueAtTime(freq, at);
-  o.frequency.exponentialRampToValueAtTime(freq * 0.55, at + 0.04);
-  const bp = ctx.createBiquadFilter();
-  bp.type = "bandpass";
-  bp.frequency.setValueAtTime(freq * 1.1, at);
-  bp.Q.setValueAtTime(3.2, at);
-  g.gain.setValueAtTime(0.0001, at);
-  g.gain.linearRampToValueAtTime(vol, at + 0.003);
-  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.055);
-  o.connect(bp);
-  bp.connect(g);
-  g.connect(dest);
-  o.start(at);
-  o.stop(at + 0.065);
-}
-
-function playBronzeDrum(ctx: AudioContext, dest: AudioNode, at: number, vol = 0.36) {
-  const o1 = ctx.createOscillator();
-  const o2 = ctx.createOscillator();
-  const g = ctx.createGain();
-  o1.type = "sine";
-  o2.type = "triangle";
-  o1.frequency.setValueAtTime(118, at);
-  o1.frequency.exponentialRampToValueAtTime(76, at + 0.72);
-  o2.frequency.setValueAtTime(236, at);
-  o2.frequency.exponentialRampToValueAtTime(162, at + 0.5);
-  g.gain.setValueAtTime(0.0001, at);
-  g.gain.exponentialRampToValueAtTime(vol, at + 0.015);
-  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.95);
-  o1.connect(g);
-  o2.connect(g);
-  g.connect(dest);
-  o1.start(at);
-  o2.start(at);
-  o1.stop(at + 1.0);
-  o2.stop(at + 1.0);
-}
-
-function playGong(ctx: AudioContext, dest: AudioNode, at: number, baseFreq = 196, vol = 0.14) {
-  [1, 1.41, 2.02, 2.74].forEach((mult, idx) => {
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = idx === 0 ? "sine" : "triangle";
-    o.frequency.setValueAtTime(baseFreq * mult, at);
-    const amp = vol / (idx + 1);
-    g.gain.setValueAtTime(0.0001, at);
-    g.gain.exponentialRampToValueAtTime(amp, at + 0.04);
-    g.gain.exponentialRampToValueAtTime(0.0001, at + 2.1);
-    o.connect(g);
-    g.connect(dest);
-    o.start(at);
-    o.stop(at + 2.15);
-  });
-}
-
 function playSparkleRun(ctx: AudioContext, dest: AudioNode, startAt: number, freqs: number[], step = 0.055, vol = 0.095) {
   freqs.forEach((f, idx) => {
     playBell(ctx, dest, f, startAt + idx * step, 0.55, vol);
@@ -304,7 +214,7 @@ function playSparkleRun(ctx: AudioContext, dest: AudioNode, startAt: number, fre
 
 /**
  * Phát âm thanh chào mừng rộn ràng, phấn khởi tương ứng từng ngày lễ.
- * - Noel, Tết Dương lịch/Nguyên Đán, Trung thu, Valentine, Đại lễ 30/4, Quốc khánh: phát file MP3 riêng.
+ * - Noel, Tết Dương lịch/Nguyên Đán, Trung thu, Valentine, Giỗ Tổ, Đại lễ 30/4, Quốc khánh: phát file MP3 riêng.
  * - Các lễ khác: bản phối đa nhạc cụ (giai điệu + bass + hợp âm + bộ gõ/trống hội) bằng Web Audio API.
  */
 export async function playHolidayAudio(
@@ -401,36 +311,6 @@ export async function playHolidayAudio(
       playSparkleRun(ctx, wet, endAt + 0.04, [783.99, 987.77, 1174.66, 1567.98, 1975.53], 0.05, 0.085);
       playChordStab(ctx, wet, [392.0, 493.88, 587.33, 783.99], endAt, 1.4, 0.08);
       cleanupMs = 6000;
-      break;
-    }
-    case "gio_to": {
-      // Hào khí lễ hội Đền Hùng: trống đồng dồn dập + chiêng vang + kèn ngũ cung hào sảng
-      const b = 60 / 114;
-      playBronzeDrum(ctx, dry, t0, 0.42);
-      playGong(ctx, wet, t0, 146.83, 0.15);
-      playBronzeDrum(ctx, dry, t0 + b * 1.5, 0.3);
-      playBronzeDrum(ctx, dry, t0 + b * 2, 0.4);
-      playWoodClack(ctx, dry, t0 + b * 0.5, 980, 0.11);
-      playWoodClack(ctx, dry, t0 + b * 1.0, 1120, 0.11);
-      playWoodClack(ctx, dry, t0 + b * 2.5, 980, 0.11);
-      playWoodClack(ctx, dry, t0 + b * 3.0, 1240, 0.13);
-
-      // Dồn trống vào cao trào
-      [3.5, 4.0, 4.5, 5.0, 5.25, 5.5, 5.75].forEach((beat, i) => {
-        playBronzeDrum(ctx, dry, t0 + beat * b, 0.25 + i * 0.028);
-      });
-      playGong(ctx, wet, t0 + 6 * b, 196.0, 0.18);
-      playCymbal(ctx, wet, t0 + 6 * b, 1.2, 0.16);
-      playBronzeDrum(ctx, dry, t0 + 6 * b, 0.46);
-
-      // Kèn ngũ cung hào sảng (D - E - G - A - B - D)
-      const horn: [number, number, number][] = [
-        [293.66, 0.0, 1.0], [440.0, 1.0, 0.9], [392.0, 2.0, 0.8], [440.0, 3.0, 0.8],
-        [523.25, 4.0, 0.6], [587.33, 4.6, 0.6], [659.25, 5.2, 0.7], [587.33, 6.0, 2.2],
-      ];
-      horn.forEach(([f, beat, dur]) => playBrass(ctx, wet, f, t0 + beat * b, dur * b, 0.11));
-      playChordStab(ctx, wet, [293.66, 440.0, 587.33], t0 + 6 * b, 1.5, 0.095, true);
-      cleanupMs = 6400;
       break;
     }
     case "nha_giao": {
