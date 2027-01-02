@@ -17,6 +17,13 @@ export type RescheduleTarget = {
   locationOrVehicle: string;
 };
 
+function formatRescheduleError(msg: string): string {
+  if (/doi_lich_|yeu_cau_doi_lich|schema cache|PGRST202/i.test(msg)) {
+    return "Cơ sở dữ liệu Supabase chưa chạy migration 20270102153000_xin_nghi_duyet_va_doi_lich.sql. Vui lòng chạy file SQL đó trong Supabase SQL Editor để kích hoạt chức năng hủy / dời lịch.";
+  }
+  return msg;
+}
+
 const QUICK_SHIFTS = [
   { label: "Sáng (08:00–10:30)", start: "08:00", end: "10:30" },
   { label: "Chiều (14:00–16:30)", start: "14:00", end: "16:30" },
@@ -64,7 +71,7 @@ export function RescheduleModal({
       if (cancelled) return;
       setChecking(false);
       if (res.error === null) setCheckResult(res.data);
-      else setCheckResult({ canReschedule: false, errors: [res.error], warnings: [], isNightSession: false });
+      else setCheckResult({ canReschedule: false, errors: [formatRescheduleError(res.error)], warnings: [], isNightSession: false });
     }, 300);
     return () => {
       cancelled = true;
@@ -104,7 +111,7 @@ export function RescheduleModal({
     );
     setSubmitting(false);
     if (res.error !== null) {
-      setError(res.error);
+      setError(formatRescheduleError(res.error));
       return;
     }
 

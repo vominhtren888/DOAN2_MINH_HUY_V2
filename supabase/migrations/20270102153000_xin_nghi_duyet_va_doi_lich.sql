@@ -14,10 +14,13 @@ ALTER TABLE public.lich_ranh_giao_vien
   ADD COLUMN IF NOT EXISTS "reviewedAt" TIMESTAMP WITHOUT TIME ZONE,
   ADD COLUMN IF NOT EXISTS "reviewNote" TEXT;
 
--- Bảo toàn lịch nghỉ phép đã tồn tại trước đây
+-- Bảo toàn lịch nghỉ phép đã qua trước hôm nay; giữ các đơn từ hôm nay/tuần sau ở trạng thái PENDING để Admin duyệt
 UPDATE public.lich_ranh_giao_vien
    SET status = 'APPROVED'
- WHERE type = 'LEAVE' AND status = 'PENDING' AND "reviewedAt" IS NULL;
+ WHERE type = 'LEAVE'
+   AND status = 'PENDING'
+   AND "reviewedAt" IS NULL
+   AND ((("startsAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Ho_Chi_Minh')::date < (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date);
 
 -- Partial indexes tối ưu O(log N) cho kiểm tra xếp lịch & danh sách chờ duyệt
 CREATE INDEX IF NOT EXISTS idx_lrgv_teacher_leave_approved

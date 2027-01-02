@@ -134,7 +134,7 @@ export function BangLichRanh({ rows, defaultDateYmd }: { rows: Availability[]; d
   const usedSessionsInWeek = useMemo(() => {
     let total = 0;
     for (const a of leaveRows) {
-      const st = a.status ?? "APPROVED";
+      const st = a.status ?? "PENDING";
       if (st === "REJECTED") continue;
       if (getIsoWeekMondayYmd(ngayVietNam(a.startsAt)) === selectedWeekMonday) {
         total += demSoBuoiNghi(a.startsAt, a.endsAt);
@@ -371,7 +371,7 @@ export function BangLichRanh({ rows, defaultDateYmd }: { rows: Availability[]; d
           <ul className="mt-2.5 space-y-2">
             {leaveRows.map((a) => {
               const info = moTaBuoiNghi(a.startsAt, a.endsAt);
-              const status = a.status ?? "APPROVED";
+              const status = a.status ?? "PENDING";
               const badgeCls =
                 status === "APPROVED"
                   ? "bg-emerald-100 text-emerald-800"

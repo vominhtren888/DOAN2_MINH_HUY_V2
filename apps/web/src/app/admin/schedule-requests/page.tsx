@@ -8,18 +8,24 @@ import type { TeachingScheduleRequest } from "@/lib/teaching-schedule-requests";
 export default async function TrangDuyetDangKyLichDay() {
   taiTruoc("admin/schedule-requests", "admin/teacher-availabilities", "admin/reschedule-requests");
   await yeuCauDangNhap("ADMIN");
-  const [requests, leaveRequests, rescheduleRequests] = await Promise.all([
+  const [requests, leaveRequests, rescheduleRes] = await Promise.all([
     layDuLieuXacThuc<TeachingScheduleRequest[]>("admin/schedule-requests"),
     layDuLieuXacThuc<AdminAvailability[]>("admin/teacher-availabilities").catch(() => [] as AdminAvailability[]),
-    layDuLieuXacThuc<RescheduleRequest[]>("admin/reschedule-requests").catch(() => [] as RescheduleRequest[]),
+    layDuLieuXacThuc<RescheduleRequest[]>("admin/reschedule-requests")
+      .then((data) => ({ ok: true as const, data }))
+      .catch(() => ({ ok: false as const, data: [] as RescheduleRequest[] })),
   ]);
+  const rescheduleRequests = rescheduleRes.data;
+
+  const leaveOnly = leaveRequests.filter((a) => a.type === "LEAVE");
+  const migrationMissing = !rescheduleRes.ok || leaveOnly.some((a) => a.status === undefined);
 
   const pendingSchedule = requests.filter((r) => r.status === "PENDING").length;
-  const pendingLeave = leaveRequests.filter((a) => a.type === "LEAVE" && (a.status ?? "APPROVED") === "PENDING").length;
+  const pendingLeave = leaveOnly.filter((a) => (a.status ?? "PENDING") === "PENDING").length;
   const pendingReschedule = rescheduleRequests.filter((r) => r.status === "PENDING").length;
   const approvedTotal =
     requests.filter((r) => r.status === "APPROVED").length +
-    leaveRequests.filter((a) => a.type === "LEAVE" && (a.status ?? "APPROVED") === "APPROVED").length +
+    leaveOnly.filter((a) => a.status === "APPROVED").length +
     rescheduleRequests.filter((r) => r.status === "APPROVED").length;
 
   return (
@@ -70,6 +76,7 @@ export default async function TrangDuyetDangKyLichDay() {
         scheduleRequests={requests}
         leaveRequests={leaveRequests}
         rescheduleRequests={rescheduleRequests}
+        migrationMissing={migrationMissing}
       />
     </div>
   );

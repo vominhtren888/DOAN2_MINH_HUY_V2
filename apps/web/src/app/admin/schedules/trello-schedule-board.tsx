@@ -687,7 +687,7 @@ export function BangXepLichTrello({
     >();
     if (!selectedTeacherId) return map;
     const teacherAvails = indexedAvailabilities.filter(
-      (a) => a.raw.teacher.id === selectedTeacherId && a.raw.type === "LEAVE" && (a.raw.status ?? "APPROVED") !== "REJECTED",
+      (a) => a.raw.teacher.id === selectedTeacherId && a.raw.type === "LEAVE" && (a.raw.status ?? "PENDING") !== "REJECTED",
     );
 
     for (const dayYmd of weekDays) {
@@ -698,8 +698,9 @@ export function BangXepLichTrello({
         const busies: AdminAvailability[] = [];
         for (const a of teacherAvails) {
           if (a.startMs < cellEnd && a.endMs > cellStart) {
-            if ((a.raw.status ?? "APPROVED") === "APPROVED") leaves.push(a.raw);
-            else if (a.raw.status === "PENDING") busies.push(a.raw);
+            const st = a.raw.status ?? "PENDING";
+            if (st === "APPROVED") leaves.push(a.raw);
+            else if (st === "PENDING") busies.push(a.raw);
           }
         }
         map.set(`${dayYmd}__${sh.key}`, { leaves, busies });
@@ -1054,11 +1055,12 @@ export function BangXepLichTrello({
     for (const { raw: a, startMs: aStart, endMs: aEnd } of indexedAvailabilities) {
       if (a.teacher.id !== selectedTeacherId) continue;
       if (aStart < endMs && aEnd > startMs) {
-        if (a.type === "LEAVE" && (a.status ?? "APPROVED") === "APPROVED") {
+        const leaveStatus = a.status ?? "PENDING";
+        if (a.type === "LEAVE" && leaveStatus === "APPROVED") {
           blockErrors.push(
             `Giáo viên đã được duyệt nghỉ phép khung giờ này${a.note ? ` (${a.note})` : ""}.`,
           );
-        } else if (a.type === "LEAVE" && a.status === "PENDING") {
+        } else if (a.type === "LEAVE" && leaveStatus === "PENDING") {
           softWarnings.push(
             `Giáo viên có đơn xin nghỉ phép CHỜ DUYỆT khung giờ này${a.note ? ` (${a.note})` : ""}. Hãy duyệt hoặc từ chối đơn trước.`,
           );

@@ -547,29 +547,26 @@ export function LuoiThoiKhoaBieuTuan({
                                       </div>
                                     );
                                   }
-                                  if (item.dateYmd >= initialTodayYmd) {
-                                    return (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setRescheduleTarget({
-                                            scheduleKind: item.kind === "THEORY" ? "THEORY" : "PRACTICE",
-                                            scheduleId: item.scheduleId,
-                                            label: st.label,
-                                            title: item.title,
-                                            oldDateYmd: item.dateYmd,
-                                            oldTimeRange: item.timeRange,
-                                            locationOrVehicle: item.locationOrVehicle,
-                                          })
-                                        }
-                                        className="mt-2 inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded border border-current/25 bg-white/80 px-1.5 py-1 text-[10px] font-bold hover:bg-white"
-                                      >
-                                        <CalendarSync className="size-3 shrink-0" aria-hidden="true" />
-                                        Xin hủy / dời lịch
-                                      </button>
-                                    );
-                                  }
-                                  return null;
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setRescheduleTarget({
+                                          scheduleKind: item.kind === "THEORY" ? "THEORY" : "PRACTICE",
+                                          scheduleId: item.scheduleId,
+                                          label: st.label,
+                                          title: item.title,
+                                          oldDateYmd: item.dateYmd,
+                                          oldTimeRange: item.timeRange,
+                                          locationOrVehicle: item.locationOrVehicle,
+                                        })
+                                      }
+                                      className="mt-2 inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded border border-rose-300 bg-white px-1.5 py-1 text-[10px] font-bold text-rose-700 hover:bg-rose-50"
+                                    >
+                                      <CalendarSync className="size-3 shrink-0" aria-hidden="true" />
+                                      Hủy / dời lịch
+                                    </button>
+                                  );
                                 })()}
                               </article>
                             );

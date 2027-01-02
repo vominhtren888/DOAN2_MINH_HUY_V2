@@ -23,17 +23,34 @@ import type { TeachingScheduleRequest } from "@/lib/teaching-schedule-requests";
 
 type TabKey = "register" | "leave" | "reschedule";
 
+function formatRpcError(msg: string): string {
+  if (/lich_ranh_duyet|doi_lich_duyet|yeu_cau_doi_lich|schema cache|PGRST202/i.test(msg)) {
+    return "Cơ sở dữ liệu Supabase chưa chạy migration 20270102153000_xin_nghi_duyet_va_doi_lich.sql. Vui lòng dán file SQL này vào Supabase SQL Editor và bấm Run để kích hoạt chức năng duyệt.";
+  }
+  return msg;
+}
+
 export function AdminScheduleHub({
   scheduleRequests,
   leaveRequests,
   rescheduleRequests,
+  migrationMissing = false,
 }: {
   scheduleRequests: TeachingScheduleRequest[];
   leaveRequests: AdminAvailability[];
   rescheduleRequests: RescheduleRequest[];
+  migrationMissing?: boolean;
 }) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<TabKey>("register");
+  const leaveOnly = useMemo(() => leaveRequests.filter((a) => a.type === "LEAVE"), [leaveRequests]);
+  const pendingRegister = useMemo(() => scheduleRequests.filter((r) => r.status === "PENDING").length, [scheduleRequests]);
+  const pendingLeave = useMemo(() => leaveOnly.filter((a) => (a.status ?? "PENDING") === "PENDING").length, [leaveOnly]);
+  const pendingReschedule = useMemo(() => rescheduleRequests.filter((r) => r.status === "PENDING").length, [rescheduleRequests]);
+  const [activeTab, setActiveTab] = useState<TabKey>(() => {
+    if (pendingRegister === 0 && pendingLeave > 0) return "leave";
+    if (pendingRegister === 0 && pendingReschedule > 0) return "reschedule";
+    return "register";
+  });
   const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   useEffect(() => {
@@ -42,13 +59,24 @@ export function AdminScheduleHub({
     });
   }, [router]);
 
-  const leaveOnly = useMemo(() => leaveRequests.filter((a) => a.type === "LEAVE"), [leaveRequests]);
-  const pendingRegister = useMemo(() => scheduleRequests.filter((r) => r.status === "PENDING").length, [scheduleRequests]);
-  const pendingLeave = useMemo(() => leaveOnly.filter((a) => (a.status ?? "APPROVED") === "PENDING").length, [leaveOnly]);
-  const pendingReschedule = useMemo(() => rescheduleRequests.filter((r) => r.status === "PENDING").length, [rescheduleRequests]);
-
   return (
     <div className="space-y-4">
+      {migrationMissing ? (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-950"
+        >
+          <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden="true" />
+          <p>
+            <strong>Lưu ý đồng bộ cơ sở dữ liệu:</strong> Supabase Cloud chưa chạy file migration{" "}
+            <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-[11px]">
+              supabase/migrations/20270102153000_xin_nghi_duyet_va_doi_lich.sql
+            </code>
+            . Các nút duyệt đã hiển thị sẵn nhưng thao tác lưu duyệt nghỉ phép và hủy / dời lịch chỉ hoạt động sau khi chạy file SQL đó trong Supabase SQL Editor.
+          </p>
+        </div>
+      ) : null}
+
       {toast ? (
         <div
           role={toast.type === "err" ? "alert" : "status"}
@@ -146,7 +174,7 @@ function DanhSachDuyetNghiPhep({
     const res = await call(`admin/teacher-availabilities/${id}/review`, { action, reviewNote: note || null }, "POST");
     setBusyId(null);
     if (res.error !== null) {
-      onToast("err", res.error);
+      onToast("err", formatRpcError(res.error));
       return;
     }
     setRejectingId(null);
@@ -170,7 +198,7 @@ function DanhSachDuyetNghiPhep({
   return (
     <div className="space-y-3">
       {rows.map((a) => {
-        const status = a.status ?? "APPROVED";
+        const status = a.status ?? "PENDING";
         const isPending = status === "PENDING";
         return (
           <article
@@ -282,7 +310,7 @@ function DanhSachDuyetDoiLich({
     const res = await call(`admin/reschedule-requests/${id}/review`, { action, reviewNote: note || null }, "POST");
     setBusyId(null);
     if (res.error !== null) {
-      onToast("err", res.error);
+      onToast("err", formatRpcError(res.error));
       return;
     }
     setRejectingId(null);
